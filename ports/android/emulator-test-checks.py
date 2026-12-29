@@ -4,6 +4,8 @@
     ports/android/emulator-test-checks.py
 """
 
+import contextlib
+import io
 import itertools
 import json
 import os
@@ -71,7 +73,8 @@ def screen():
         speckles = Image.effect_noise((600, 300), 100).point(lambda level: 251 if level > 128 else 90).convert("RGB")
         picture.paste(speckles, (900, 700))
     slow = how == "is slow with the buttons" and taken < 1
-    if not slow and how != "never has the buttons":
+    scripted = (state / "scripted").exists() and how != "lets the player fly the landing"
+    if not slow and not scripted and how != "never has the buttons":
         # Glass, as the game's buttons are: the guns' red, or a menu's dark.
         glass = Image.new("RGB", picture.size, (26, 26, 26) if how == "keeps the menu's buttons" else (204, 26, 38))
         shape = Image.new("L", picture.size, 0)
@@ -147,6 +150,8 @@ elif "dumpsys window" in line:
     print("  mCurrentFocus=Window{1 u0 " + ("com.example.another/.Main" if how == "is behind another app" else "io.github.horststaley.corncobredux/.GameActivity") + "}")
 elif "am start" in line:
     front.write_text("game")
+    if "--scene=" in line:
+        (state / "scripted").touch()
     (state / "played").touch()
     with log.open("a") as into:
         if how == "plays as another app crashes":
@@ -187,8 +192,32 @@ elif "am start" in line:
                 "%d.600 flight speed=100 alt=50 heading=0 pitch=0.0 roll=%d.0 throttle=100 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
                 % (at, drawing, at, 1 if how == "is flown by no tilt" else 15000 if at % 2 else -15000, at, 0 if how == "flies straight on" else 20 if at % 2 else -20)
                 for at in range(1, 5))
+            played = ""
+            if "--scene=" in line:
+                down = "8.000 event name=touchdown speed=60\\n8.100 flight speed=60 alt=0 heading=180 pitch=0.0 roll=0.0 throttle=0 flaps=1 ground=1 stalled=0 autopilot=0 brakes=1 rudder=0\\n"
+                played = ("0.910 context scene=white_sands:flying:cockpit:cpu page=none player=flying remote=0\\n"
+                          "0.920 flight speed=100 alt=50 heading=180 pitch=0.0 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
+                          + ("" if how == "never lands" else down)
+                          + ("8.200 event name=liftoff speed=50\\n8.300 event name=touchdown speed=50\\n" if how == "bounces as it lands" else "")
+                          + ("8.400 context scene=white_sands:dead:cockpit:cpu page=none player=dead remote=0\\n" if how == "dies as it lands" else ""))
+            if "--simulate-tilt=walk" in line:
+                gone = {"walks the wrong way": 3, "walks but part of the way": 18}.get(how)
+                into.write("".join("walking hand, stretch %d: turned: %s\\n" % (at, "NOT as meant" if at == gone else "as meant") for at in range(1, 19) if gone != 18 or at < 9))
+                played = ("4.900 walk source=made_up roll=0.0 pitch=0.0 tilt=0.0 lean=0.0 turn=%s look=0.0 swing=22.5 lean_turn=0.0 swing_turn=%s\\n" % (("9.0", "9.0 by=tilt") if how == "turns round with the phone" else ("0.0", "0.0 by=none"))
+                          + ("" if how == "ignores a push" else "5.000 walk source=made_up roll=0.0 pitch=0.0 tilt=7.0 lean=3.0 turn=9.0 look=0.0 swing=-25.0 lean_turn=0.0 swing_turn=9.0 by=tilt\\n")
+                          + "5.100 walk source=made_up roll=0.0 by=key\\n"
+                          "5.200 tilt event=centre cause=stepped_out quarters=0\\n" + ("" if how == "walks and stays out" else "8.000 tilt event=centre cause=boarded quarters=0\\n"))
             session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
-                               "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:%s page=none\\n" % drawing + flown + "9.000 end\\n")
+                               "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:%s page=none\\n" % drawing + flown + played + "9.000 end\\n")
+elif "wm size" in line and front.exists() and front.read_text() == "game":
+    folded = "reset" not in line and how != "stays wide as it folds"
+    with log.open("a") as into:
+        if how == "starts again as it folds":
+            into.write("screen drawn with a stand-in\\n")
+        into.write("screen: %s points at 2.625x, clear 0,0 834x337, buttons within 0,0 834x337, landscape right, mounted 0 quarters, 60 Hz\\n" % ("841x337" if folded else "914x411"))
+    if "touch control=gun" not in session.read_text():
+        with session.open("a") as into:
+            into.write("9.100 touch control=gun held=%s\\n" % ("8.0" if how == "holds the guns as it folds" else "2.1"))
 elif " ls /data/media" in line:
     if how == "loses the emulator in flight":
         sys.exit("error: device offline")
@@ -204,15 +233,15 @@ elif "exit-info" in line and how == "is ended by Android":
           "          importance=100 description=user request after error: Input dispatching timed out (Waited 5000ms for FocusEvent) state=empty trace=null")
 '''
 
-# What the stand-in does, how the test is to end, and what it is to say.
+# What the stand-in does, how the test is to end, what it is to say, and the part played, where it isn't the flight.
 CASES = (
     ("plays", 0, "every part passed"),
     ("plays as another app crashes", 0, "every part passed"),
     ("starts at the second try", 0, "tried once more"),
     ("keeps an earlier run's log", 0, "every part passed"),
     ("is slow with the buttons", 0, "the emulator kept the app waiting: what=buttons late=2.00"),
-    ("keeps the menu's buttons", 1, "not so: flight has flight's buttons over it"),
-    ("never has the buttons", 1, "not so: flight has flight's buttons over it"),
+    ("keeps the menu's buttons", 1, "not so: flight has the buttons to fly by"),
+    ("never has the buttons", 1, "not so: flight has the buttons to fly by"),
     ("has no GPU", 1, "without the GPU renderer"),
     ("loses its GPU", 1, "so: the GPU drew to the end: The GPU renderer failed"),
     ("crashes", 1, "FATAL EXCEPTION"),
@@ -241,6 +270,21 @@ CASES = (
     ("draws the fixed scenes too small", 1, "runway is (120, 60), not (240, 120)", "pictures"),
     ("hands back half a picture", 3, "the emulator doesn't hand back the picture of runway whole", "pictures"),
     ("fails to draw the fixed scenes", 1, "the fixed scenes aren't drawn: status 1", "pictures"),
+    ("plays", 0, "every part passed", "landing"),
+    ("never lands", 1, "that the aircraft touched down", "landing"),
+    ("bounces as it lands", 1, "not so: it touched down once, and stayed down", "landing"),
+    ("dies as it lands", 1, "not so: the pilot sat in a whole aircraft throughout, not dead, flying", "landing"),
+    ("plays", 0, "every part passed", "walking"),
+    ("walks the wrong way", 1, "not so: the pilot did as was meant: stretch 3: turned: NOT as meant", "walking"),
+    ("walks but part of the way", 1, "not so: 18 stretches of the walk were measured, not 8", "walking"),
+    ("turns round with the phone", 1, "that turning round with the phone turned nobody", "walking"),
+    ("ignores a push", 1, "that a side pushed away, held nearly upright, turned the pilot", "walking"),
+    ("walks and stays out", 1, "that the pilot climbed back in", "walking"),
+    ("lets the player fly the landing", 1, "not so: landing has no buttons to fly by", "landing"),
+    ("plays", 0, "every part passed", "folding"),
+    ("stays wide as it folds", 1, "not so: the game has the narrow screen outside in folding-folded, not 914x411 points", "folding"),
+    ("starts again as it folds", 1, "not so: the same game goes on in folding-folded", "folding"),
+    ("holds the guns as it folds", 1, "not so: the guns are let go of as the phone folds, not held for 8.0 s", "folding"),
     ("doesn't install", 1, "NO_MATCHING_ABIS"),
     ("never starts", 3, "the emulator ended as it started"),
     ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
@@ -255,9 +299,9 @@ CASES = (
 )
 
 
-def begin(within, how, part="flight"):
+def begin(within, how, part):
     """The test on a stand-in that does so, at a pace of its own: its clock runs fast."""
-    folder = Path(within) / how.replace(" ", "-").replace("'", "")
+    folder = Path(within) / part / how.replace(" ", "-").replace("'", "")
     sdk = folder / "sdk"
     for path, text in ((sdk / "emulator" / "emulator", EMULATOR), (sdk / "platform-tools" / "adb", ADB)):
         path.parent.mkdir(parents=True)
@@ -283,7 +327,7 @@ def begin(within, how, part="flight"):
 
 
 def play(within, case):
-    folder, process = begin(within, case[0], *case[3:])
+    folder, process = begin(within, case[0], *(case[3:] or ["flight"]))
     return folder, process, process.communicate(timeout=120)[0]
 
 
@@ -314,6 +358,35 @@ def missed():
     return wrong
 
 
+def sets(within):
+    """What emulator-set.py makes of runs that end as they may, each with the statuses its first and second try end with."""
+    runner = runpy.run_path(str(TESTER.with_name("emulator-set.py")), run_name="set")
+    runs = runner["WHOLE"]
+    for case, (what, wanted, tries, ends) in enumerate((
+            ("passes", 0, 6, {}), ("has a run that the game fails", 1, 6, {"tablet": (1, 0)}), ("has an emulator that fails once", 0, 7, {"folding": (3, 0)}),
+            ("has an emulator that fails twice", 3, 7, {"folding": (3, 3)}), ("has a run that can't be played", 2, 6, {"tablet": (2, 0)}),
+            ("has a run that is killed", 1, 6, {"tablet": (-9, 0)}), ("has both an emulator and the game fail", 1, 7, {"folding": (3, 3), "tablet": (1, 0)}))):
+        folder = Path(within) / f"set-{case}"
+        folder.mkdir()
+        # A stand-in for the test, which ends as it is told and leaves its arguments behind.
+        stand_in = folder / "test.py"
+        stand_in.write_text("import json, os, pathlib, sys\nout = pathlib.Path(sys.argv[2])\nout.mkdir(parents=True)\n(out / 'given').write_text(json.dumps(sys.argv[3:]))\n"
+                            f"status = {ends!r}.get(out.name.removesuffix('-again'), (0, 0))[out.name.endswith('-again')]\n"
+                            "sys.stdout.flush()\nos.kill(os.getpid(), -status) if status < 0 else sys.exit(status)\n")
+        runner["main"].__globals__["TESTER"] = stand_in
+        was, sys.argv = sys.argv, ["emulator-set.py", str(folder / "app.apk"), str(folder / "out"), "--pictures", "draws", "desktops", "--at-once", "3"]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                status = runner["main"]()
+        finally:
+            sys.argv = was
+        played = {each.parent.name: json.loads(each.read_text()) for each in folder.glob("out/*/given")}
+        ports = {name: given[-1] for name, given in played.items() if not name.endswith("-again")}
+        yield what, status == wanted and len(played) == tries and set(ports) == set(runs) and len(set(ports.values())) == len(runs) \
+            and all(("--pictures" in given) == ("pictures" in given[given.index("--parts") + 1].split(",")) for given in played.values()) \
+            and all(given[given.index("--android") + 1] == str(runs[name.removesuffix("-again")][2]) for name, given in played.items()), wanted
+
+
 def main():
     failures = 0
     wrong = misjudged()
@@ -324,16 +397,19 @@ def main():
     failures += bool(unseen)
     # They mostly wait, but too many at once would keep each other waiting.
     with tempfile.TemporaryDirectory() as within, ThreadPoolExecutor(4 * (os.cpu_count() or 1)) as players:
+        for what, good, status in sets(within):
+            print(f"{'ok' if good else '::error::not so'}: a set that {what} ends with {status}")
+            failures += not good
         for (how, wanted, words, *part), (folder, process, said) in zip(CASES, players.map(lambda case: play(within, case), CASES)):
             results = json.loads((folder / "out" / "results.json").read_text()) if (folder / "out" / "results.json").exists() else {}
             passed = results.get("parts", {}).get(*(part or ["flight"]), {}).get("result") == "passed"
             good = process.returncode == wanted and words in said and passed == (wanted == 0) and results.get("status") == wanted
-            print(f"{'ok' if good else '::error::not so'}: one that {how} ends with {wanted}")
+            print(f"{'ok' if good else '::error::not so'}: one that {how} ends with {wanted}{f" in {part[0]}" if part else ""}")
             if not good:
                 failures += 1
                 print(f"it ended with {process.returncode}, {results}, and said:\n{said}")
         # What it can't do, it says, and plays nothing.
-        folder = Path(within) / "plays"
+        folder = Path(within) / "flight" / "plays"
         app, new = folder / "app.apk", folder / "new"
         for what, words, arguments in (("no such part", "there is no part none", [app, new, "--parts", "flight,none"]), ("no such app", "none.apk", [folder / "none.apk", new]),
                                        ("a folder in use", "has files in it already", [app, folder / "out"]),
@@ -343,6 +419,9 @@ def main():
             good = done.returncode == 2 and words in done.stderr
             print(f"{'ok' if good else '::error::not so'}: {what} ends with 2" + ("" if good else f", not {done.returncode}: {done.stderr}"))
             failures += not good
+        status = subprocess.run([sys.executable, TESTER.with_name("emulator-set.py"), folder / "app.apk", folder / "new", "--runs", "short"], capture_output=True).returncode
+        print(f"{'ok' if status == 2 else '::error::not so'}: a set with no pictures to hold the emulator's to ends with 2")
+        failures += status != 2
     print("Every check passed." if not failures else f"{failures} checks failed.")
     return 1 if failures else 0
 
