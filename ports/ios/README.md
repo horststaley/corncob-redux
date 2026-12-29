@@ -158,6 +158,16 @@ beside the main menu and the paused one.
 says what the flight scores as it stands. Only a short tap ends it: a thumb at
 rest there does nothing, and a second tap in the same place keeps flying.
 
+A flight's other pages are of large boxes too. **HELP**, and **Controls and
+help** in the options, show the buttons and what each does, in flight and on
+foot; with a hardware keyboard connected, a third tab, **Keyboard**, lists the
+game's key bindings. **MISSION** is the tower's briefing, which scrolls as you
+drag it, with a **Start there** box for each place it offers. **SCORE** has
+**Keep flying**, and the reports after a flight have **Go on** and **Fly
+again**. A radio message closes at a tap anywhere. The pictures between pages
+have **NEXT**, and the story's and the title's **SKIP** as well. None of these
+pages names a key unless a keyboard is connected.
+
 ### Buttons
 
 Every control in the game's key bindings is on the screen but the stick's pitch
@@ -258,13 +268,13 @@ the flight controls, from where you stand.
 
 Beside the original menus, the arrows move as the arrow keys do, **OK** is Enter
 and **BACK** is Escape. The main menu has nothing to go back to, so there is no
-**BACK** there and Escape does nothing: only **Exit game**, under **More**, or
+**Back** there and Escape does nothing: only **Exit game**, under **More**, or
 **Exit** in the original menus, closes the app, and it asks first. Where the
-game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the paused one, the missions, the options and
-**More** fill the screen, with as many rows as fit it at a thumb's height, more of them on an
-unfolded iPhone Duo; the original menus keep their own shape, between the
-buttons. The options leave out the mouse's and the window's, which do nothing
-here. On the main menu, **LOG ON**, below **TILT**, turns the
+game asks for a name, **ABC** brings up the on-screen keyboard. The pages of
+large boxes fill the screen, with as many rows as fit it at a thumb's height,
+more of them on an unfolded iPhone Duo; the original menus keep their own shape,
+between the buttons. The options leave out the mouse's, the window's and the
+flight input's, which do nothing here. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
