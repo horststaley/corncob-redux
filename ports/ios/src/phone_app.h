@@ -63,13 +63,18 @@ public:
   // A setting kept from run to run; none if it never was.
   virtual std::optional<double> setting(std::string_view name) = 0;
   virtual void keep(std::string_view name, double value) = 0;
+  // One that is on or off, which a system may keep as such.
+  virtual std::optional<bool> flag(std::string_view name) = 0;
+  virtual void keep_flag(std::string_view name, bool on) = 0;
   // SEND was tapped.
   virtual void change_sending() {}
   // Whether sessions can be sent, so that the pad may show SEND.
   virtual bool sends() {return false;}
 
-  // Writes what the system knows of the app, the device and the screen into a session just begun.
+  // Writes what the system knows into a session just begun: first the app, the device and its screen, and, once the app has
+  // told of its controls, how the device is now, such as its power, its controllers and the layout.
   virtual void describe(telemetry::recorder &session) = 0;
+  virtual void describe_state(telemetry::recorder &session) = 0;
   // Whether a session is recorded has changed, or one is about to be closed for good.
   virtual void recording_changed() {}
 

@@ -73,7 +73,7 @@ phone_app::~phone_app() {
 }
 
 void phone_app::start() {
-  if(options.telemetry.value_or(system.setting(telemetry_setting).value_or(1) != 0)) start_session();
+  if(options.telemetry.value_or(system.flag(telemetry_setting).value_or(true))) start_session();
   label_recording();
   system.recording_changed();
   started = system.time();
@@ -137,6 +137,7 @@ void phone_app::start_part() {
   // With what the menus list, tapped itself.
   recorded->line("controls", "names={},item more={}", names_of(shown.every), names_of(shown.popped));
   recorded->line("setting", "tilt={:.2f} tilt_available={:d}", sensitivity(), system.measures_tilt());
+  system.describe_state(*recorded);
   // A part begun as the play goes on may keep the centre an earlier one tells of.
   if(auto const carried{centre.carried(system.screen().tilt, system.long_time())}) recorded->write("tilt", *carried);
   if(game) game->record(recorded.get());
@@ -380,7 +381,7 @@ void phone_app::act_on(pad_tap const tap) {
   case pad_button::telemetry:
     if(recorded) stop_session();
     else start_session();
-    system.keep(telemetry_setting, recorded ? 1 : 0);
+    system.keep_flag(telemetry_setting, recorded != nullptr);
     label_recording();
     system.recording_changed();
     break;
@@ -479,7 +480,8 @@ bool phone_app::advance() {
 }
 
 bool phone_app::write_capture() {
-  auto const file{documents / options.capture};
+  // Within the documents, even where its path begins at the root.
+  auto const file{documents / std::filesystem::path{options.capture}.relative_path()};
   auto const *const still{game->captured()};
   bool const written{still && system.write_still(*still, file)};
   std::cout << (written ? "Captured " : "Could not capture ") << file.string() << std::endl;

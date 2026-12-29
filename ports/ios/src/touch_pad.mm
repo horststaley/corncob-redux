@@ -273,10 +273,12 @@ NSString *spoken(pad_key const &key) {
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  bool toggled{false};
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
-    model.lift(number_of(touch), at.x, at.y, touch.timestamp, uptime());
+    if(model.lift(number_of(touch), at.x, at.y, touch.timestamp, uptime())) toggled = !toggled;
   }
+  if(toggled) model.toggle_more(uptime());
   [self refresh];
 }
 

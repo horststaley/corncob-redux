@@ -8,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -17,9 +18,24 @@
 #include <utility>
 #include <vector>
 #include "game/campaign.h"
+#include "platform/audio_output.h"
 #include "platform/key_codes.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
+
+namespace {
+
+int sounding{0};                                                               // How many sound devices are open.
+
+} // anonymous namespace
+
+// In place of a sound device, which a computer that tests may not have: one that is only counted, and plays nothing.
+struct corncob::platform::audio_output::implementation {
+  implementation() {++sounding;}
+  ~implementation() {--sounding;}
+};
+corncob::platform::audio_output::audio_output(pcm_callback, void *) : state{std::make_unique<implementation>()} {}
+corncob::platform::audio_output::~audio_output() = default;
 
 namespace {
 
@@ -58,6 +74,7 @@ public:
   bool shows{true};                                                            // Whether a frame can be shown,
   bool breaks{false};                                                          // or showing it fails the game.
   std::map<std::string, double, std::less<>> settings;
+  std::map<std::string, bool, std::less<>> flags;
   std::vector<std::string> announced;
   bool keyboard{false};
   std::optional<std::string> stopped_for;
@@ -89,7 +106,13 @@ public:
     return found == settings.end() ? std::nullopt : std::optional{found->second};
   }
   void keep(std::string_view const name, double const value) override {settings[std::string{name}] = value;}
+  std::optional<bool> flag(std::string_view const name) override {
+    auto const found{flags.find(name)};
+    return found == flags.end() ? std::nullopt : std::optional{found->second};
+  }
+  void keep_flag(std::string_view const name, bool const on) override {flags[std::string{name}] = on;}
   void describe(ios::telemetry::recorder &session) override {session.line("device", "model=made_up");}
+  void describe_state(ios::telemetry::recorder &session) override {session.line("power", "level=made_up");}
   bool write_still(corncob::render::framebuffer const &still, std::filesystem::path const &file) override {
     std::ofstream{file} << still.width << 'x' << still.height;
     return true;
@@ -105,10 +128,11 @@ struct running {
   ios::pad pad;
   std::optional<ios::phone_app> app;
 
-  running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true) : folder{within / name} {
+  running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false) : folder{within / name} {
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
-    arguments.insert(arguments.end(), {"--no-sound", "--no-music", "--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
+    arguments.insert(arguments.end(), {"--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
+    if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
     app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr);
     pad.resize(phone.part.width, phone.part.height, phone.part.reach, phone.now);
@@ -151,7 +175,7 @@ struct running {
     double const y{key->frame.top + key->frame.height / 2};
     pad.touch(9, x, y, phone.now, phone.now);
     step();
-    pad.lift(9, x, y, phone.now, phone.now);
+    if(pad.lift(9, x, y, phone.now, phone.now)) pad.toggle_more(phone.now);
     step();
   }
   // Taps the page shown, down its middle, until it is so: whether it came to be.
@@ -221,7 +245,7 @@ void check_leaving(std::filesystem::path const &within) {
   check(!run.flying(), "the flight waits in the menu");
   // The fingers' ends, or their moves, may still come.
   run.pad.move(2, 1, 1, run.phone.now, run.phone.now);
-  run.pad.lift(1, 1, 1, run.phone.now, run.phone.now);
+  check(!run.pad.lift(1, 1, 1, run.phone.now, run.phone.now), "a late lift does nothing");
   run.app->press(keys::escape);
   check(run.until([&]{return run.flying();}, 2), "Escape goes on with it");
   run.steps(30);
@@ -484,11 +508,11 @@ void check_settings(std::filesystem::path const &within) {
   check(run.phone.settings.contains("tiltSensitivityChosen") && run.phone.announced.size() == 1, "a tap changes the tilt, keeps it and says so");
   check(run.find({pad_button::telemetry}) && run.find({pad_button::telemetry})->label == "LOG ON" && run.app->session(), "sessions are recorded");
   run.tap({pad_button::telemetry});
-  check(!run.app->session() && !run.app->logs() && run.phone.settings.at("telemetry") == 0, "until LOG is tapped");
+  check(!run.app->session() && !run.app->logs() && !run.phone.flags.at("telemetry"), "until LOG is tapped");
   check(run.find({pad_button::telemetry})->label == "LOG OFF", "which says so");
   check(!run.find({pad_button::sending}), "there is no SEND where nothing can be sent");
   run.tap({pad_button::telemetry});
-  check(run.app->session() && run.phone.settings.at("telemetry") == 1, "and again from the next tap");
+  check(run.app->session() && run.phone.flags.at("telemetry"), "and again from the next tap");
 }
 
 void check_session(std::filesystem::path const &within) {
@@ -510,7 +534,16 @@ void check_session(std::filesystem::path const &within) {
   check(text.contains("touch control=gun held=0.1"), "a finger's hold is recorded");
   check(text.contains("left part=1\n"), "and that the play was left");
   check(text.contains(" part=1\n") && text.contains(" part=2\n") && !text.contains(" part=3\n"), "with the parts of the play");
-  check(text.contains("device model=made_up"), "and what the system knows");
+  // A session begins as it always has.
+  std::string kinds;
+  std::istringstream lines{text};
+  for(std::string line; std::getline(lines, line) && !line.contains(" context ");) {
+    std::istringstream words{line};
+    std::string at, kind;
+    words >> at >> kind;
+    if(kind != "frames" && kind != "slow") kinds += kind + ' ';
+  }
+  check(kinds.starts_with("session play device controls setting power "), "and what the system knows, on each side of the app's controls: " + kinds);
 }
 
 void check_frames(std::filesystem::path const &within) {
@@ -542,6 +575,22 @@ void check_frames(std::filesystem::path const &within) {
   check(run.session_text().contains("stopped reason=the picture could not be made\n") || run.session_text().contains("stopped reason=the_picture"), "with the reason in it");
 }
 
+void check_sound(std::filesystem::path const &within) {
+  /// The sound's device is let go of for as long as the system has it held, and no longer
+  {
+    running run{within, "sound", aloft, true, true};
+    check(run.until([&]{return run.flying();}) && sounding == 1, "a flight has its sound");
+    run.app->hold_sound(true);
+    check(sounding == 0, "held, it lets go of the device at once");
+    run.steps(10);
+    check(sounding == 0 && run.flying(), "and flies on without");
+    run.app->hold_sound(false);
+    run.steps(2);
+    check(sounding == 1, "and then has it again");
+  }
+  check(sounding == 0, "a game that has gone leaves no sound");
+}
+
 void check_captures(std::filesystem::path const &within) {
   /// A still, after which the app leaves; and a run that ends before its still, which fails
   auto with{[](std::vector<std::string> all, std::vector<std::string> const &more){
@@ -551,6 +600,8 @@ void check_captures(std::filesystem::path const &within) {
   running run{within, "capture", with(aloft, {"--capture=still.png", "--capture-at=1"})};
   check(run.until([&]{return run.phone.left.has_value();}, 5) && run.phone.left == EXIT_SUCCESS, "the app leaves once its still is made");
   check(std::filesystem::exists(run.folder / "still.png"), "which is written");
+  running rooted{within, "rooted", with(aloft, {"--capture=/rooted.png", "--capture-at=1"})};
+  check(rooted.until([&]{return rooted.phone.left.has_value();}, 5) && std::filesystem::exists(rooted.folder / "rooted.png"), "in the documents, whatever its path");
   running late{within, "late", with(aloft, {"--capture=still.png", "--capture-at=9", "--seconds=1"})};
   check(late.until([&]{return late.phone.left.has_value();}, 5) && late.phone.left == EXIT_FAILURE, "a run without its still fails");
 }
@@ -614,6 +665,7 @@ int main(int const argc, char *const argv[]) {
     check_settings(within);
     check_session(within);
     check_frames(within);
+    check_sound(within);
     check_captures(within);
   } else {
     check_walk(within, *mounted);

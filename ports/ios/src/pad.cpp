@@ -302,6 +302,10 @@ void pad::show_more(bool const open, double const now) {
   lay_out(now);
 }
 
+void pad::toggle_more(double const now) {
+  show_more(!more, now);
+}
+
 void pad::label_recording(std::string const &label, double const now) {
   if(label == recording) return;
   recording = label;
@@ -644,7 +648,7 @@ void pad::move(finger_id const which, double const x, double const y, double con
   dirty = true;
 }
 
-void pad::lift(finger_id const which, double const x, double const y, double const at, double const now) {
+bool pad::lift(finger_id const which, double const x, double const y, double const at, double const now) {
   if(which == on_throttle) {
     throttle.lift(x, y, now);
     on_throttle.reset();
@@ -654,9 +658,9 @@ void pad::lift(finger_id const which, double const x, double const y, double con
     drop_rudder(now);
   }
   auto const found{fingers.find(which)};
-  if(found == fingers.end()) return;
-  // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE
-  // opens and closes the pop-out here.
+  if(found == fingers.end()) return false;
+  // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE's
+  // opens and closes the pop-out.
   finger const lifted{found->second};
   auto const *const key{key_at(x, y)};
   bool toggled{false};
@@ -667,7 +671,7 @@ void pad::lift(finger_id const which, double const x, double const y, double con
   note_press(lifted, at);
   fingers.erase(found);
   dirty = true;
-  if(toggled) show_more(!more, now);
+  return toggled;
 }
 
 void pad::cancel(finger_id const which, double const at, double const now) {

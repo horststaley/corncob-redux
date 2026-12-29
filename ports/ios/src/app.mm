@@ -165,6 +165,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)changeSending;
 - (void)updateSending;
 - (void)describe:(telemetry::recorder &)session;
+- (void)describeState:(telemetry::recorder &)session;
 - (void)stoppedFor:(std::string const &)reason;
 - (void)exitWith:(int)status;
 @end
@@ -219,10 +220,18 @@ public:
   void keep(std::string_view const name, double const value) override {
     [NSUserDefaults.standardUserDefaults setDouble:value forKey:[NSString stringWithUTF8String:std::string{name}.c_str()]];
   }
+  std::optional<bool> flag(std::string_view const name) override {
+    NSNumber *const saved{[NSUserDefaults.standardUserDefaults objectForKey:[NSString stringWithUTF8String:std::string{name}.c_str()]]};
+    return saved ? std::optional<bool>{saved.boolValue == YES} : std::nullopt;
+  }
+  void keep_flag(std::string_view const name, bool const on) override {
+    [NSUserDefaults.standardUserDefaults setBool:on forKey:[NSString stringWithUTF8String:std::string{name}.c_str()]];
+  }
   bool sends() override {return [controller sends];}
   void change_sending() override {[controller changeSending];}
   void recording_changed() override {[controller updateSending];}
   void describe(telemetry::recorder &session) override {[controller describe:session];}
+  void describe_state(telemetry::recorder &session) override {[controller describeState:session];}
   bool write_still(corncob::render::framebuffer const &frame, std::filesystem::path const &file) override {
     return write_png(frame, [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]]);
   }
@@ -274,6 +283,7 @@ public:
   UIBackgroundTaskIdentifier held_open;                                        // asked of the system to wait and send in.
   CorncobSessionSender *sender;                                                // Nil where the build names no receiver.
   std::string layout_noted;                                                    // The layout as last recorded.
+  bool unbacked;                                                               // The sessions' folder is kept out of backups.
   NSMutableArray<id<NSObject>> *observers;
 }
 
@@ -361,7 +371,7 @@ public:
   // only when shared; the Files app still shows them. A folder the flag can't be set on is said in the session.
   NSURL *const folder{[documents URLByAppendingPathComponent:@"telemetry" isDirectory:YES]};
   NSError *problem_setting{nil};
-  bool const unbacked{[folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&problem_setting] == YES};
+  unbacked = [folder setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:&problem_setting] == YES;
   if(!unbacked) std::cerr << "WARNING: the sessions' folder may be backed up: " << problem_setting.localizedDescription.UTF8String << std::endl;
   NSBundle *const bundle{NSBundle.mainBundle};
   session.line("app", "version={} build={} uuid={}", text_of([bundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]),
@@ -372,6 +382,10 @@ public:
   UIScreen *const screen{UIScreen.mainScreen};
   session.line("display", "points={:.0f}x{:.0f} pixels={:.0f}x{:.0f} scale={:.2f} max_fps={}", screen.bounds.size.width, screen.bounds.size.height,
                screen.nativeBounds.size.width, screen.nativeBounds.size.height, screen.nativeScale, screen.maximumFramesPerSecond);
+}
+
+// And how the device is as it begins.
+- (void)describeState:(telemetry::recorder &)session {
   session.line("storage", "backed_up={:d}", !unbacked);
   [self noteThermal];
   [self notePower];

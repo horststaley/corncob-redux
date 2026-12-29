@@ -220,6 +220,7 @@ public:
   void show(pad_scene const &next, double now);
   // Opens or closes the pop-out.
   void show_more(bool open, double now);
+  void toggle_more(double now);
   // The labels of the menus' button that turns the session's record on and off, and of the one below it that turns sending
   // sessions on and off; without a label there is no such button.
   void label_recording(std::string const &label, double now);
@@ -234,7 +235,9 @@ public:
   // Whether one that goes down has a button to hold, rather than a slider or nothing.
   bool touch(finger_id which, double x, double y, double at, double now);
   void move(finger_id which, double x, double y, double at, double now);
-  void lift(finger_id which, double x, double y, double at, double now);
+  // Whether MORE was tapped: toggle_more() is then to follow, but only once every finger that lifted in the same event has,
+  // as another may have been on a button of the pop-out.
+  [[nodiscard]] bool lift(finger_id which, double x, double y, double at, double now);
   void cancel(finger_id which, double at, double now);
   // Every finger is let go of, as the app is left: their ends may never come.
   void let_go(double now);

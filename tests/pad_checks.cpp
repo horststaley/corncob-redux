@@ -113,7 +113,7 @@ struct held_pad {
   void up(ios::pad::finger_id const which, pad_tap const on) {
     auto const [x, y]{middle(on)};
     now += 0.1;
-    pad.lift(which, x, y, now, now);
+    if(pad.lift(which, x, y, now, now)) pad.toggle_more(now);
   }
   bool holds(control_id const id) const {
     return pad.held_controls().test(static_cast<std::size_t>(id));
@@ -260,6 +260,22 @@ void check_more() {
   held.up(1, of(control_id::eject));
   check(held.pad.take_taps().empty(), "a finger whose button has gone doesn't tap it");
   held.pad.show_more(true, held.now);
+  // MORE and a button of the pop-out let go of in one event, in either order: the button is tapped and the pop-out shuts.
+  for(bool const more_first : {true, false}) {
+    held.pad.show_more(true, held.now);
+    auto const [more_x, more_y]{held.middle({pad_button::more})};
+    auto const [eject_x, eject_y]{held.middle(of(control_id::eject))};
+    held.down(1, {pad_button::more});
+    held.down(2, of(control_id::eject));
+    bool toggled{false};
+    if(more_first) toggled = held.pad.lift(1, more_x, more_y, held.now, held.now);
+    check(!held.pad.lift(2, eject_x, eject_y, held.now, held.now), "a button of the pop-out isn't MORE");
+    if(!more_first) toggled = held.pad.lift(1, more_x, more_y, held.now, held.now);
+    check(toggled && open(), "MORE is tapped, and the pop-out waits for the event's other fingers");
+    held.pad.toggle_more(held.now);
+    check(!open() && held.pad.take_taps() == std::vector{of(control_id::eject)}, "then it shuts, and the other button was tapped");
+  }
+  held.pad.show_more(true, held.now);
   held.pad.show(scene_of(pad_context::menus), held.now);
   check(!open(), "the menus have no pop-out");
   held.pad.show(scene_of(pad_context::flight), held.now);
@@ -304,7 +320,7 @@ void check_settings() {
   auto tap{[&](double const began, double const lifted){
     auto const [x, y]{held.middle({pad_button::sensitivity})};
     held.pad.touch(1, x, y, shown + began, shown + began);
-    held.pad.lift(1, x, y, shown + lifted, shown + lifted);
+    static_cast<void>(held.pad.lift(1, x, y, shown + lifted, shown + lifted));
     return held.pad.take_taps().size();
   }};
   check(tap(0.5, 0.7) == 0, "a tap as the menu comes up changes nothing");
@@ -384,10 +400,28 @@ void check_weapons() {
   ready.bombs = 7;
   held.pad.read(ready);
   check(held.pad.ready(control_id::missile) == 3 && held.pad.ready(control_id::bomb) == 7 && !held.pad.ready(control_id::cannon), "each weapon has its own count");
-  for(auto const drawing : {ios::weapon_drawing::guns, ios::weapon_drawing::missile, ios::weapon_drawing::cannon, ios::weapon_drawing::bomb}) {
-    auto const steps{ios::weapon_outline(drawing)};
-    check(steps.size() > 4 && (steps[0].what == ios::outline_step::kind::move || steps[0].what == ios::outline_step::kind::circle), "a weapon's drawing starts somewhere");
+}
+
+// A drawing's steps as text: a letter for each kind, and its points in hundredths of the button's side.
+std::string written(ios::weapon_drawing const drawing) {
+  std::string text;
+  for(auto const &[what, points] : ios::weapon_outline(drawing)) {
+    auto const kind{static_cast<std::size_t>(what)};
+    text += "MLQCO"[kind];
+    for(std::size_t each{0}; each < std::array<std::size_t, 5>{1, 1, 2, 3, 2}[kind]; ++each) {
+      text += std::format("{}{:.0f},{:.0f}", each == 0 ? "" : " ", points[each].x * 100 + 0.0, points[each].y * 100 + 0.0);
+    }
+    text += ' ';
   }
+  return text;
+}
+
+void check_outlines() {
+  /// The weapons as they have been drawn since the iPhone's first buttons for them
+  check(written(ios::weapon_drawing::guns) == "O0,0 15,0 M9,0 L23,0 M-9,0 L-23,0 M0,9 L0,23 M0,-9 L0,-23 ", "the guns are a sight: " + written(ios::weapon_drawing::guns));
+  check(written(ios::weapon_drawing::missile) == "M20,-20 L17,-10 L-7,14 L-7,22 L-13,17 L-20,20 L-17,13 L-22,7 L-14,7 L10,-17 ", "the missile has its fins: " + written(ios::weapon_drawing::missile));
+  check(written(ios::weapon_drawing::cannon) == "M-9,20 L-9,-4 Q-8,-17 0,-24 Q8,-17 9,-4 L9,20 ", "the cannon is a shell: " + written(ios::weapon_drawing::cannon));
+  check(written(ios::weapon_drawing::bomb) == "M-13,-24 L13,-24 L4,-10 C14,0 12,17 0,22 C-12,17 -14,0 -4,-10 ", "the bomb is nose down: " + written(ios::weapon_drawing::bomb));
 }
 
 void check_any_fingers() {
@@ -417,7 +451,7 @@ void check_any_fingers() {
       held.pad.move(which, x, y, held.now, held.now);
       break;
     case 8: case 9:
-      held.pad.lift(which, x, y, held.now, held.now);
+      if(held.pad.lift(which, x, y, held.now, held.now)) held.pad.toggle_more(held.now);
       down.erase(which);
       break;
     case 10:
@@ -485,6 +519,7 @@ int main() {
   check_settings();
   check_sliders();
   check_weapons();
+  check_outlines();
   check_any_fingers();
   check_names();
   check_controller();
