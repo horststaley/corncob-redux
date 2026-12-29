@@ -96,7 +96,9 @@ public:
 private:
   int side{0};                                                                 // As last told: 1 right, -1 left, 0 not turning;
   std::optional<double> told;                                                  // when,
-  double fastest{0};                                                           // and how fast the tilt has turned the pilot to that side since.
+  double fastest{0};                                                           // and how fast at most the tilt turned the pilot in that turn.
+  int turning{0};                                                              // The side in the last frame, whether or not told yet,
+  double reached{0};                                                           // and how fast at most since it began.
 };
 
 } // namespace corncob::ios

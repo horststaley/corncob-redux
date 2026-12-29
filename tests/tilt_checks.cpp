@@ -2035,6 +2035,8 @@ void turn_note_checks() {
   require(!notes.frame(11.6, -5, tilt) && !notes.frame(11.65, 0, tilt) && !notes.frame(11.9, 0, tilt), "a flicker of a turn is told");
   require(notes.frame(12, -5, tilt)->starts_with("side=left ") && !notes.frame(12.1, 7, tilt), "a change of side is told too soon");
   require(notes.frame(12.3, 8, tilt)->starts_with("side=right rate=8.0 "), "a change of side isn't told");
+  // How fast a turn was counts from its first frame, told yet or not.
+  require(!notes.frame(12.4, -90, tilt) && notes.frame(12.6, -80, tilt)->ends_with(" peak=8.0") && notes.frame(13, 0, tilt)->ends_with(" peak=90.0"), "a turn's fastest is lost before it is told");
 }
 
 void slept_through_checks() {

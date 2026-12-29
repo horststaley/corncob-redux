@@ -107,12 +107,15 @@ void recorder_checks(fs::path const &root) {
     // Each time the tilt starts or stops turning the pilot, or turns them to the other side.
     session.write("turn", "side=right rate=9.1 lean=3.0 swing=-12.0 peak=0.0");
     session.write("turn", "side=none rate=0.0 lean=0.5 swing=-4.0 peak=51.9");
+    // A pause between two turns ends neither the walk nor the count.
+    session.line("context", "scene={} page=flight player=walking paused=1", session.scene());
     session.write("turn", "side=left rate=-8.0 lean=-3.1 swing=5.5 peak=0.0");
     session.write("turn", "side=right rate=20.0 lean=6.0 swing=0.0 peak=12.0");
     session.line("pilot", "heading=355.0");
     session.line("pilot", "heading=6.0");
     // Aboard an aircraft and back, which is no turn on foot.
     session.line("context", "scene={}", session.scene());
+    session.write("turn", "side=left rate=-9.0 lean=-6.0 swing=0.0 peak=0.0");
     session.line("pilot", "heading=96.0");
     auto const until{std::chrono::steady_clock::now() + std::chrono::milliseconds{1100}};
     while(std::chrono::steady_clock::now() < until) {

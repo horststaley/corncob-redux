@@ -324,7 +324,9 @@ def summarise(session):
     turning = ended = None
     for seconds, kind, fields in session.lines:
         if kind == "context":
-            turning = ended = None
+            # A pause or the map leaves the walk, and the turn, as they were.
+            if fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1":
+                turning = ended = None
         elif kind == "turn":
             if turning:
                 ended = seconds, turning
