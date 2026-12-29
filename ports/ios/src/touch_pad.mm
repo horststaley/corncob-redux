@@ -311,50 +311,6 @@ pad_buttons every_pad_button(bool const sends) {
   UIImpactFeedbackGenerator *thud;
   UISelectionFeedbackGenerator *click;
   bool felt_braking;
-  // This branch's trial.
-  std::array<UIImageView *, 2 + weapons.size()> pictures;
-  std::string pictured;
-  int layouts;
-  int draws;
-  int frames;
-}
-
-- (std::vector<UIView *>)flightViews {
-  std::vector<UIView *> views{throttle_view, rudder_view};
-  for(auto *const each : weapon_views) views.push_back(each);
-  return views;
-}
-
-- (void)trial {
-  /// Once a frame: how often the pad was laid out and drawn, and each control as a picture of itself, or hidden, if so asked
-  if(++frames % 60 == 0) printf("pad: %d frames, %d layouts, %d draws\n", frames, layouts, draws), fflush(stdout);
-  bool const flat{pad_trial() == "flat"};
-  if(!flat && pad_trial() != "none") return;
-  auto const views{[self flightViews]};
-  bool const flying{!CGRectIsNull(throttle_place)};
-  auto const now{std::format("{} {} {} {}", flying, readings.throttle, layouts, readings.missiles.value_or(0))};
-  if(now == pictured) return;
-  pictured = now;
-  for(std::size_t index{0}; index < views.size(); ++index) {
-    UIView *const view{views[index]};
-    if(flat && flying) {
-      view.hidden = NO;
-      [view layoutIfNeeded];
-      CGRect const whole{CGRectInset(view.bounds, -10, -10)};
-      UIGraphicsImageRenderer *const renderer{[[UIGraphicsImageRenderer alloc] initWithBounds:whole]};
-      UIImage *const image{[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
-        [view.layer renderInContext:context.CGContext];
-      }]};
-      if(!pictures[index]) {
-        pictures[index] = [UIImageView new];
-        [self addSubview:pictures[index]];
-      }
-      pictures[index].image = image;
-      pictures[index].frame = CGRectInset(view.frame, -10, -10);
-    }
-    pictures[index].hidden = !flying;
-    view.hidden = YES;
-  }
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -375,12 +331,6 @@ pad_buttons every_pad_button(bool const sends) {
       weapon_views[index] = [[CorncobWeaponView alloc] initWithDrawing:weapons[index].drawing name:[NSString stringWithUTF8String:weapons[index].label]];
       weapon_views[index].hidden = YES;
       [self addSubview:weapon_views[index]];
-    }
-    if(pad_trial() == "raster") {
-      for(UIView *const view : [self flightViews]) {
-        view.layer.shouldRasterize = YES;
-        view.layer.rasterizationScale = UIScreen.mainScreen.scale;
-      }
     }
     if(UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
       thud = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
@@ -429,9 +379,8 @@ pad_buttons every_pad_button(bool const sends) {
     notice.font = [UIFont monospacedSystemFontOfSize:24.0 weight:UIFontWeightBold];
     notice.textAlignment = NSTextAlignmentCenter;
     notice.textColor = UIColor.blackColor;
-    notice.backgroundColor = [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.95];
+    set_ground(notice, [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.95]);
     notice.layer.cornerRadius = 12.0;
-    notice.clipsToBounds = YES;
     notice.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin
       | UIViewAutoresizingFlexibleBottomMargin;
     [self addSubview:notice];
@@ -457,7 +406,6 @@ pad_buttons every_pad_button(bool const sends) {
 
 - (void)layoutKeys {
   /// Within the safe area, each button a comfortable thumb's width, smaller where a column would otherwise not fit
-  ++layouts;
   keys.clear();
   tray = CGRectNull;
   CGRect const throttle_was{std::exchange(throttle_place, CGRectNull)};
@@ -776,7 +724,6 @@ pad_buttons every_pad_button(bool const sends) {
   if(asked_throttle && !CGRectIsNull(throttle_place) && now.throttle / 20 != readings.throttle / 20) [click selectionChanged];
   readings = now;
   [self showFlight];
-  [self trial];
 }
 
 - (void)showFlight {
@@ -956,7 +903,6 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)drawRect:(CGRect)rect {
-  ++draws;
   if(!CGRectIsNull(tray)) {
     [[UIColor colorWithWhite:0.0 alpha:0.45] setFill];
     [[UIBezierPath bezierPathWithRoundedRect:tray cornerRadius:12.0] fill];

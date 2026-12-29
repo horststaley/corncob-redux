@@ -152,6 +152,7 @@ controls() {
   take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
   take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 \
     --no-sound --no-music
+  recorded "$1-paused" 'context scene=menu:menu '
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}

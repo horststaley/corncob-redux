@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GEN-262: which way of drawing the flight controls costs a frame the least, beside master. Each flight is 16 s with nothing
+# GEN-262: what a frame takes with the flight controls, beside master. Each flight is 16 s with nothing
 # touching the controls, launched in turn on one small iPhone, half the rounds with the Mac busy beside it.
 #
 #   ports/ios/pad-trial.sh TRIAL/Corncob.app MASTER/Corncob.app OUTPUT_DIRECTORY MINUTES
@@ -15,7 +15,7 @@ app=
 bundle=
 documents=
 source "$(dirname "$0")/simulator-steps.sh" || exit 1
-ways=(master old plain raster flat none off)                                  # off is --no-controls: no pad at all.
+ways=(master new)                                                              # new is the branch's own app, as pushed.
 burners=()
 
 finish() {

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <string_view>
-
 #import <UIKit/UIKit.h>
 #include <optional>
 #include "flight_controls.h"
@@ -19,12 +17,14 @@ enum class weapon_drawing {
 
 // The flight controls as drawn, each a view of its own over the pad, which has their touches: what moves with a finger or
 // the engine is a view that is moved, so that neither the pad nor the control is drawn again for it. They are plain colours
-// rather than the system's blurred materials, which would be worked out again over every frame of the game.
+// rather than the system's blurred materials, which would be worked out again over every frame of the game. Nor does anything
+// here or on the pad clip to its rounded corners, for the same reason: five labels that did made a frame wait 8 ms longer
+// for the GPU in the simulator.
+
+// Puts a ground behind a label that has its layer's rounded corners, which the label's own backgroundColor has only if clipped.
+void set_ground(UILabel *label, UIColor *colour);
 
 // The throttle's track, with idle and full marked and the brakes' part at its foot, and its knob.
-// This branch's trial: which way of drawing the flight controls is timed.
-std::string_view pad_trial();
-
 @interface CorncobThrottleView : UIView
 - (void)place:(corncob::ios::flight_layout const &)layout;
 // The engine's setting and the most it may have now, and how far below idle a finger pulls the knob, braking or not.

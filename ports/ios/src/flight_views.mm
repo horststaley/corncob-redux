@@ -2,32 +2,13 @@
 #import <QuartzCore/QuartzCore.h>
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <utility>
 
 using corncob::ios::full_throttle;
 using corncob::ios::idle_throttle;
 using corncob::ios::weapon_drawing;
 
-std::string_view pad_trial() {
-  static std::string_view const chosen{[]{
-    char const *const named{getenv("PAD_TRIAL")};
-    return std::string_view{named ? named : "old"};
-  }()};
-  return chosen;
-}
-
 namespace {
-
-// A label's own rounded background, without clipping the label.
-void back(UILabel *const label, UIColor *const colour) {
-  if(pad_trial() == "old") {
-    label.backgroundColor = colour;
-    label.clipsToBounds = YES;
-  } else {
-    label.layer.backgroundColor = colour.CGColor;
-  }
-}
 
 CGRect rectangle(corncob::ios::menu_place const &place) {
   return CGRectMake(place.left, place.top, place.width, place.height);
@@ -71,6 +52,10 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 } // anonymous namespace
 
+void set_ground(UILabel *const label, UIColor *const colour) {
+  label.layer.backgroundColor = colour.CGColor;
+}
+
 @implementation CorncobThrottleView {
   corncob::ios::flight_layout places;
   UIView *fill;
@@ -104,7 +89,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     full = words(@"FULL", 11, UIColor.whiteColor);
     brake = words(@"BRAKE", 12, amber(1.0));
     // Its part of the track is darker still, as amber is hard to read on grey.
-    back(brake, [UIColor colorWithWhite:0.0 alpha:0.6]);
+    set_ground(brake, [UIColor colorWithWhite:0.0 alpha:0.6]);
     brake.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
     reading = words(@"", 15, [UIColor colorWithRed:0.05 green:0.1 blue:0.25 alpha:1.0]);
     [knob addSubview:reading];
@@ -253,7 +238,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     name = words(called, 11, UIColor.whiteColor);
     [self addSubview:name];
     count = words(@"", 12, UIColor.blackColor);
-    back(count, amber(1.0));
+    set_ground(count, amber(1.0));
     count.layer.borderWidth = 1.5;
     count.layer.borderColor = UIColor.blackColor.CGColor;
     count.hidden = YES;
