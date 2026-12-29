@@ -1934,6 +1934,31 @@ void nothing_carried_over_checks() {
   }
 }
 
+void slept_through_checks() {
+  /// A time away in which the device slept, so that its samples' clock hardly moved on, forgets how it swung before: a small
+  /// lean held after it turns nobody, even if the first readings after it are still from before
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  for(double const moved_on : {0.0, 0.05, 0.2, 0.9}) {
+    for(int const old_readings : {0, 1, 3}) {
+      for(double const round : {-100.0, 100.0}) {
+        for(double const side : {1.0, -1.0}) {
+          tilting hand{phone(TILT_LANDSCAPE_RIGHT), {0, 10, 0}, geometry};
+          motion const before{[&](double const seconds){return hold{round * seconds, 10, 0};}};
+          hand.follow(before, 1);
+          hand.device.now += 5;
+          hand.device.behind += 5 - moved_on;
+          for(int count{0}; count != old_readings; ++count) {
+            hand.device.behind += count == 0 ? moved_on + hand.device.step : hand.device.step;
+            hand.frame(before, 1);
+          }
+          double const turned{hand.follow(moving({round, 10, 0}, {0, 0, side * 4}, 0.2), 3)};
+          require(turned == 0, std::format("having slept, its samples {} s on and {} of them old, held 4 degrees to a side the pilot turned {:+.1f}", moved_on, old_readings, turned));
+        }
+      }
+    }
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -1955,6 +1980,7 @@ int main() {
   for(auto const &pace : paces) walking_hand_checks(pace);
   one_way_then_other_checks();
   nothing_carried_over_checks();
+  slept_through_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;
 }

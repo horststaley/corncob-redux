@@ -71,12 +71,17 @@ void tilt_centre::start_afresh() {
 void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since, double const now) {
   double through{0};
   auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
-  if(!finite(sample.gravity) || !finite(sample.rotation)) {
+  if(!(since >= 0 && since <= TILT_SWING_GAP_SECONDS && now - walked_at <= TILT_SWING_GAP_SECONDS)) {
+    // A longer time without samples, over which nobody knows how the device swung; nor is this sample's rate gone on from, as it
+    // may be from before that time.
+    swing = {};
+    swing_rate.reset();
+  } else if(!finite(sample.gravity) || !finite(sample.rotation)) {
     // Gravity or a rotation not measured is no sample, rather than none turned.
     swing_rate.reset();
-  } else if(since != 0 || !swing_rate) {
+  } else if(since != 0) {
     double const rate{tilt_swing_rate(sample.gravity, sample.rotation)};
-    if(swing_rate && since > 0 && since <= TILT_SWING_GAP_SECONDS) {
+    if(swing_rate) {
       // As far as at the mean of the two samples' rates; steadied as the tilt is. The angle steadied is measured from where the
       // last left it, so it never goes round.
       reading.swung = (*swing_rate + rate) / 2 * since;
@@ -91,8 +96,6 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
     }
     swing_rate = rate;
   }
-  // A longer time without samples, over which nobody knows how the device swung.
-  if(!(since >= 0 && since <= TILT_SWING_GAP_SECONDS && now - walked_at <= TILT_SWING_GAP_SECONDS)) swing = {};
   walked_at = now;
   reading.walk = tilt_walk_step(&swing, reading.deflection, reference, taken_in, through * degrees, std::max(since, 0.0));
 }
