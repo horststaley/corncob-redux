@@ -460,9 +460,10 @@ std::array<screen, 10> const screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, 
                                       {"small iPad", 1133, 744, 0, 24, 1133, 700, 2}, {"large iPad", 1376, 1032, 0, 24, 1376, 988, 2}, {"small iPhone", 844, 390, 47, 0, 750, 369, 3},
                                       {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2}}};
 
-// Every size of iPhone and iPad that runs iOS 17 or later, those of Display Zoom among them, turned on its side: how
-// many points across and down, and pixels to a point. What a phone keeps clear for its notch isn't published for each,
-// least of all with Display Zoom, so each has a range of it.
+// Every size of iPhone that runs iOS 17 or later, those of Display Zoom among them, turned on its side: how many points
+// across and down, and pixels to a point. What a phone keeps clear for its notch isn't published for each, least of all
+// with Display Zoom, so each has a range of it. iPads, whose sizes are many, are a range from the smallest to the largest
+// at More Space, 1590x1192, and from the longest to the squarest.
 std::vector<screen> every_screen() {
   std::vector<screen> all{screens.begin(), screens.end()};
   auto add{[&](double const across, double const down, double const scale, double const side, double const top, double const foot){
@@ -478,8 +479,10 @@ std::vector<screen> every_screen() {
       for(double const foot : {16, 21}) add(across, down, static_cast<double>(pixels) / down, side, 0, foot);
     }
   }
-  for(auto const &[across, down] : {std::array{1024, 768}, {1080, 810}, {1112, 834}, {1133, 744}, {1180, 820}, {1194, 834}, {1210, 834}, {1366, 1024}, {1376, 1032}}) {
-    for(double const foot : {0, 20}) add(across, down, 2, 0, 24, foot);
+  for(double across{1024}; across <= 1600; across += 16) {
+    for(double const shape : {0.65, 0.67, 0.69, 0.71, 0.73, 0.75, 0.76}) {
+      for(double const foot : {0, 20}) add(across, std::round(across * shape), 2, 0, 24, foot);
+    }
   }
   return all;
 }
