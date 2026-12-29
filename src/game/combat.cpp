@@ -619,18 +619,16 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
     break;
   case objective_saucer:
     complete(object);
-    if(theatre.saucers != world::saucer_posts::none) {
-      this->explosion(object.position);
-      scatter(object, 9, fragment_pattern::outward, tick_step);
-      impact_sound();
-      object.flags = 0;
-      break;
-    }
     [[fallthrough]];
   case saucer:
     object.flags &= static_cast<uint16_t>(~8u);
     this->explosion(object.position);
     scatter(object, 9, fragment_pattern::outward, tick_step);
+    if(object.type == objective_saucer && theatre.saucers != world::saucer_posts::none) {
+      // One with a post is gone at once, rather than fall on whatever is below.
+      object.flags = 0;
+      break;
+    }
     object.motion.spin = maths::fixed_vector{static_cast<int16_t>(random.below(4000)), static_cast<int16_t>(random.below(4000)),
       static_cast<int16_t>(random.below(4000))};
     break;

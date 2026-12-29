@@ -171,7 +171,7 @@ void bursting_checks(resources::geometry_bank const &geometry) {
       bool const falls{rule == saucer_posts::none};
       require((theatre.objects[slot].flags != 0) == falls, falls ? "the original's saucer doesn't fall" : "a saucer shot down in the mall doesn't burst");
       auto const explosions{std::ranges::count_if(theatre.objects, [](auto const &object){return object.type == object_type::explosion && object.flags != 0;})};
-      require(explosions == 1, "a saucer goes down without its explosion");
+      require(explosions == 1 && weapons.sounds().explosions == 1, "a saucer doesn't go down with one explosion, heard once");
       for(unsigned int hit{0}; hit != 3; ++hit) weapons.damage(slot, bullet);
       require(weapons.stats().objectives_completed == 1 && weapons.stats().resource_kills == 1, "a saucer shot down doesn't count once");
       if(rule == saucer_posts::asleep) require(theatre.saucers == saucer_posts::awake && saucers(theatre).size() == 4, "ramming a saucer doesn't wake the rest");
@@ -359,8 +359,7 @@ double radians(maths::angle const angle) {
 }
 
 // Flies an aircraft by the player's own controls: turns its nose on the nearest saucer, leading it a little, and shoots once
-// it is near and ahead. It dodges nothing. With nothing to chase it flies
-// to and fro over the mall, 600 up.
+// it is near and ahead. It dodges nothing. With nothing to chase it flies to and fro over the mall, 600 up.
 class pilot {
 private:
   static double constexpr gentle{200};                                         // Of the stick's 512.
@@ -471,10 +470,9 @@ void winning_checks(resources::geometry_bank const &geometry) {
 }
 
 void telling_checks(resources::geometry_bank const &geometry) {
-  // A slow frame holds many steps. A saucer hit and shot down within one is still news that the rest are awake.
-  auto mall{world::load_theatre(mall_name)};
-  mall.objects[saucer_at(mall, 0)].health = 3;
-  // In most flights: in some the frame ends between the two.
+  // A slow frame holds many steps. When a saucer is hit and shot down within one, as in some of these flights, the news is
+  // still that the rest are awake.
+  auto const mall{world::load_theatre(mall_name)};
   unsigned int together{0};
   for(uint32_t seed{7'919}; seed != 9 * 7'919; seed += 7'919) {
     game::session flight{geometry, mall};
@@ -533,7 +531,7 @@ void peace_checks(resources::geometry_bank const &geometry) {
       require(flight.take_radio() != resources::radio_notice::saucers_awake, "sleeping saucers are said to be awake");
     }};
     if(walking) {
-      // An aircraft rolls up and is boarded as a flight begins: out of it again, and away under two of the saucers and back.
+      // An aircraft rolls up and is boarded as a flight begins: out of it again, and away past two of the saucers and back.
       while(flight.player() == game::player_mode::on_foot) flight.advance_time({}, frame);
       flight.press(game::action::eject);
       auto const start{flight.pilot().position};

@@ -49,8 +49,9 @@ and is given the five saucers, once.
 
 [tests/saucer_posts_checks.cpp](../../tests/saucer_posts_checks.cpp) flies it by the
 player's own controls: flights that win it, flights that lose it, and one visitor on
-foot and one in the air who only look round and are left alone. It also checks the rule below,
-and that a career saved in any other world loads byte for byte as it was saved.
+foot and one in the air who only look round and are left alone. It also checks the
+rule below, and that a career saved in any other world loads byte for byte as it
+was saved.
 
 ![The mission's saucers over the north and north-east car parks](saucers.jpg)
 
