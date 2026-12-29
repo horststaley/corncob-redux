@@ -111,7 +111,7 @@ std::vector<front_end::page_choice> front_end::page_choices() const {
   case interface_page::theatres: {
     auto const active{campaign.active_theatre()};
     return {{0, "\\Fly", active && *active < saved_theatres.size() ? saved_theatres[*active].title : "No world is chosen yet"},
-      {1, "\\Open a new world", "From the start, beside the others"}, {2, "\\Activate a world", std::format("Choose which you fly in, of {}", saved_theatres.size())},
+      {1, "\\Open a new world", "From the start, beside the others"}, {2, "\\Activate a world", std::format("{} open: choose which you fly in", saved_theatres.size())},
       {3, "\\Delete a world", "Asks first"}, {4, "\\View a world's report", "Kills, scores and what is left"},
       {5, "Invulnerable \\plane", either(combat_invulnerable, "On", "Off")}, {6, "Flight \\model", either(controls.beginner_flight, "Beginner", "Advanced")},
       {7, "Radio \\comments in flight", either(comments_enabled, "On", "Off")}};

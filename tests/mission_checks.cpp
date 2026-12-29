@@ -950,7 +950,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"the question before striking a pilot off", "pl\n", 0, "", 0x7625f8b6307249ab, 0xb01ecfe87bdc9e57},
     {"nobody to bring back", "pe\n", 0, "", 0xb074934327038502, 0x14ba22d14efff329},
     {"a pilot's medals", "pv", 0, "", 0x36758fc9147f46fd, 0x2c54958b8b045f54, several},
-    {"the worlds", "mm", 0, "", 0x97e1ce1393cdb899, 0xb5fd41c048f0dddd, several},
+    {"the worlds", "mm", 0, "", 0x7b2ca547ee448f73, 0x3e74619434631e65, several},
     {"the worlds saved", "mma", 0, "", 0xd01f67e8a6892af7, 0xd8140a2875f6028b, several},
     {"the question before deleting a world", "mmd\n", 0, "", 0xacb9ad825c1e46dd, 0xad9feb7d9f9439b7, several},
     {"the airfields", "moa", 0, "", 0xff9570bc3f5d94da, 0xe26f12e44f4e049d},
