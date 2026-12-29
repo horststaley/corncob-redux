@@ -762,7 +762,9 @@ that drags the rudder, touches the guns, pulls the brakes and drags the throttle
 up, where the app's log says they are, all of which the session's record must
 show; a third, there too, that pauses the flight, opens its controls, asks for
 its score, ends it and goes on through the outcome and the reports to the main
-menu, each by the page's own buttons, which `--tell-taps` places;
+menu, each by the page's own buttons, which `--tell-taps` places, and so through
+the missions, worlds, airfields and training, and through the pilots, the high
+scores, the campaigns and the manual;
 sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
