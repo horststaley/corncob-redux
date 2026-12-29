@@ -117,10 +117,10 @@ static double within(double const value, double const limit) {
   return value;
 }
 
-double tilt_walk_turn(double const roll_rad, double const sensitivity) {
-  double const share = within(beyond_zone(roll_rad, TILT_WALK_TURN_ZONE_DEGREES) / (TILT_WALK_TURN_RANGE_DEGREES / effective_sensitivity(sensitivity)), 1.0);
+double tilt_walk_turn(double const tilt_rad, double const sensitivity) {
+  double const share = within(beyond_zone(tilt_rad, TILT_WALK_TURN_ZONE_DEGREES) / (TILT_WALK_TURN_RANGE_DEGREES / effective_sensitivity(sensitivity)), 1.0);
   double const left = 1.0 - fabs(share);
-  double const rate = TILT_WALK_TURN_RATE * (1.0 - left * left * left);
+  double const rate = TILT_WALK_TURN_RATE * (1.0 - left * left);
   return share < 0.0 ? -rate : rate;
 }
 
@@ -138,42 +138,13 @@ static tilt_vec3 direction(tilt_vec3 const g) {
   return down;
 }
 
-double tilt_swivel_rate_held(tilt_vec3 const g, tilt_vec3 const steadied, tilt_vec3 const rotation) {
-  if(!usable(g) || !usable(steadied) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
+double tilt_swing_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
+  if(!usable(g) || !isfinite(rotation.x) || !isfinite(rotation.y) || !isfinite(rotation.z)) return 0.0;
   tilt_vec3 const down = direction(g);
-  tilt_vec3 const hold = direction(steadied);
-  /* No faster about an axis than can be measured, which also keeps the sums below from overflowing. */
-  double const fastest = TILT_SWIVEL_FASTEST * pi / 180.0;
-  tilt_vec3 const turn = {within(rotation.x, fastest), within(rotation.y, fastest), within(rotation.z, fastest)};
-  /* How flat the screen lies, by the square of gravity's share along it, as steadied; but a screen laid flat faster than
-     that follows is at most twice as far from flat as it is now, which keeps what follows from nearing a division by 0. */
-  double const along = down.x * down.x + down.y * down.y;
-  double const steady = hold.x * hold.x + hold.y * hold.y;
-  double const ratio = steady < 2.0 * along ? steady / along : 2.0;
-  double const flat = steady < 2.0 * along ? steady : 2.0 * along;
-  /* How much the wheel's turn counts, clockwise to the right as the player sees it: none but nearly flat, and all of it flat. */
-  double const wheel = flat < TILT_SWIVEL_FLAT ? 1.0 - flat / TILT_SWIVEL_FLAT : 0.0;
-  double const facing = wheel > 0.0 ? sqrt(1.0 - flat) : 0.0;
-  /* The turn of the way the screen faces about the vertical, and the wheel's own turn, each counted by the steadied hold
-     alone. Each comes back to where it was over a tremor, so the two add up to next to none, however they shake together.
-     Where the hold is the steadied one, ratio is 1 and this is the turn about down less the wheel's part. */
-  double const swivel = ((turn.x * down.x + turn.y * down.y) * ratio - wheel * facing * turn.z) / (wheel + (1.0 - wheel) * flat);
-  return within(swivel * 180.0 / pi, TILT_SWIVEL_FASTEST);
-}
-
-double tilt_swivel_rate(tilt_vec3 const g, tilt_vec3 const rotation) {
-  return tilt_swivel_rate_held(g, g, rotation);
-}
-
-double tilt_swivel_step(double *const behind, double const turned, double const seconds) {
-  double const kept = *behind >= -TILT_SWIVEL_PLAY && *behind <= TILT_SWIVEL_PLAY ? *behind : 0.0;
-  *behind = 0.0;
-  if(!isfinite(turned) || !isfinite(seconds) || seconds < 0.0) return 0.0;
-  double const leak = TILT_SWIVEL_LEAK * seconds;
-  double const sum = kept + turned;
-  double const left = sum > leak ? sum - leak : sum < -leak ? sum + leak : 0.0;
-  *behind = within(left, TILT_SWIVEL_PLAY);
-  return left - *behind;
+  /* No faster about an axis than can be measured, which also keeps the sum from overflowing. */
+  double const fastest = TILT_SWING_FASTEST * pi / 180.0;
+  double const about = within(rotation.x, fastest) * down.x + within(rotation.y, fastest) * down.y + within(rotation.z, fastest) * down.z;
+  return within(about * 180.0 / pi, TILT_SWING_FASTEST);
 }
 
 tilt_angles tilt_deflection(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference) {
@@ -193,6 +164,90 @@ tilt_axes tilt_shape(tilt_angles const deflection, double const sensitivity) {
 
 tilt_axes tilt_to_axes(tilt_vec3 const gravity, tilt_orientation const orientation, tilt_vec3 const reference, double const sensitivity) {
   return tilt_shape(tilt_deflection(gravity, orientation, reference), sensitivity);
+}
+
+/* Down on a screen turned clockwise by lean and tilted back from upright by back, in radians. */
+static screen_gravity down_at(double const lean, double const back) {
+  screen_gravity const down = {sin(lean), -cos(lean) * cos(back), -cos(lean) * sin(back)};
+  return down;
+}
+
+/* The tilt to a side, in radians, that turned the screen from one down to another by the smallest turn, taking as much of
+   a turn like a wheel as of a side pushed away. Where one of them doesn't move gravity the other counts whole. */
+static double smallest_tilt(screen_gravity const from, screen_gravity const to) {
+  double const x = to.y * from.z - to.z * from.y;
+  double const y = to.z * from.x - to.x * from.z;
+  double const z = to.x * from.y - to.y * from.x;
+  double const across = sqrt(x * x + y * y + z * z);
+  if(!(across > 0.0)) return 0.0;
+  double const angle = atan2(across, from.x * to.x + from.y * to.y + from.z * to.z);
+  double const unseen = to.y - to.z;
+  double const seen = unseen * unseen < 1.0 ? sqrt(2.0 - unseen * unseen) : 1.0;
+  return angle * ((y - z) / across) / seen;
+}
+
+/* A value brought between two others. */
+static double between(double const value, double const low, double const high) {
+  return value < low ? low : value > high ? high : value;
+}
+
+static tilt_walk_tilt no_tilt(tilt_swing *const swing) {
+  tilt_swing const reset = {0.0, 0.0, 0, 0};
+  tilt_walk_tilt const none = {0.0, 0.0};
+  *swing = reset;
+  return none;
+}
+
+tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflection, tilt_vec3 const reference, tilt_orientation const orientation, double const swung,
+                              double const seconds) {
+  if(!landscape(orientation) || !usable(reference) || !isfinite(deflection.roll) || !isfinite(deflection.pitch) || !isfinite(swung) || !(seconds >= 0.0) ||
+     !isfinite(seconds) || !isfinite(swing->swung) || !isfinite(swing->rest)) {
+    return no_tilt(swing);
+  }
+  double const to_degrees = 180.0 / pi;
+  double const reference_lean = roll_of(reference, orientation);
+  double const reference_back = pitch_of(reference, orientation);
+  double const back = reference_back - deflection.pitch;
+  if(fabs(reference_lean) * to_degrees > TILT_ON_SIDE_DEGREES) {
+    double const tilt = smallest_tilt(down_at(reference_lean, reference_back), down_at(reference_lean + deflection.roll, back));
+    no_tilt(swing);
+    tilt_walk_tilt const seen = {tilt, tilt};
+    return seen;
+  }
+  /* The lean, by how much of it is a tilt to that side: all of it from upright to flat, and over the face less and less, and
+     then the other way round. */
+  double const lean = deflection.roll * to_degrees * between(sin(back) + cos(back), -1.0, 1.0);
+  /* How much of a tilt gravity leaves out, positive where a swing clockwise from above is one to the right. */
+  double const unseen = sin(back) - cos(back);
+  double const share = between((fabs(unseen) - TILT_SWING_LEAST_SHARE) / (1.0 - TILT_SWING_LEAST_SHARE), 0.0, 1.0);
+  double const over = between((-sin(back) - TILT_SWING_OVER_FROM) / (TILT_SWING_OVER_FULL - TILT_SWING_OVER_FROM), 0.0, 1.0);
+  if(!swing->rested) swing->rest = deflection.roll;
+  swing->rested = 1;
+  swing->swung = within(swing->swung + swung, TILT_SWING_FASTEST);
+  double const far = fabs(swing->swung);
+  double const side = (swing->swung < 0.0) == (unseen < 0.0) ? 1.0 : -1.0;
+  /* How far the device leaned to that side, from its rest and from the reference. */
+  double const from_rest = side * (deflection.roll - swing->rest) * to_degrees;
+  double const from_level = side * deflection.roll * to_degrees;
+  double const leaned = largest(from_rest, -from_rest * over, 0.0);
+  double const leans = largest(from_level, -from_level * over, 0.0);
+  if(far <= TILT_SWING_ZONE_DEGREES) {
+    swing->turned_round = 0;
+  } else if(far > TILT_SWING_ROUND_DEGREES && share > 0.0 && leaned < TILT_SWING_ROUND_SHARE * far) {
+    swing->turned_round = 1;
+  }
+  double const most = TILT_SWING_GAIN * largest((leaned < leans ? leaned : leans) - TILT_SWING_LEAN_DEGREES, 0.0, 0.0);
+  double const counted = largest(far - TILT_SWING_ZONE_DEGREES, 0.0, 0.0) * share;
+  double const strength = swing->turned_round ? 0.0 : counted < most ? counted : most;
+  double const tilt = lean + side * strength;
+  /* The centre stays while the tilt turns the pilot, or while the swing alone would, held in check by a lean the other way. */
+  int const resting = share == 0.0 || (fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && strength <= TILT_WALK_TURN_ZONE_DEGREES);
+  double const follow = (swing->turned_round ? TILT_SWING_ROUND_FOLLOW : resting ? TILT_SWING_FOLLOW : 0.0) * seconds;
+  double const left = far > follow ? far - follow : 0.0;
+  swing->swung = swing->swung < 0.0 ? -left : left;
+  if(left <= TILT_SWING_ZONE_DEGREES && fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES) swing->rest = deflection.roll;
+  tilt_walk_tilt const result = {tilt / to_degrees, lean / to_degrees};
+  return result;
 }
 
 /* A sample brought within half a turn either way, NaN counting as none. */

@@ -1,4 +1,5 @@
 #include "tilt_centre.h"
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -64,42 +65,36 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 
 void tilt_centre::start_afresh() {
   tilt_steady_reset(&steady);
-  swivel_rate.reset();
+  swing_rate.reset();
+  swing = {};
 }
 
-void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, double const since) {
-  // The same sample again.
-  if(since == 0 && swivel_rate) return;
-  // Gravity or a rotation not measured is no sample, rather than none turned.
+void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since) {
+  double through{0};
   auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
   if(!finite(sample.gravity) || !finite(sample.rotation)) {
-    swivel_rate.reset();
-    return;
+    // Gravity or a rotation not measured is no sample, rather than none turned.
+    swing_rate.reset();
+  } else if(since != 0 || !swing_rate) {
+    double const rate{tilt_swing_rate(sample.gravity, sample.rotation)};
+    if(swing_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS) {
+      // As far as at the mean of the two samples' rates; steadied as the tilt is. The angle steadied is measured from where the
+      // last left it, so it never goes round.
+      reading.swung = (*swing_rate + rate) / 2 * since;
+      swing_waiting += reading.swung / degrees;
+      swing_steady.roll.value = 0;
+      through = tilt_steady_step(&swing_steady, {swing_waiting, 0}, since).roll;
+      swing_waiting -= through;
+    } else {
+      // Primed, so that the first sample is steadied too.
+      swing_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
+      swing_waiting = 0;
+    }
+    swing_rate = rate;
   }
-  bool const goes_on{swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS};
-  double const nearer{goes_on ? since / (since + TILT_SWIVEL_FLAT_SECONDS) : 1};
-  auto const towards{[&](tilt_vec3 const &from, tilt_vec3 const &to){
-    return tilt_vec3{std::lerp(from.x, to.x, nearer), std::lerp(from.y, to.y, nearer), std::lerp(from.z, to.z, nearer)};
-  }};
-  swivel_gravity[0] = towards(swivel_gravity[0], sample.gravity);
-  swivel_gravity[1] = towards(swivel_gravity[1], swivel_gravity[0]);
-  double const rate{tilt_swivel_rate_held(sample.gravity, swivel_gravity[1], sample.rotation)};
-  if(goes_on) {
-    // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
-    // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
-    reading.swivelled = (*swivel_rate + rate) / 2 * since;
-    swivel_waiting += reading.swivelled / degrees;
-    swivel_steady.roll.value = 0;
-    double const through{tilt_steady_step(&swivel_steady, {swivel_waiting, 0}, since).roll};
-    swivel_waiting -= through;
-    reading.swivel = tilt_swivel_step(&swivel_behind, through * degrees, since);
-  } else {
-    // Primed, so that the first sample is steadied too.
-    swivel_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
-    swivel_waiting = 0;
-    swivel_behind = 0;
-  }
-  swivel_rate = rate;
+  // A time without samples, over which nobody knows how the device swung.
+  if(!(since >= 0 && since <= TILT_STEADY_GAP_SECONDS)) swing = {};
+  reading.walk = tilt_walk_step(&swing, reading.deflection, reference, taken_in, through * degrees, std::max(since, 0.0));
 }
 
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
@@ -163,7 +158,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
   last_read = now;
   if(!sample) {
-    swivel_rate.reset();
+    swing_rate.reset();
     return std::nullopt;
   }
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
@@ -179,13 +174,13 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(!(sensitivity > 0)) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
   if(due || on_side || stale(now) || !screen.settled) {
-    swivel_rate.reset();
+    swing_rate.reset();
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
-  swivel(reading, *sample, since);
+  walk(reading, *sample, since);
   return reading;
 }
 

@@ -99,6 +99,8 @@ void recorder_checks(fs::path const &root) {
     // On foot, for the reader: as builds before GEN-203 wrote it, and since.
     session.line("walk", "source=tilt roll=-3.4 pitch=0.5 turn=-4.2 look=0.0");
     session.line("walk", "source=tilt roll=0.5 pitch=0.5 turn=0.0 look=0.0 swivel=12.5 swivel_turn=11.0");
+    // Since GEN-273, by the lean and by what the device's swing added to it.
+    session.line("walk", "source=tilt roll=4.0 pitch=0.5 tilt=12.0 lean=4.0 turn=51.9 look=0.0 swing=-20.0 lean_turn=0.0 swing_turn=48.0 by=tilt");
     // And since GEN-237, by a key while the tilt rests, and with tilt off.
     session.line("walk", "source=tilt roll=8.0 pitch=0.5 turn=18.7 look=0.0 swivel=0.0 swivel_turn=0.0 by=key");
     session.line("walk", "source=none by=key");

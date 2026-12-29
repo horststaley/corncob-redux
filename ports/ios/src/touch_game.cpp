@@ -281,10 +281,12 @@ struct touch_game::state {
     bool by_controller{false};
     std::optional<tilt_reading> walking;
   } steered;
-  // How far the device swivelled on foot since the record's last walk line, and turned the pilot by it, in degrees.
-  double swivelled{0};
-  double swivel_turned{0};
-  // Whether a key and the tilt, its swivel included, have turned the pilot since then.
+  // How far the device swung about the vertical on foot since the record's last walk line, and the tilt turned the pilot by its
+  // lean and by what the swing added, in degrees.
+  double swung{0};
+  double lean_turned{0};
+  double swing_turned{0};
+  // Whether a key and the tilt have turned the pilot since then.
   bool turned_by_key{false};
   bool turned_by_tilt{false};
   walking_steering steering;                                                   // The keys and the tilt together, on foot.
@@ -454,7 +456,7 @@ tilt_reading touch_game::state::made_up_tilt(double const seconds, bool const me
       }
     }
   }
-  return {tilt_deflection_now, 1.0};
+  return {.deflection{tilt_deflection_now}, .sensitivity{1.0}, .walk{tilt_deflection_now.roll, tilt_deflection_now.roll}};
 }
 
 // The walking hand's pilot at seconds from the start, for the simulator's log: once a second, the tilt, the turn it asks
@@ -476,7 +478,7 @@ void touch_game::state::report_walking(double const seconds, tilt_reading const 
     std::cout << std::format("on foot at {:.0f} s, {:.1f} s walking ({}): tilt roll {:+5.1f} pitch {:+5.1f} degrees, turning {:+5.1f} degrees a second (positive right); "
                              "heading {:5.1f}, turned {:+7.1f} since walking began; view pitch {:+5.1f} degrees (positive up)\n",
                              seconds, tilt_walked, stretch ? stretch->name : "after the stretches", tilt.deflection.roll * 180.0 / std::numbers::pi,
-                             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
+                             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity),
                              static_cast<maths::angle>(-pilot.attitude.heading) * 360.0 / 65'536.0, walking_turned, view);
   }
   std::cout << std::flush;
@@ -826,14 +828,16 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
   } else if(steered.walking) {
     // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
-    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up; and how
-    // far the device swivelled since the last such line, and turned the pilot by it, in degrees, positive right; and which
-    // of a key and the tilt has turned the pilot since, the swivel counting as the tilt.
+    // tilt to the side that makes, with the part of it that is lean, and the turn it asks for in degrees a second, positive
+    // right, and the view's pitch it holds in degrees, positive up; and since the last such line, how far the device swung
+    // about the vertical, and how far the pilot turned by the lean and by what the swing added to it, in degrees, positive
+    // right; and which of a key and the tilt has turned the pilot.
     auto const &tilt{*steered.walking};
     std::string_view const turned_by{turned_by_key && turned_by_tilt ? "key+tilt" : turned_by_key ? "key" : turned_by_tilt ? "tilt" : "none"};
-    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f} swivel={:.1f} swivel_turn={:.1f} by={}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
-             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
-             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), swivelled, swivel_turned, turned_by);
+    log.line("walk", "source={} roll={:.1f} pitch={:.1f} tilt={:.1f} lean={:.1f} turn={:.1f} look={:.1f} swing={:.1f} lean_turn={:.1f} swing_turn={:.1f} by={}", source,
+             tilt.deflection.roll * 180.0 / std::numbers::pi, tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt.walk.tilt * 180.0 / std::numbers::pi,
+             tilt.walk.lean * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity), tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), swung,
+             lean_turned, swing_turned, turned_by);
     forget_turns();
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
@@ -853,7 +857,7 @@ void touch_game::state::observe(double const now, hands const &held) {
 
 void touch_game::state::forget_turns() {
   /// The sums for the record's next walk line start afresh
-  swivelled = swivel_turned = 0;
+  swung = lean_turned = swing_turned = 0;
   turned_by_key = turned_by_tilt = false;
 }
 
@@ -1202,7 +1206,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
         turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around);
-        if(walking_by_tilt && !s.halted()) s.swivelled += tilt->swivelled;
+        if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;
@@ -1227,7 +1231,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(afoot) turned = s.demonstration_session ? walking_turned{} : s.steering.took(turned, simulated, s.game->walked_freely());
       s.turned_by_key = s.turned_by_key || turned.by_key;
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
-      s.swivel_turned += turned.swivel;
+      s.lean_turned += turned.by_lean * elapsed;
+      s.swing_turned += turned.by_swing * elapsed;
       if(walked_live) {
         s.walked += simulated;
         s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.

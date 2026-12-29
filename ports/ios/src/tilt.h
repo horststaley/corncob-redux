@@ -43,32 +43,45 @@ typedef struct {
 #define TILT_LOWEST_SENSITIVITY 0.5
 #define TILT_HIGHEST_SENSITIVITY 2.0
 
-/* On foot, the degrees of side-to-side tilt that turn nothing, more than the stick's as a device at rest is often held a
+/* On foot, the degrees of tilt to a side that turn nothing, more than the stick's as a device at rest is often held a
    few degrees off level; those beyond them that give the full turn at sensitivity 1, and its rate in degrees a second;
    and the degrees the view looks up or down for each degree of forward or back tilt beyond the dead zone at sensitivity
    1, as far as the limit. */
-#define TILT_WALK_TURN_ZONE_DEGREES 6.5
+#define TILT_WALK_TURN_ZONE_DEGREES 5.0
 #define TILT_WALK_TURN_RANGE_DEGREES 20.0
 #define TILT_WALK_TURN_RATE 90.0
 #define TILT_WALK_LOOK_GAIN 2.0
 #define TILT_WALK_LOOK_LIMIT_DEGREES 90.0
 
-/* On foot, swivelling the device about the vertical turns the pilot as far as it turned. The pilot follows it with this
-   much play, in degrees, so that what steadying leaves of a hand's tremor turns nothing; and what the play holds leaks
-   away at this many degrees a second, so that a gyroscope's slow drift never fills it. The fastest swivel counted, in
-   degrees a second, is about the most a gyroscope measures. */
-#define TILT_SWIVEL_PLAY 1.0
-#define TILT_SWIVEL_LEAK 1.0
-#define TILT_SWIVEL_FASTEST 2000.0
-/* Turning the screen like a wheel, which already turns the pilot by its roll, is told from a swivel but where the screen
-   lies nearly flat, when the two are the same motion: from about 67 degrees back or forward of upright, where the square
-   of gravity's share along the screen is this, the wheel's turn counts more and more as a swivel, clockwise to the right as
-   the player sees it. Over the face, where the screen faces down, that is the other way round about the vertical, so there
-   a swivel turns the pilot less and less, not at all about 21 degrees from flat, and then the other way. How flat the
-   screen lies is steadied, twice over these seconds, or a tremor back and forth in time with one round would add up to a
-   turn. */
-#define TILT_SWIVEL_FLAT 0.15
-#define TILT_SWIVEL_FLAT_SECONDS 0.1
+/* On foot, a tilt to a side is the screen turned like a wheel or one side of it pushed away. Each leans the device, which
+   gravity shows and which alone decides which way the pilot turns; but nearly upright a push, and nearly flat a wheel's
+   turn, is mostly a swing about the vertical, which gravity doesn't show. That swing, from a centre of its own, strengthens
+   the lean that came with it. A swing that brought no lean is the player turning round, and does nothing.
+
+   The swing counts by how much of a tilt gravity leaves out in that hold, from all of it to none where the smallest share
+   below is left, about 31 to 59 degrees back; beyond the first few degrees; and by no more than so many degrees for each
+   degree of lean beyond the first, so that a small lean gives at most a gentle turn. */
+#define TILT_SWING_LEAST_SHARE 0.35
+#define TILT_SWING_ZONE_DEGREES 2.0
+#define TILT_SWING_GAIN 2.8
+#define TILT_SWING_LEAN_DEGREES 1.0
+/* Its centre follows the device at this many degrees a second while the tilt turns nothing, and is held still while it
+   turns the pilot, so that a tilt held never fades. */
+#define TILT_SWING_FOLLOW 4.0
+/* A swing of more than so many degrees with less than this share of them in lean is the player turning round: until its
+   centre has caught up, at so many degrees a second, it does nothing. */
+#define TILT_SWING_ROUND_DEGREES 20.0
+#define TILT_SWING_ROUND_SHARE 0.08
+#define TILT_SWING_ROUND_FOLLOW 120.0
+/* Where the screen leans over the player's face, a side pushed away leans the device the other way: counted more and more
+   from the first sine of that lean on, and wholly from the second. */
+#define TILT_SWING_OVER_FROM 0.2
+#define TILT_SWING_OVER_FULL 0.4
+/* The fastest swing counted, in degrees a second, is about the most a gyroscope measures. */
+#define TILT_SWING_FASTEST 2000.0
+/* From a reference that leans further to a side than this, the player lies on that side, where gravity shows both ways to
+   tilt, and all of the tilt is taken from it. */
+#define TILT_ON_SIDE_DEGREES 50.0
 
 /* The tilt from the reference, in radians, before it is shaped into the stick: roll positive turning the screen
    clockwise, pitch positive tilting its top towards the player. */
@@ -76,6 +89,20 @@ typedef struct {
   double roll;
   double pitch;
 } tilt_angles;
+
+/* How the device has swung about the vertical on foot. One that is all zeros is reset. */
+typedef struct {
+  double swung;     /* From the swing's centre, in degrees, positive clockwise from above. */
+  double rest;      /* The roll the device rested at when it last was at that centre, in radians, */
+  int rested;       /* and whether it has. */
+  int turned_round; /* Whether the swing is the player turning round. */
+} tilt_swing;
+
+/* A tilt to a side on foot, in radians, positive to the right, and the part of it that the lean gives alone. */
+typedef struct {
+  double tilt;
+  double lean;
+} tilt_walk_tilt;
 
 /* Steadying, a 1-euro filter on each angle (Casiez, Roussel and Vogel, CHI 2012): a low-pass whose cutoff, in hertz,
    is the least below while the tilt holds still and rises by the beta for each radian a second it moves, so that hand
@@ -126,31 +153,26 @@ tilt_angles tilt_deflection(tilt_vec3 gravity, tilt_orientation orientation, til
 /* The stick for angles from tilt_deflection, or steadied from them: each shaped by tilt_shape_axis. */
 tilt_axes tilt_shape(tilt_angles deflection, double sensitivity);
 
-/* On foot, the turn for a roll from tilt_deflection, or steadied from it, in degrees a second, positive turning right:
-   none within TILT_WALK_TURN_ZONE_DEGREES or for NaN, then rising quickly for a small roll beyond it and ever more slowly
-   for a larger, reaching TILT_WALK_TURN_RATE at TILT_WALK_TURN_RANGE_DEGREES, over the sensitivity, beyond it, and no more
-   further on. */
-double tilt_walk_turn(double roll_rad, double sensitivity);
+/* On foot, the turn for a tilt to a side from tilt_walk_step, in degrees a second, positive turning right: none within
+   TILT_WALK_TURN_ZONE_DEGREES or for NaN, then rising quickly for a small tilt beyond it and more slowly for a larger,
+   reaching TILT_WALK_TURN_RATE at TILT_WALK_TURN_RANGE_DEGREES, over the sensitivity, beyond it, and no more further on. */
+double tilt_walk_turn(double tilt_rad, double sensitivity);
 
 /* On foot, the view's pitch for a pitch from tilt_deflection, or steadied from it, in degrees, positive looking up: none
    within the dead zone or for NaN, then TILT_WALK_LOOK_GAIN degrees, times the sensitivity, for each degree beyond it,
    as far as TILT_WALK_LOOK_LIMIT_DEGREES. It depends on the pitch held alone, so a level device gives a level view. */
 double tilt_walk_look(double pitch_rad, double sensitivity);
 
-/* How fast the device swivels about the vertical, in degrees a second, positive turning right, clockwise from above: from
-   gravity and the rotation Core Motion measures, in radians a second about each axis by the right-hand rule, both in the
-   device's frame, whichever way up the screen is. The turn of the screen like a wheel is left out, as far as
-   TILT_SWIVEL_FLAT tells it apart; beyond that right is clockwise as the player sees the screen, over the face too. None
-   where gravity is not usable or the rotation is not finite. */
-double tilt_swivel_rate(tilt_vec3 gravity, tilt_vec3 rotation);
+/* How fast the device swings about the vertical, in degrees a second, positive clockwise from above: from gravity and the
+   rotation Core Motion measures, in radians a second about each axis by the right-hand rule, both in the device's frame.
+   None where gravity is not usable or the rotation is not finite. */
+double tilt_swing_rate(tilt_vec3 gravity, tilt_vec3 rotation);
 
-/* The same, with how flat the screen lies taken from a steadied gravity, which must be usable too. */
-double tilt_swivel_rate_held(tilt_vec3 gravity, tilt_vec3 steadied, tilt_vec3 rotation);
-
-/* The turn to give the pilot, in degrees, once the device has swivelled by turned degrees in the seconds since the last
-   sample; behind, 0 at first, is how far it has swivelled within the play without turning the pilot. A turn or time that
-   is not finite, or a negative time, gives none and starts afresh. */
-double tilt_swivel_step(double *behind, double turned, double seconds);
+/* On foot, the tilt to a side for a deflection from the reference, steadied, once the device has swung by swung degrees in
+   the seconds since the last sample. Clockwise as the player sees the screen, and the right side pushed away, are to the
+   right in every hold. Anything not finite, a negative time, a reference that is not usable or an orientation that is
+   neither landscape gives none and resets the swing. */
+tilt_walk_tilt tilt_walk_step(tilt_swing *swing, tilt_angles deflection, tilt_vec3 reference, tilt_orientation orientation, double swung, double seconds);
 
 /* Forgets the samples steadied so far: the next is taken as it is. */
 void tilt_steady_reset(tilt_steady *steady);
