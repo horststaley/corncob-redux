@@ -1095,6 +1095,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   } catch(std::exception const &error) {
     [self stopFor:error];
   }
+  // Told now, not with the next frame: the app may be suspended before that, and never run again.
+  [self noteChip];
   // A frame the screen never showed is not one: the next that is shown counts the whole wait since the last.
   if(!shown_now) return;
   // The time since the frame before was shown, and the time this one took the app.
