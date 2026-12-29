@@ -464,8 +464,35 @@ void check_keyboard(std::filesystem::path const &folder) {
   for(int n{0}; n != 2; ++n) game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
   check(!front.capturing_binding(), "a key held as it is bound changes the next too");
   game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::release, 0);
+  // Nor does one still held once another has been pressed.
+  front.command(game::interface_command::accept);
+  int const held{corncob::platform::key::letter('W')};
+  game::handle_key(keys, held, corncob::platform::key_action::press, 0);
+  strike('x');
+  game::handle_key(keys, held, corncob::platform::key_action::press, 0);
+  game::handle_letter(keys, 'w', held);
+  check(!front.capturing_binding() && says("Roll left"), "a key held since it was bound chooses a tab after another was pressed");
+  game::handle_key(keys, held, corncob::platform::key_action::release, 0);
   strike('w');
   check(says("FIRE"), "a letter chooses no tab after a key was bound");
+  // A finger leaves a change: Back and its own row do only that, and what else it takes does as ever.
+  auto touch{[&](std::string_view const name){
+    front.render(frame);
+    auto const spots{front.tappable()};
+    auto const found{std::ranges::find(spots, name, [](auto const &spot){return name_of(spot);})};
+    if(found == spots.end()) return false;
+    return front.tap((found->left + found->right) / 2.0, (found->top + found->bottom) / 2.0) == name;
+  }};
+  front.character('k');
+  for(auto const &[name, after] : {std::pair{"escape", "Roll left"}, {"0", "Roll left"}, {"f", "THROTTLE"}}) {
+    front.character('k');
+    check(touch("0") && front.capturing_binding(), "a tap on a control doesn't ask for its key");
+    check(touch(name) && !front.capturing_binding() && says(after), std::format("a tap on {} while a key is asked for does nothing, or too much", name));
+  }
+  front.character('k');
+  check(touch("0") && touch("1") && front.capturing_binding(), "a tap on another control while a key is asked for doesn't ask for that one's");
+  check(touch("1") && !front.capturing_binding(), "a second tap on a control doesn't leave it as it was");
+  front.character('w');
   // A controller goes from one to the next, and round.
   using enum game::interface_command;
   for(auto const &[way, shown] : {std::pair{next, "Roll left"}, {next, "THROTTLE"}, {previous, "Roll left"}, {previous, "FIRE"}, {previous, "THROTTLE"}, {next, "FIRE"}}) {
@@ -523,10 +550,12 @@ void check_hidden_briefing(std::filesystem::path const &folder) {
     }
     check(told[0] == told[1], "a briefing hidden as the screen changed keeps the old one's shape");
   }
-  for(bool const aboard : {true, false}) {
+  for(auto const &[aboard, desk] : {std::pair{true, false}, {false, false}, {false, true}}) {
     game::front_end front{assets, career, true};
-    front.tell_touch(ios::pad_words());
-    front.use_screen(shapes[0]);
+    if(!desk) {
+      front.tell_touch(ios::pad_words());
+      front.use_screen(shapes[0]);
+    }
     front.begin_flight();
     front.show_intelligence(world, game::tower_briefing::central_airfield, aboard);
     std::string words;
@@ -535,7 +564,7 @@ void check_hidden_briefing(std::filesystem::path const &folder) {
       front.render(frame);
       words += front.page_words();
     } while(front.drag(4) != 0);
-    check(words.contains("with that box") == aboard && words.contains("once in an aircraft") != aboard, "the briefing tells wrongly how to start");
+    check(words.contains("with that box") == aboard && words.contains("once in an aircraft") != aboard && !words.contains("<CR>"), "the briefing tells wrongly how to start");
   }
 }
 
@@ -572,6 +601,23 @@ void check_ending_score(std::filesystem::path const &folder) {
     render::framebuffer frame;
     front.render(frame);
     check(front.page_words().contains("It scores ") && front.page_words().contains("it would score") == offered, std::format("a flight whose pilot's end is {} tells the wrong score", std::to_underlying(end)));
+  }
+  // Training's aim is the saucer while that is there, and then what is left.
+  auto field{world::load_theatre("morning")};
+  field.training = true;
+  std::erase_if(field.objects, [](auto const &object){return object.type == world::object_type::objective_saucer;});
+  auto saucer{field.objects.front()};
+  saucer.type = world::object_type::objective_saucer;
+  saucer.flags = std::to_underlying(world::object_flag::present);
+  field.objects.push_back(saucer);
+  for(bool const there : {true, false}) {
+    if(!there) field.objects.back().flags |= std::to_underlying(world::object_flag::objective_complete);
+    game::front_end trained{assets, career, true};
+    trained.begin_flight();
+    trained.show_menu(&field);
+    render::framebuffer paused;
+    trained.render(paused);
+    check(trained.page_words().contains("Destroy the flying saucer.") == there && trained.page_words().contains("left") != there, std::format("training's pause tells the wrong aim: {}", trained.page_words()));
   }
   // Building a world keeps none, and says so.
   game::front_end front{assets, career, true};

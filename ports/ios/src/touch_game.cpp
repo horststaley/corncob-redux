@@ -994,6 +994,7 @@ void touch_game::leave() {
   // The time away isn't the last frame's.
   s.end_record();
   s.held_keys.reset();
+  s.keys->bound_keys.reset();
   s.menu->cancel();
   if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu(&s.game->world(), s.game->results());
   s.game->suspend_clock();
@@ -1347,6 +1348,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());
     front.set_keyboard_found(held.keyboard);
+    if(!held.keyboard) s.keys->bound_keys.reset();                             // Let go of or not, no release may come.
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};

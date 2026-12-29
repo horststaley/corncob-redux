@@ -1231,7 +1231,10 @@ void front_end::show_menu(world::theatre const *const flown_over, sortie_statist
   ending_score.clear();
   if(flown_over && !(flown && (flown->editing || flown->two_players || !flown->recording.empty()))) {
     auto const left{resources::survey_airfield(*flown_over, world::airfield_count).objectives};
-    flight_aim = left == 0 ? "No objectives left. Fly home and land." : flown_over->training ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
+    bool const saucer{flown_over->training && std::ranges::any_of(flown_over->objects, [](auto const &object){
+      return object.type == world::object_type::objective_saucer && object.has(world::object_flag::present) && !object.has(world::object_flag::objective_complete);
+    })};
+    flight_aim = left == 0 ? "No objectives left. Fly home and land." : saucer ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
     // The same flight brought home and landed scores up to 25 times as much, in another aircraft too, unless its pilot's end
     // has settled it.
     auto landed{so_far};
@@ -1812,7 +1815,7 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
   /// On an original page a place between things to tap goes to the nearest, if that is near, and one where two meet to the one
   /// it starts. Other words beside one do nothing, so that a tap on a question isn't its answer. A page of buttons, which has no
   /// such words, takes a tap only on them
-  if(binding_capture || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
+  if((binding_capture && !on_phone()) || pending_launch || page == interface_page::flight || !shown_as_drawn()) return std::nullopt;
   double const near{any_key_continues() || letters.none() ? 0.5 : 8.0};        // Beside what else there is to tap, any key goes on.
   menu_spot const *nearest{nullptr};
   double distance{near * near};
@@ -1837,6 +1840,10 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
   if(answer == menu_spot::tapped::acts_if_brief && held > longest_tap) return std::nullopt;
   auto const name{name_of(*nearest)};
   ++acted;
+  if(std::exchange(binding_capture, false)) {
+    // A finger leaves the control as it was. On that control or Back it does no more.
+    if(act == decltype(act){selection} || act == decltype(act){interface_command::cancel}) return name;
+  }
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     if(page == interface_page::mission) focus(interface_page::missions);
     bool const shown{selection == *choice};

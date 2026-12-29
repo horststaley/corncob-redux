@@ -99,7 +99,7 @@ void activate_control(key_state &state, control_id const id) {
 }
 
 void handle_letter(key_state &state, uint32_t const codepoint, int const key) {
-  if(state.scripted || (key != keys::unbound && key == state.bound_key)) return;
+  if(state.scripted || (key >= 0 && state.bound_keys.test(static_cast<unsigned int>(key)))) return;
   // The briefing scrolls by the keypad's arrows as keys, and not again by the digits they type.
   if(state.front.current_page() == interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
   state.front.character(codepoint);
@@ -126,10 +126,10 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   }
   auto &game{state.game};
   auto &front{state.front};
-  if(state.bound_key != keys::unbound) {
+  if(key >= 0 && state.bound_keys.test(static_cast<unsigned int>(key))) {
     // Held, it comes again as pressed where the platform tells no repeat from a press.
-    if(key == state.bound_key && change != key_action::release) return;
-    state.bound_key = keys::unbound;
+    if(change != key_action::release) return;
+    state.bound_keys.reset(static_cast<unsigned int>(key));
   }
   if(key >= 0 && change == key_action::release && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
     state.consumed_key_releases.reset(static_cast<unsigned int>(key));
@@ -145,8 +145,10 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   if(front.capturing_binding()) {
     if(change == key_action::press) {
       front.bind_input(key);
-      state.bound_key = key;
-      if(key >= 0) state.consumed_key_releases.set(static_cast<unsigned int>(key));
+      if(key >= 0) {
+        state.bound_keys.set(static_cast<unsigned int>(key));
+        state.consumed_key_releases.set(static_cast<unsigned int>(key));
+      }
     }
     return;
   }
