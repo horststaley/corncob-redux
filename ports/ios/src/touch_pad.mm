@@ -22,7 +22,7 @@ using corncob::ios::pad_tap;
 namespace corncob::ios {
 
 bool pad_scene::operator==(pad_scene const &other) const {
-  return context == other.context && typing == other.typing && back == other.back && settings == other.settings && sensitivity == other.sensitivity
+  return context == other.context && typing == other.typing && own_buttons == other.own_buttons && back == other.back && settings == other.settings && sensitivity == other.sensitivity
     && available == other.available && lit == other.lit && chasing == other.chasing && pages == other.pages && CGRectEqualToRect(gauges, other.gauges);
 }
 
@@ -288,6 +288,7 @@ pad_buttons every_pad_button(bool const sends) {
   std::map<UITouch *, finger> fingers;                                         // Each finger that went down on a button.
   std::vector<pad_tap> taps;
   pad_scene scene;
+  BOOL laid_out;                                                               // The keys, which may be none, are the scene's.
   BOOL more;                                                                   // The pop-out is open.
   pad_context played;                                                          // Flight or walking, as last shown; menus before.
   CGRect tray;                                                                 // Behind the pop-out's buttons; null when shut.
@@ -341,7 +342,7 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)show:(pad_scene const &)next {
-  if(next == scene && !keys.empty()) return;
+  if(next == scene && laid_out) return;
   // The pop-out is for the buttons it was opened among: leaving the aircraft or climbing into one closes it.
   if(next.context != pad_context::menus) {
     if(played != pad_context::menus && next.context != played) more = NO;
@@ -407,6 +408,7 @@ pad_buttons every_pad_button(bool const sends) {
 - (void)layoutKeys {
   /// Within the safe area, each button a comfortable thumb's width, smaller where a column would otherwise not fit
   keys.clear();
+  laid_out = YES;
   tray = CGRectNull;
   CGRect const throttle_was{std::exchange(throttle_place, CGRectNull)};
   CGRect const rudder_was{std::exchange(rudder_place, CGRectNull)};
@@ -451,20 +453,22 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)layoutMenus:(CGRect)area {
-  /// The arrows at the left thumb and the choices at the right, off the menu; where settings may be changed, their
-  /// buttons in place of the arrows left and right
+  /// The arrows at the left thumb and the choices at the right, off the menu, unless the page has its own to tap; where
+  /// settings may be changed, their buttons in place of the arrows left and right
   auto const places{corncob::ios::lay_out_menus({CGRectGetMinX(area), CGRectGetMinY(area), area.size.width, area.size.height})};
   auto add{[&](pad_button const which, std::string const &label, corncob::ios::menu_place const &place){
     keys.push_back({{which}, label, rectangle(place), false, false});
   }};
-  add(pad_button::up, "\u25B2", places.up);
-  add(pad_button::down, "\u25BC", places.down);
-  if(!scene.settings) {
-    add(pad_button::left, "\u25C0", places.left);
-    add(pad_button::right, "\u25B6", places.right);
+  if(!scene.own_buttons) {
+    add(pad_button::up, "\u25B2", places.up);
+    add(pad_button::down, "\u25BC", places.down);
+    if(!scene.settings) {
+      add(pad_button::left, "\u25C0", places.left);
+      add(pad_button::right, "\u25B6", places.right);
+    }
+    add(pad_button::accept, "OK", places.accept);
+    if(scene.back) add(pad_button::back, "BACK", places.back);
   }
-  add(pad_button::accept, "OK", places.accept);
-  if(scene.back) add(pad_button::back, "BACK", places.back);
   if(scene.settings) {
     add(pad_button::sensitivity, scene.sensitivity, places.settings[0]);
     if(_recording.length > 0) add(pad_button::telemetry, _recording.UTF8String, places.settings[1]);

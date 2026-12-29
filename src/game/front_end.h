@@ -244,6 +244,7 @@ private:
   static std::string_view constexpr mission_tabs{"teop"};                      // Each tab's letter, as they stand: training, then the groups.
   bool training_tab{false};
   static std::string_view constexpr option_tabs{"cgsa"};
+  unsigned int more_rows() const noexcept;                                     // How many of More's stand in a column.
   static unsigned int constexpr more_choices{12};                              // Without two players, after them where they are offered.
   option_group options_group{option_group::graphics};
   graphics::menu_screen page_screen;                                           // Which the pages that aren't the original's fill.
@@ -272,7 +273,8 @@ private:
   std::string selected_theatre;
   std::optional<launch_request> pending_launch;
   std::optional<launch_request> flown;                                         // The flight begun last, if the menus launched it.
-  std::string flight_aim;                                                      // What a paused one is for, if known.
+  std::string flight_aim;                                                      // What a paused one is for, if known,
+  std::string ending_score;                                                    // and what ending it there does to its score.
   std::optional<launch_request> prepared_launch;
   std::optional<world::theatre> prepared_world;
   std::vector<saved_theatre> saved_theatres;
@@ -459,8 +461,8 @@ public:
   void begin_flight();
   void finish_editing();
   void finish_two_players();
-  // Pauses a flight in its menu, which tells what is left to do in its world.
-  void show_menu(world::theatre const *flown_over = nullptr);
+  // Pauses a flight in its menu, which tells what is left to do in its world and what ending it as it stands would score.
+  void show_menu(world::theatre const *flown_over = nullptr, sortie_statistics const &so_far = {});
   void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield);
   void show_current_score(sortie_statistics const &result, bool training = false);
   void show_boss();

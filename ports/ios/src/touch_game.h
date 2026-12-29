@@ -73,7 +73,7 @@ struct shown_frame {
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
   render::video_size size{0, 0};                                               // The frame's, in the menus too.
-  bool fills{false};                                                           // A menu that has the whole screen's shape,
+  bool fills{false};                                                           // A menu that has the whole screen's shape and its own buttons,
   render::video_size places{0, 0};                                             // and in what places on a menu are given.
 };
 

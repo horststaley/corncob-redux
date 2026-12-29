@@ -144,11 +144,19 @@ tap shows it and the second takes it. So it is with the airfields, whose details
 **I shows details** gives before you fly. The choice highlighted already, as the
 page opens too, takes one tap. Words that name a key, such as `<ESC> to exit`,
 can be tapped too, and pages that any key leaves, anywhere.
-A world to delete is taken only by its words, `<CR> to select`. The arrows,
-**OK** and **BACK** work as before, as do a keyboard and a controller. A page
-takes no tap in its first quarter second, or first second after flight. No
-button covers the menu: they stand in a column at each edge, or on a folded
-iPhone Duo in a row below it.
+A world to delete is taken only by its words, `<CR> to select`. A keyboard and
+a controller work as well. A page takes no tap in its first quarter second, or
+first second after flight.
+
+The pages of large boxes have the whole screen, and their own **Back** at the
+top left. Beside the original pages are the arrows, **OK** and **BACK**, which
+cover nothing: they stand in a column at each edge, or on a folded iPhone Duo in
+a row below the page. **TILT**, **LOG** and **SEND** stand in the same places
+beside the main menu and the paused one.
+
+**MENU** in flight pauses: **Resume** goes on, and **End sortie** asks first and
+says what the flight scores as it stands. Only a short tap ends it: a thumb at
+rest there does nothing, and a second tap in the same place keeps flying.
 
 ### Buttons
 
@@ -248,12 +256,12 @@ On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
 the flight controls, from where you stand.
 
-In the menus, the arrows move as the arrow keys do, **OK** is Enter and
-**BACK** is Escape. The main menu has nothing to go back to, so **BACK** isn't
-shown there and Escape does nothing: only **Exit game**, under **More**, or
+Beside the original menus, the arrows move as the arrow keys do, **OK** is Enter
+and **BACK** is Escape. The main menu has nothing to go back to, so there is no
+**BACK** there and Escape does nothing: only **Exit game**, under **More**, or
 **Exit** in the original menus, closes the app, and it asks first. Where the
-game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the missions, the options and **More** fill
-the screen, with as many rows as fit it at a thumb's height, more of them on an
+game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the paused one, the missions, the options and
+**More** fill the screen, with as many rows as fit it at a thumb's height, more of them on an
 unfolded iPhone Duo; the original menus keep their own shape, between the
 buttons. The options leave out the mouse's and the window's, which do nothing
 here. On the main menu, **LOG ON**, below **TILT**, turns the

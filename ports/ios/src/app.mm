@@ -685,6 +685,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   corncob::ios::pad_scene scene{
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
     .typing{shown.menu_text},
+    .own_buttons{shown.fills},
     .back{shown.back},
     .settings{shown.settings},
     .sensitivity{[self sensitivityLabel].UTF8String},

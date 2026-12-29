@@ -24,7 +24,6 @@ std::array<std::string_view, 12> constexpr more_names{
   "High \\Scores", "\\Campaigns", "\\Demonstrations", "World \\Builder", "\\Title animation", "\\Registration",
   "\\Manual", "Manuals as \\PDF", "B\\uilder's manual", "\\Hints", "Original menus' \\Info", "E\\xit game",
 };
-unsigned int constexpr more_rows{more_names.size() / 2};
 
 // An option by its row in the original menus' list, or after that list's end.
 struct option_row {
@@ -203,8 +202,8 @@ void front_end::spot(page_canvas::box const &area, decltype(menu_spot::act) cons
 }
 void front_end::draw_heading(page_canvas &canvas, int const middle, std::string_view const heading, std::string_view const aside) const {
   shown_name = heading;
-  // Within the main menu's frame.
-  int const inset{page == interface_page::menu ? 18 : 10};
+  // Within the frame, where the page has one.
+  int const inset{page == interface_page::menu || page == interface_page::quit_confirmation ? 18 : 10};
   int left{inset};
   if(shows_back()) {
     page_canvas::box const back{8, gap, 104, heading_height() - gap};
@@ -333,12 +332,23 @@ void front_end::render_ending_sortie(render::framebuffer &target) const {
   /// The way back covers where ending it stood on the paused menu, so that no second tap there ends it
   page_canvas canvas{target, menu_font, page_area()};
   int const width{page_area().width};
-  int const foot{page_foot()};
-  draw_heading(canvas, 20, "End this sortie?", flight_name());
-  int const height{std::max(page_screen.thumb, (foot - 48) * 30 / 100)};
-  draw_choice(canvas, {width * 3 / 10, 44, width * 7 / 10, 44 + height}, 0, "\\End sortie", "It ends where you are", false, menu_spot::tapped::acts_if_brief);
-  draw_choice(canvas, {8, 52 + height, width - 8, foot - gap}, 1, "\\Keep flying", flight_aim, true);
+  int const foot{page_foot() - 8};
+  draw_frame(canvas, foot);
+  draw_heading(canvas, 25, "End this sortie?", flight_name());
+  bool const unscored{flown && (flown->two_players || !flown->recording.empty())};
+  std::string_view const kept{!flown || unscored || flown->training ? "" : flown->editing ? "The world is saved as you have built it." : "What you destroyed stays destroyed."};
+  canvas.text(18, 54, std::format("The flight ends here at once. {}", kept), small, page_canvas::white);
+  canvas.text(18, 72, unscored ? "No score is kept." : ending_score, small, page_canvas::white);
+  int const top{86};
+  int const height{std::max(page_screen.thumb, (foot - top - 8) * 30 / 100)};
+  draw_choice(canvas, {width * 3 / 10, top, width * 7 / 10, top + height}, 0, "\\End sortie", {}, false, menu_spot::tapped::acts_if_brief);
+  draw_choice(canvas, {12, top + height + 8, width - 12, foot}, 1, "\\Keep flying", flight_aim, true);
   draw_keys(canvas, "Arrows and Enter, or a letter", "Esc: keep flying");
+}
+unsigned int front_end::more_rows() const noexcept {
+  /// Two columns, or three where two would leave a finger too little, as on an iPhone with Display Zoom
+  int const room{page_foot() - heading_height()};
+  return room / static_cast<int>(more_choices / 2) < page_screen.thumb + gap ? more_choices / 3 : more_choices / 2;
 }
 void front_end::render_more(render::framebuffer &target) const {
   /// All else the original main menu and its campaign menu lead to
@@ -347,17 +357,20 @@ void front_end::render_more(render::framebuffer &target) const {
   int const width{page_area().width};
   draw_heading(canvas, (heading_height() + gap) / 2, "More", pilot_in_short());
   int const top{heading_height() + gap};
-  int const half{(width - 20) / 2};
-  int const pitch{(page_foot() + gap - top) / static_cast<int>(more_rows + (two_player_pad ? 1 : 0))};
+  unsigned int const rows{more_rows()};
+  int const columns{static_cast<int>(more_choices / rows)};
+  int const wide{(width - 16 - 4 * (columns - 1)) / columns};
+  int const pitch{(page_foot() + gap - top) / static_cast<int>(rows + (two_player_pad ? 1 : 0))};
   for(unsigned int n{0}; n != choice_count(); ++n) {
     bool const both{n == more_choices};                                        // Two players, under both columns.
-    int const left{n < more_rows || both ? 8 : width - 8 - half};
-    int const y{top + static_cast<int>(both ? more_rows : n % more_rows) * pitch};
-    page_canvas::box const area{left, y, both ? width - 8 : left + half, y + pitch - gap};
+    int const column{both ? 0 : static_cast<int>(n / rows)};
+    int const left{column == columns - 1 ? width - 8 - wide : 8 + column * (wide + 4)};
+    int const y{top + static_cast<int>(both ? rows : n % rows) * pitch};
+    page_canvas::box const area{left, y, both ? width - 8 : left + wide, y + pitch - gap};
     canvas.card(area, n == selection);
     int const halfway{(area.top + area.bottom) / 2};
     if(n == selection) canvas.text(left + 5, halfway, "\x10", label, page_canvas::yellow);
-    canvas.lettered(left + 24, halfway, both ? "T\\wo players on one screen" : more_names[n], label, n == selection ? page_canvas::yellow : page_canvas::white);
+    canvas.lettered(left + 24, halfway, both ? "T\\wo players on one screen" : more_names[n], columns == 2 ? label : small, n == selection ? page_canvas::yellow : page_canvas::white);
     spot(area, n);
   }
   draw_keys(canvas, "Click, or arrows and Enter   Letters work too", "Esc: back");
@@ -597,9 +610,9 @@ void front_end::render_options(render::framebuffer &target) const {
       continue;
     }
     // Each step answers for the row's whole height, and all of its end of the row.
-    int const less{width - 224};
-    int const more{width - 72};
-    int constexpr wide{48};
+    int const wide{std::max(48, page_screen.thumb - 8)};
+    int const more{width - 24 - wide};
+    int const less{more - 104 - wide};
     for(auto const &[x, sign] : {std::pair{less, "\x11"}, {more, "\x10"}}) {
       canvas.outline({x, area.top + 6, x + wide, area.bottom - 6}, page_canvas::line);
       canvas.text(x + wide / 2, halfway, sign, label, page_canvas::yellow, middle);

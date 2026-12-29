@@ -1194,13 +1194,22 @@ bool front_end::take_map() {
   /// Map instructions return to the original retained session before entering its independent observer loop
   return std::exchange(pending_map, false);
 }
-void front_end::show_menu(world::theatre const *const flown_over) {
+void front_end::show_menu(world::theatre const *const flown_over, sortie_statistics const &so_far) {
   /// The native helper flow can return to a retained flight without recreating its world
   if(page == interface_page::flight) session_running = true;
   flight_aim.clear();
+  ending_score.clear();
   if(flown_over && !(flown && (flown->editing || flown->two_players || !flown->recording.empty()))) {
     auto const left{resources::survey_airfield(*flown_over, world::airfield_count).objectives};
     flight_aim = left == 0 ? "No objectives left. Fly home and land." : flown_over->training ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
+    // The same flight brought home and landed scores up to 25 times as much, unless a crash or a capture has settled it.
+    auto landed{so_far};
+    landed.mark(sortie_status::home);
+    landed.mark(sortie_status::landed);
+    auto const now{calculate_score(so_far, score_context::campaign)};
+    auto const then{calculate_score(landed, score_context::campaign)};
+    ending_score = so_far.has(sortie_status::invincible) ? "You fly invincible, so no score is kept."
+      : then > now ? std::format("It scores {} now. Landed at home first, it would score {}.", now, then) : std::format("It scores {}.", now);
   }
   page = menu_before = interface_page::menu;
   selection = 0;
@@ -1235,6 +1244,7 @@ void front_end::show_flight_help() {
 }
 void front_end::ask_to_end_sortie() {
   /// Escape requires a deliberate confirmation and keeps the current flight available on cancellation
+  if(page == interface_page::flight) ending_score.clear();                     // Asked of no pause, which would have told.
   session_running = true;
   page = interface_page::quit_confirmation;
   selection = 1;
@@ -1511,7 +1521,7 @@ void front_end::choose_beside(int const by) {
   if(paused() && (selection == 1 || selection == 2)) selection = 3 - selection;
   if(at_home() && selection != 0) selection = selection % 2 == 0 ? selection - 1 : selection + 1;
   if(page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
-  if(page == interface_page::more && selection < more_choices) selection = (selection + more_choices / 2) % more_choices;
+  if(page == interface_page::more && selection < more_choices) selection = (selection + (by < 0 ? more_choices - more_rows() : more_rows())) % more_choices;
 }
 void front_end::adjust_setting(int const direction) {
   switch(chosen_option()) {

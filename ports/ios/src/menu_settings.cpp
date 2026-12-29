@@ -10,17 +10,17 @@ namespace {
 // The sensitivities TILT steps through; 0 turns tilt off.
 std::array<double, 6> constexpr sensitivities{0.0, 0.5, 0.75, 1.0, 1.5, 2.0};
 double constexpr thumb{44.0};                                                  // The least anything to tap may measure.
+double constexpr legible{0.75};                                                // The least a unit may, for letters to be read.
 
 } // anonymous namespace
 
 menu_layout lay_out_menus(menu_place const &area) {
   /// Columns while they leave the menu wide enough for its words to be read
-  double constexpr narrowest{0.75};
   double const size{std::clamp(area.height / 6.0, thumb, 76.0)};
   double const across{area.width - 2.6 * size};
   double const right{area.left + area.width};
   double const foot{area.top + area.height};
-  if(std::min(across / 640.0, area.height / 400.0) >= narrowest) {
+  if(std::min(across / 640.0, area.height / 400.0) >= legible) {
     double const gap{size * 0.2};
     double const step{size + gap};
     double const near{area.left + gap};
@@ -63,9 +63,10 @@ double unit_of(menu_place const &menu) {
 }
 
 graphics::menu_screen fill_screen(double const width, double const height, menu_place const &area) {
-  /// Its letters are as large as an original page's beside the buttons, whose places these pages have for their own
+  /// Its letters are as large as an original page's beside the buttons, whose places these pages have for their own, or larger
+  /// where those are too small to read, as on an iPhone with Display Zoom
   auto const menu{lay_out_menus(area).menu};
-  double const unit{unit_of(menu)};
+  double const unit{std::max(unit_of(menu), std::min(unit_of(area), legible))};
   if(unit <= 0.0) return {};                                                   // The app's view has no size yet.
   auto units{[&](double const points){return static_cast<int>(std::lround(points / unit));}};
   auto within{[&](double const points){return static_cast<int>(points / unit);}};

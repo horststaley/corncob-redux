@@ -79,21 +79,25 @@ struct screen {
   double width;
   double height;
 };
-std::array<screen, 6> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
-                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375}}};
+std::array<screen, 9> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
+                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375},
+                                         // With Display Zoom.
+                                         {"zoomed iPhone", 693, 320, 62, 0, 569, 299}, {"zoomed small iPhone", 693, 320, 47, 0, 599, 299}, {"zoomed smallest iPhone", 568, 320, 0, 0, 568, 320}}};
 
 bool apart(ios::menu_place const &one, ios::menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
 }
 
 void check_places() {
-  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
+  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it. An original page's words
+  /// are too small to read only on an iPhone with Display Zoom, and only there is a setting in the half where MENU is
   for(auto const &area : screens) {
     std::string const on{" on the " + std::string{area.name}};
     auto const places{ios::lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    check(ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
+    bool const zoomed{area.down <= 320};
+    check(zoomed || ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
     std::vector<std::pair<std::string_view, ios::menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
     auto with_settings{always};
     for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
@@ -112,7 +116,7 @@ void check_places() {
     }
     // MENU's place in play, where a finger may still be tapping as the menu opens.
     ios::menu_place const menu{right - 60, area.top, 60, 60};
-    for(auto const &place : places.settings) check(apart(place, menu, area.width / 2), "a setting is near MENU" + on);
+    for(auto const &place : places.settings) check(apart(place, menu, zoomed ? 60 : area.width / 2), "a setting is near MENU" + on);
   }
 }
 
@@ -125,11 +129,12 @@ void check_pages(std::filesystem::path const &folder) {
   for(auto const &each : screens) {
     std::string const on{" on the " + std::string{each.name}};
     ios::menu_place const area{each.left, each.top, each.width, each.height};
-    auto const menu{ios::lay_out_menus(area).menu};
-    double const unit{ios::unit_of(menu)};
+    auto const pad{ios::lay_out_menus(area)};
+    double const unit{each.across / ios::fill_screen(each.across, each.down, area).across};
+    check(unit >= 0.74, "a page's letters are too small to read" + on);
     std::string rows_shown;
     double lowest{each.down};
-    // Each page's letters from the main menu, and how many of its rows show at the least on the unfolded iPhone Duo and on
+    // Each page's letters from the main menu, ! beginning a flight and ^ pausing it, and how many of its rows show at the least on the unfolded iPhone Duo and on
     // the others.
     struct shown_page {
       std::string_view letters;
@@ -139,12 +144,14 @@ void check_pages(std::filesystem::path const &folder) {
     };
     for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 2, 2}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
                                                               {"oa", "game", 5, 4}, {"mt", "training", 1, 1}, {"me", "missions on Earth", 4, 4}, {"mo", "other worlds", 9, 5}, {"mp", "practice", 3, 3},
-                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}}) {
+                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}, {"!^", "a paused flight", 4, 4}, {"!^e", "the question before ending a flight", 2, 2}}) {
       std::string const at{" of " + std::string{shown.name} + on};
       game::front_end front{assets, career, true};
       front.use_screen(ios::fill_screen(each.across, each.down, area));
       for(char const letter : shown.letters) {
-        if(letter == '\n') front.command(game::interface_command::accept);
+        if(letter == '!') front.begin_flight();
+        else if(letter == '^') front.show_menu();
+        else if(letter == '\n') front.command(game::interface_command::accept);
         else front.character(static_cast<unsigned char>(letter));
       }
       render::framebuffer frame;
@@ -162,11 +169,14 @@ void check_pages(std::filesystem::path const &folder) {
         double const high{(spot.bottom - spot.top) * unit};
         lowest = std::min(lowest, high);
         check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} by {:.1f} points{}", (spot.right - spot.left) * unit, high, at));
-        check(spot.left * unit >= menu.left - unit && spot.right * unit <= menu.left + menu.width + unit && spot.top * unit >= menu.top - unit && spot.bottom * unit <= menu.top + menu.height + unit,
-              "something to tap is under the buttons" + at);
+        ios::menu_place const place{spot.left * unit, spot.top * unit, (spot.right - spot.left) * unit, high};
+        check(place.left >= area.left - unit && place.left + place.width <= area.left + area.width + unit && place.top >= area.top - unit && place.top + place.height <= area.top + area.height + unit,
+              "something to tap is under the notch or a corner" + at);
+        // The settings' buttons show on the main menu and a paused flight's alone, and the others on neither.
+        if(front.current_page() == game::interface_page::menu) check(std::ranges::all_of(pad.settings, [&](auto const &button){return apart(place, button, 4.0 - unit);}), "something to tap is under the settings' buttons" + at);
         if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) rows.insert(*choice);
       }
-      check(rows.size() >= (each.name == "unfolded iPhone Duo" ? shown.unfolded : shown.others), std::format("only {} rows show{}", rows.size(), at));
+      check(rows.size() >= (each.name == "unfolded iPhone Duo" ? shown.unfolded : each.down <= 320 ? std::min<size_t>(shown.others, shown.letters == "r" ? 12 : 4) : shown.others), std::format("only {} rows show{}", rows.size(), at));
       if(shown.letters == "og" || shown.letters == "mo") rows_shown += std::format("{} rows of {}, ", rows.size(), shown.name);
       // The mouse's own options, and the window's, do nothing here.
       if(shown.letters == "oc") check(rows.size() == 2, "options that do nothing on a phone show" + at);
@@ -183,6 +193,43 @@ void check_pages(std::filesystem::path const &folder) {
     original.use_screen(ios::fill_screen(each.across, each.down, area));
     check(!original.fills_screen() && original.page_size().width == 640 && original.page_size().height == 400, "an original page has another shape" + on);
     std::cout << std::format("{}: {}and nothing to tap is less than {:.1f} points high\n", each.name, rows_shown, lowest);
+  }
+}
+
+void check_ending(std::filesystem::path const &folder) {
+  /// A thumb that rests on End sortie asks nothing, and one that taps there twice, or anywhere at all as it rests, keeps flying
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  for(auto const &each : screens) {
+    std::string const on{" on the " + std::string{each.name}};
+    game::front_end front{assets, career, true};
+    front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+    front.begin_flight();
+    front.show_menu();
+    render::framebuffer frame;
+    auto place{[&](unsigned int const choice){
+      front.render(frame);
+      auto const spots{front.tappable()};
+      return *std::ranges::find(spots, decltype(game::menu_spot::act){choice}, &game::menu_spot::act);
+    }};
+    auto const end{place(3)};
+    double const x{(end.left + end.right) / 2.0};
+    double const y{(end.top + end.bottom) / 2.0};
+    front.tap(x, y, 1.5);
+    check(front.current_page() == game::interface_page::menu, "a thumb at rest asks to end the sortie" + on);
+    front.tap(x, y, 0.2);
+    check(front.current_page() == game::interface_page::quit_confirmation, "a tap doesn't ask to end the sortie" + on);
+    for(int const corner_x : {end.left, end.right - 1}) {
+      for(int const corner_y : {end.top, end.bottom - 1}) {
+        auto const keep{place(1)};
+        check(corner_x >= keep.left && corner_x < keep.right && corner_y >= keep.top && corner_y < keep.bottom, "a second tap where End sortie was may end it" + on);
+      }
+    }
+    auto const sure{place(0)};
+    front.tap((sure.left + sure.right) / 2.0, (sure.top + sure.bottom) / 2.0, 1.5);
+    check(!front.take_finish(), "a thumb at rest ends the sortie" + on);
+    front.tap(x, y, 0.2);
+    check(front.in_flight() && !front.take_finish(), "a second tap doesn't keep flying" + on);
   }
 }
 
@@ -225,6 +272,7 @@ int main(int const count, char const *const *const arguments) {
   check_steps();
   check_places();
   check_pages(arguments[1]);
+  check_ending(arguments[1]);
   check_no_screen();
   check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";
