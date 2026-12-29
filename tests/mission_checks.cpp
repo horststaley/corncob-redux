@@ -863,12 +863,17 @@ void check_pictures(std::filesystem::path const &scratch) {
     shown.front.finish_sortie(result, &before);
     shown.type("\n\n");
   }};
-  std::array<picture, 42> constexpr pictures{{
+  auto constexpr several{[](menus &shown){
+    for(std::string_view const name : {"Avery", "Blake", "Casey"}) shown.career.create_pilot(name);
+    finish(shown, "morning");
+    shown.career.open_theatre("dusk", world::load_theatre("dusk"));
+  }};
+  std::array<picture, 57> constexpr pictures{{
     {"every mission", "m", 0, "", 0x28a1e9142f0f6160, 0x92b530dde8ee9eb8},
-    {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
+    {"a question about whoever flew last", "", 0, "", 0x123793067ad6a3ea, 0xf755bc93d84fa4c8},
     {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
     {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},
-    {"More", "r", 1, "", 0x28bf7065fbd9197e, 0x437b5068881b93f},
+    {"More", "r", 1, "", 0x28bf7065fbd9197e, 0xe1edc976f2b31a7e},
     {"the question before leaving", "rx", 0, "", 0x74568be365448274, 0xcd4fe1190085b92a},
     {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0xd514911802f9852},
     {"the graphics", "og", 20, "", 0xcfd5fdbbb26e957e, 0xb8724c8d1109c380},
@@ -933,15 +938,30 @@ void check_pictures(std::filesystem::path const &scratch) {
       shown.type("k~");
     }},
     {"the original main menu", "", 0, "", 0x8284486af1cb5756, 0x8284486af1cb5756, [](menus &shown){shown.front.options().classic_menus = true;}},
-    {"the roster", "p", 0, "", 0x5a91dd5c5a3727d9, 0x5a91dd5c5a3727d9},
-    {"the campaigns", "rc", 0, "", 0x4c341f6a28a59ac4, 0x4c341f6a28a59ac4},
-    {"the demonstrations", "rd", 0, "", 0x837ed3cb07d2f1ec, 0x837ed3cb07d2f1ec},
-    {"the campaigns' demonstrations", "rcd", 0, "", 0xf23131c0f3edf9c, 0xf23131c0f3edf9c},
-    {"the manual", "rm", 0, "", 0x1706013da12d1af3, 0x1706013da12d1af3},
-    {"what the original menus tell", "ri", 0, "", 0xe413944417755e1e, 0xe413944417755e1e},
-    {"the registration", "rr", 0, "", 0xf14409ff2c0a1e86, 0xf14409ff2c0a1e86},
-    {"the builder's manual", "ru", 0, "", 0x775563ef39c598fe, 0x775563ef39c598fe},
-    {"the hints", "rh", 0, "", 0xd549190841ffff36, 0xd549190841ffff36},
+    {"the roster", "p", 0, "", 0xb5b46e90b0d71447, 0x885791733f568031},
+    {"the campaigns", "rc", 0, "", 0xf166f8f2f6574bb, 0x3e77f9aaf7a4b092},
+    {"the demonstrations", "rd", 0, "", 0x98a73c80d198ec3e, 0xbf05e02dfa950ea3},
+    {"the campaigns' demonstrations", "rcd", 0, "", 0x98a73c80d198ec3e, 0xbf05e02dfa950ea3},
+    {"the manual", "rm", 0, "", 0xed802a4ebc8bfdfe, 0xd89a747ffc169170},
+    {"what the original menus tell", "ri", 0, "", 0xcce40ede53d3686d, 0x3ca5ea1ef6bd57a6},
+    {"the registration", "rr", 0, "", 0xd370717626a7d37, 0x8409dd7da38a4aa7},
+    {"the pilots", "pa", 0, "", 0xf473776863ad42fa, 0x6d46bb92e0a8a59f, several},
+    {"a pilot's name", "pcBla", 0, "", 0x2abe8652f6bf6f64, 0xc697a477d123568f},
+    {"the question before striking a pilot off", "pl\n", 0, "", 0x7625f8b6307249ab, 0xb01ecfe87bdc9e57},
+    {"nobody to bring back", "pe\n", 0, "", 0xb074934327038502, 0x14ba22d14efff329},
+    {"a pilot's medals", "pv", 0, "", 0x36758fc9147f46fd, 0x2c54958b8b045f54, several},
+    {"the worlds", "mm", 0, "", 0x97e1ce1393cdb899, 0xb5fd41c048f0dddd, several},
+    {"the worlds saved", "mma", 0, "", 0xd01f67e8a6892af7, 0xd8140a2875f6028b, several},
+    {"the question before deleting a world", "mmd\n", 0, "", 0xacb9ad825c1e46dd, 0xad9feb7d9f9439b7, several},
+    {"the airfields", "moa", 0, "", 0xff9570bc3f5d94da, 0xe26f12e44f4e049d},
+    {"the training", "mtm", 0, "", 0xc4341a65531f206e, 0xf15bd26fb4affd46},
+    {"the training's numbers", "mtmn", 0, "", 0x571c366675dfe139, 0x96ec448b2f779f04},
+    {"the training's strengths", "mtmw", 0, "", 0x36923bcf8edf89e9, 0x7e72da6d1cfc6cca},
+    {"the scores", "rss", 0, "", 0xf6b9dec9202040ea, 0x54cad71398b3f445, several},
+    {"the best careers", "rsc", 0, "", 0x3f7a8817dc442cc1, 0x6fa39fe45469f519, several},
+    {"a chapter of the manual", "rm3\n", 0, "", 0xa13828f644b85cdf, 0xc033a2eef1dcfdd3},
+    {"the builder's manual", "ru", 0, "", 0x791a8a99622cf05a, 0xbe083bb316710dcb},
+    {"the hints", "rh", 0, "", 0xa6a2a93cfd9751c3, 0x62f1947ee9ec6e4f},
   }};
   for(auto const &each : pictures) {
     for(bool const phone : {false, true}) {
