@@ -650,7 +650,7 @@ frames that a CPU frame without a rear-view mirror never draws into. Making
 those at the frame's size would be a change to the game's sources, the same on
 the PC, and might let a flight fit in 4 MB.
 
-The cartridge is 5.4 MB: the program, and 3.6 MB of assets in DragonFS. A
+The cartridge is 6.7 MB: the program, and 4.9 MB of assets in DragonFS. A
 White Sands flight reads four of them, 74 KB: the original's models, the
 cockpit and the world's two files.
 

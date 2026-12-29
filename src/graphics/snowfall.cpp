@@ -115,13 +115,18 @@ struct roof {
   }
 };
 roof over(resources::snow_shelter const &shelter, maths::world_position const &eye) {
-  /// Its first corner the short way round from the eye where the world's coordinates wrap, and the rest from there
-  auto const &first{shelter.corners.front()};
-  auto short_way{[&](unsigned int const axis){return static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(first[axis]) - static_cast<uint32_t>(eye[axis])));}};
-  vec3<double> const start{short_way(0), short_way(1), static_cast<double>(first.z) - eye.z};
+  /// Its middle the short way round from the eye where the world's coordinates wrap, and its corners from there, so that all of it
+  /// near the eye is where it stands, however wide it is and whichever corner comes first
+  auto middle_of{[&](unsigned int const axis){
+    auto const [low, high]{std::ranges::minmax(shelter.corners | std::views::transform([axis](vec3<int32_t> const &corner){return corner[axis];}))};
+    return std::midpoint(low, high);
+  }};
+  vec3<int32_t> const centre{middle_of(0), middle_of(1), 0};
+  auto short_way{[&](unsigned int const axis){return static_cast<double>(static_cast<int32_t>(static_cast<uint32_t>(centre[axis]) - static_cast<uint32_t>(eye[axis])));}};
+  vec3<double> const start{short_way(0), short_way(1), -static_cast<double>(eye.z)};
   std::array<vec3<double>, 4> corners;
-  std::ranges::transform(shelter.corners, corners.begin(), [&](vec3<int32_t> const &corner){return start + vec3<double>{corner} - vec3<double>{first};});
-  roof result{.low{vec3<double>{start}}, .high{vec3<double>{start}}, .sides{}, .slope{}};
+  std::ranges::transform(shelter.corners, corners.begin(), [&](vec3<int32_t> const &corner){return start + vec3<double>{corner} - vec3<double>{centre};});
+  roof result{.low{vec3<double>{corners.front()}}, .high{vec3<double>{corners.front()}}, .sides{}, .slope{}};
   vec3<double> normal{0, 0, 0};
   vec3<double> middle{0, 0, 0};
   for(size_t i{0}; i != corners.size(); ++i) {
@@ -144,6 +149,8 @@ roof over(resources::snow_shelter const &shelter, maths::world_position const &e
     }
   }
   result.slope = {.x{-normal.x / normal.z}, .y{-normal.y / normal.z}, .offset{(normal.x * middle.x + normal.y * middle.y) / normal.z + middle.z}};
+  // Corners rounded to whole units stray a little from one plane, which then rises over the highest of them.
+  for(auto const &corner : corners) result.high.z = std::max(result.high.z, result.slope.x * corner.x + result.slope.y * corner.y + result.slope.offset);
   return result;
 }
 
