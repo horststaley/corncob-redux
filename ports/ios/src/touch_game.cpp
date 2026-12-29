@@ -1287,8 +1287,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
                                std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
                                std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
     }
-    if(std::abs(input.stick.rudder) > std::abs(s.rudder_given)) s.rudder_given = input.stick.rudder;
-    s.brakes_given = s.brakes_given || input.stick.brakes;
+    if(!walking) {
+      if(std::abs(input.stick.rudder) > std::abs(s.rudder_given)) s.rudder_given = input.stick.rudder;
+      s.brakes_given = s.brakes_given || input.stick.brakes;
+    }
     s.observer = s.game->camera();
   }
   // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.

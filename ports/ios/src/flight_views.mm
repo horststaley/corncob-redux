@@ -40,6 +40,7 @@ UILabel *words(NSString *const text, CGFloat const size, UIColor *const colour) 
 // A knob put somewhere: at once under a finger, or as the engine moves it, and springing back once let go of.
 void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   if(!springs || UIAccessibilityIsReduceMotionEnabled()) {
+    [knob.layer removeAllAnimations];                                          // It may still be springing back.
     knob.center = to;
     return;
   }

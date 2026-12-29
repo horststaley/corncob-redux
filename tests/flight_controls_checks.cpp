@@ -126,6 +126,8 @@ void check_brakes() {
   check(hand.throttle.braking(), "a thumb that eases a little lets the brakes go");
   for(int frame{0}; frame < 60; ++frame) hand.frame();
   check(hand.throttle.braking(), "the brakes don't stay on while held");
+  hand.to(100 + slider::slop + 40 + slider::brakes_off - 1);
+  check(!hand.throttle.braking() && hand.engine == 20, "a thumb that has eased nearly to idle still brakes");
   // To the throttle and back leaves nothing on.
   hand.to(100 + slider::slop + 40 - 30);
   check(!hand.throttle.braking() && hand.engine == 50, "sliding back up to the throttle leaves the brakes on");
@@ -227,6 +229,16 @@ void check_lost() {
     quick.throttle.lift(40, 300, quick.now);
     quick.frame();
     check(quick.engine == 130 && quick.ended && quick.ended->to == 130, "a tap takes the place of the drag before it");
+  }
+  // Sideways with the brakes on, and lifted there, all before a frame: the record has how far it steered.
+  {
+    flown quick;
+    quick.engine = 20;
+    quick.down(100);
+    quick.to(300);
+    quick.throttle.lift(40 + slider::steer_reach, 300, quick.now);
+    quick.frame();
+    check(quick.ended && quick.ended->steered == 1, "a finger that steers as it lifts isn't told of");
   }
   // Out past the slop and back between two frames is a drag, and counts the way back.
   {

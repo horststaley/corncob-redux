@@ -42,10 +42,11 @@ bool throttle_slider::touch(double const x, double const y, double const now) {
   return true;
 }
 
-void throttle_slider::move(double const x, double const y, double const) {
+void throttle_slider::move(double const x, double const y, double const /*now*/) {
   if(!held || !std::isfinite(x) || !std::isfinite(y)) return;
   held->x = x;
   held->y = y;
+  if(double const steer{steer_of(*held)}; std::abs(steer) > std::abs(held->steered)) held->steered = steer;
   // It drags from here on, even if it is back by the next frame.
   if(double const moved{y - held->from_y}; !held->dragging && std::abs(moved) > slop) {
     held->dragging = true;
@@ -130,7 +131,6 @@ throttle_slider::outcome throttle_slider::frame(unsigned int const engine, unsig
   if(held) {
     drag(*held, setting, most);
     if(held->dragging) brake(*held, held->pull >= (held->braking ? brakes_off : brakes_on), now);
-    if(double const steer{steer_of(*held)}; std::abs(steer) > std::abs(held->steered)) held->steered = steer;
   }
   if(setting != engine) result.setting = setting;
   return result;

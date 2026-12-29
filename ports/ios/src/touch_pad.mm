@@ -678,6 +678,12 @@ pad_buttons every_pad_button(bool const sends) {
   [self setNeedsDisplay];
 }
 
+// The throttle's setting once VoiceOver's steps are taken, each of the size a key's is.
+- (unsigned int)stepped {
+  using namespace corncob::ios;
+  return static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps_asked * 20, static_cast<int>(idle_throttle), static_cast<int>(std::max(readings.most, idle_throttle))));
+}
+
 - (corncob::ios::pad_slides)slides {
   if(CGRectIsNull(throttle_place)) steps_asked = 0;
   if(posed != corncob::ios::slides_shown::none && !throttle_view.hidden && !rudder_view.hidden && !throttle.touched()) {
@@ -693,8 +699,9 @@ pad_buttons every_pad_button(bool const sends) {
     for(auto const &line : corncob::ios::describe(*moved.ended)) [self record:line];
   }
   corncob::ios::pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{rudder.value() != 0 ? rudder.value() : throttle.steering()}};
-  if(int const steps{std::exchange(steps_asked, 0)}; steps != 0) {
-    asked.throttle = static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps * 20, static_cast<int>(corncob::ios::idle_throttle), static_cast<int>(corncob::ios::full_throttle)));
+  if(steps_asked != 0) {
+    asked.throttle = [self stepped];
+    steps_asked = 0;
   }
   // Felt at each ninth of the throttle, and as the brakes go on and off, unless the touch was lost.
   if(moved.setting && *moved.setting / 20 != readings.throttle / 20) [click selectionChanged];
@@ -713,7 +720,7 @@ pad_buttons every_pad_button(bool const sends) {
   if(!throttle_view.hidden) {
     [throttle_view showSetting:readings.throttle most:readings.most pulled:throttle.pulled() braking:throttle.braking() held:throttle.touched()];
   }
-  if(!rudder_view.hidden) [rudder_view showValue:rudder.value() != 0 ? rudder.value() : throttle.steering() held:rudder.touched()];
+  if(!rudder_view.hidden) [rudder_view showValue:rudder.value() != 0 ? rudder.value() : throttle.steering() held:rudder.touched() || throttle.braking()];
   for(std::size_t index{0}; index < weapons.size(); ++index) {
     if(weapon_views[index].hidden) continue;
     [weapon_views[index] showHeld:[self holding:{pad_button::control, weapons[index].id}]];
@@ -751,7 +758,7 @@ pad_buttons every_pad_button(bool const sends) {
     element.said = ^NSString *{
       CorncobTouchPad *const pad{weak};
       if(!pad) return nil;
-      auto const open{std::max(pad->readings.throttle, corncob::ios::idle_throttle) - corncob::ios::idle_throttle};
+      auto const open{[pad stepped] - corncob::ios::idle_throttle};
       return [NSString stringWithFormat:@"%u percent", open * 100 / (corncob::ios::full_throttle - corncob::ios::idle_throttle)];
     };
     element.stepped = ^(int const steps) {
