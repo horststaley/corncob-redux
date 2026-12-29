@@ -222,6 +222,8 @@ std::span<theatre_definition const> campaign_theatres(campaign_id campaign) noex
 theatre_definition const &find_theatre(std::string_view name);
 bool known_theatre(std::string_view name) noexcept;
 theatre_group group_for(std::string_view name);
+// What the world's objective saucers do as a flight starts, without loading it.
+saucer_posts saucers_of(std::string_view name) noexcept;
 theatre load_theatre(std::string_view name);
 std::span<uint8_t const> theatre_briefing(std::string_view name);
 

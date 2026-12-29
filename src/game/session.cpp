@@ -1041,6 +1041,7 @@ void session::advance_step(input_state const &requested, flight::time_step const
   std::array<actor_context, 2> const contexts{context(playing[0] ? 0 : 1), context(playing[1] ? 1 : 0)};
   auto const &observer{contexts.front().observer};
   auto const previous_objectives{weapons.stats().objectives_completed};
+  bool const saucers_slept{theatre.saucers == world::saucer_posts::asleep};
   // the original proximity channels consume the previous object pass before rebuilding their distances
   audible_proximity = enemies.proximity();
   if(other) {
@@ -1092,6 +1093,12 @@ void session::advance_step(input_state const &requested, flight::time_step const
   each_player([&](input_state const &input){
     report(input, previous_objectives, step);
   });
+  if(saucers_slept && theatre.saucers == world::saucer_posts::awake) {
+    // even over the news of an objective: the player must know that they fly now
+    each_player([&](input_state const &){
+      if(messages && !finished()) radio = resources::radio_notice::saucers_awake;
+    });
+  }
   judge(step);
   select(chosen);
 }
@@ -1763,6 +1770,7 @@ world::theatre session::snapshot() const {
   result.scenery = theatre.scenery;
   result.models = theatre.models;
   result.forcefields = theatre.forcefields;
+  result.set_saucers(theatre.saucers);
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};

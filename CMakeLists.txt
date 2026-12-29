@@ -323,6 +323,7 @@ add_library(corncob_core STATIC
   src/world/training.cpp
   src/world/training.h
   src/world/airfields.cpp
+  src/world/saucer_posts.cpp
   src/world/theatre_catalog.cpp
   src/world/world.cpp
   src/world/world.h
@@ -556,6 +557,8 @@ if(BUILD_TESTING)
   corncob_check(snowmall_checks snowmall)
   corncob_check(strollers_checks strollers)
   corncob_check(forcefield_rule_checks forcefield_rules)
+  corncob_check(saucer_posts_checks saucer_posts "${PROJECT_BINARY_DIR}/saucer-posts-checks" rules)
+  add_test(NAME saucer_posts_flights COMMAND saucer_posts_checks "${PROJECT_BINARY_DIR}/saucer-posts-checks" flights)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")
   target_link_libraries(gpu_checks PRIVATE corncob_gpu)
   if(TARGET corncob_gpu_headless)

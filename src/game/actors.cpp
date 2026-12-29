@@ -253,7 +253,10 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
     return;
   }
   if(object.type == world::object_type::objective_saucer && object.timer >= 32'700) {
-    if((object.flags & 0x4000u) == 0) {
+    if(theatre.saucers == world::saucer_posts::asleep) {
+      object.timer = 32'767;
+      return;
+    } else if(theatre.saucers == world::saucer_posts::awake || (object.flags & 0x4000u) == 0) {
       object.timer = 32'000;
     } else if(object.health >= 25) {
       object.timer = 32'767;
@@ -306,7 +309,8 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
     object.flags = static_cast<uint16_t>((object.flags & ~6u) | ((object.flags + 2u) & 6u));
   }
   if(shifts <= 13) {
-    if(object.position.z >= 65'536 && (random.next() >> 1) <= parameters.bomb_threshold) {
+    // Those with posts drop no bombs, which would fall among whoever is below, and often bring down the saucer itself.
+    if(theatre.saucers == world::saucer_posts::none && object.position.z >= 65'536 && (random.next() >> 1) <= parameters.bomb_threshold) {
       if(auto const index{weapons.spawn(world::object_type::bomb, object.position)}) {
         auto &bomb{theatre.objects[*index]};
         bomb.position.z -= 500;

@@ -6,8 +6,8 @@ real ones are, from OpenStreetMap's data, (c) OpenStreetMap contributors, under 
 https://www.openstreetmap.org/copyright; the outlines below, simplified and turned from that data, are under that licence
 too. Every name, sign, colour and model is original: no real mall's, shop's or city's name or logo is here.
 
-- snowmall.cct: the objects, the airstrip in the north car park, its control tower and the aircraft;
-- snowmall.twr: the sky, atmosphere and briefing;
+- snowmall.cct: the objects, the airstrip in the north car park, its control tower, the aircraft and the mission's saucers;
+- snowmall.twr: the sky, atmosphere and briefing, with the mission;
 - snowmall.scenery: the shops, walkways, car parks, roads, trees and cars, under snow, and the snow that falls on them.
 
 docs/snowmall describes the mall and docs/world-scenery.md the scenery's format. Run from the repository root:
@@ -119,6 +119,13 @@ ROADS = [
 # The runway lies along the north edge of the north car park, clear of every building beyond its ends.
 RUNWAY_WEST, RUNWAY_Y, RUNWAY_PIECES = -108, 233, 10
 CLEAR_OF_RUNWAY = 15                      # Metres either side of its middle that no car, tree or lamp stands in.
+# Where the mission's saucers wait, each over a car park, in metres, and how high, in world units: over every roof.
+SAUCERS = {'north': (10, 195), 'north_east': (160, 130), 'west': (-180, -20), 'boulevard': (-20, -300), 'snowstrom_west': (65, -450)}
+SAUCER_HEIGHT = 450
+# A saucer that is a goal and sleeps at its post: the flags and timer the original's worlds give one, at strength 1.
+SAUCER_FLAGS, SAUCER_ASLEEP = 0x11f9, 32767
+# Counts up when the world gains goals, so that a career saved before then is given them.
+EDITION = 1
 FAR_FRONTS, FAR_SMALL = 1000, 700         # How far off shopfronts and small things give way to plainer models, ...
 DISTANT_FRONTS, DISTANT_SMALL = 3200, 2400   # ... and those to the plainest.
 SHOP_GOODS, SHOP_SIGNS = 350, 900         # How far off a shop's goods, and the letters of its sign, can still be told.
@@ -1066,7 +1073,7 @@ def mall():
 
 
 def objects():
-    """The runway, from its west end, the control tower that makes it home, and the aircraft beside it."""
+    """The runway, from its west end, the control tower that makes it home, the aircraft beside it, and the saucers."""
     result = []
 
     def add(kind, x, y, z, flags, timer=32000, attitude=(0, 0, 0)):
@@ -1084,9 +1091,23 @@ def objects():
     tower = (start[0] - kit.TOWER_TO_START[0], start[1] - kit.TOWER_TO_START[1])
     add('control_tower', *tower, 160, 0x1b9, timer=32002)
     add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
+    for x, y in SAUCERS.values():
+        add('objective_saucer', x * SCALE, y * SCALE, SAUCER_HEIGHT, SAUCER_FLAGS, timer=SAUCER_ASLEEP)
     return result, (ORIGIN[0] + start[0], ORIGIN[1] + start[1], start[2])
 
 
+# The mission, whose goals are the saucers themselves: it has no orb. Its direction and distance are to the middle of them.
+MISSION = kit.Mission('Present Danger', None, tuple(SCALE * sum(place[axis] for place in SAUCERS.values()) / len(SAUCERS) for axis in (0, 1)),
+                      (-1800, RUNWAY_Y * SCALE, SAUCER_HEIGHT, 0), 2, '''
+  Five flying saucers are hovering over the car parks. They have heard
+about the presents under the big tree, and they mean to have the lot.
+Shoot down all five before they get round to it.
+  They are dozing for now, and leave you alone until you hit one. A
+single hit wakes all five, even a stray one: then they fly, and send
+homing KLAs after you. Stay fast, and don't chase one between the shops.
+  You start in the air, west of the runway, heading east. The first
+saucer is ahead, to your right.
+  Only here to look round? Leave the saucers be, and they'll do the same.''', [])
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr) but for the sun,
 # small and pale through the snow, so that the aircraft flies as it does there; the rest is the mall's own. As in the
 # original's, a section for each of nine airfields follows, and the tower shows the fifth, the central one's.
@@ -1097,29 +1118,30 @@ Christmas, under snow and
 with more falling. Fly down
 its walkways, over its
 roofs, or land and walk.
+Saucers are eyeing the
+presents. Or just explore.
 ''' + ''.join('\f\n' if airfield != kit.CENTRAL_AIRFIELD else '''\f
 ------------------------------------------------------------------------
 ------------------ Welcome to the Car Park Airstrip --------------------
 ------------------------------------------------------------------------
 
-  The mall is south of the runway. No missions today: it's Christmas.
-
-''' for airfield in range(kit.AIRFIELDS)) + '\f\n'
+  The mall is south of the runway.
+''' + kit.mission_briefing(MISSION, (RUNWAY_WEST * SCALE + kit.RUNWAY_PIECE * RUNWAY_PIECES / 2, RUNWAY_Y * SCALE), ORIGIN) for airfield in range(kit.AIRFIELDS)) + '\f\n'
 
 
 def files():
     scenery = mall().written(f'{TITLE}: an open-air shopping centre at Christmas. Layout (c) OpenStreetMap contributors, ODbL 1.0').split('\n')
     scenery.insert(scenery.index('scenery 1') + 1, f'snow {SNOW_TOP * 100}')
     return {
-        'snowmall.cct': kit.theatre(*objects(), SKY, GROUND),
+        'snowmall.cct': kit.theatre(*objects(), SKY, GROUND, EDITION),
         'snowmall.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'snowmall.scenery': '\n'.join(scenery).encode('ascii'),
     }
 
 
 SOURCES = {
-    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower and the aircraft',
-    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing',
+    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower, the aircraft and the five saucers of its mission',
+    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing, with its mission',
     'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees, cars, people and Christmas tree, under falling snow; its layout is from OpenStreetMap\'s data',
 }
 
@@ -1177,6 +1199,9 @@ def draw_map(path):
     for name, text in dict((sign[0], sign[1]) for sign in SIGNS).items():
         points = BUILDINGS[name][0]
         label(text.replace('\n', ' '), sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
+    for (x, y), in (at([place]) for place in SAUCERS.values()):
+        draw.ellipse([x - 13, y - 7, x + 13, y + 7], fill=(60, 160, 60), outline=(20, 70, 20))
+        draw.ellipse([x - 6, y - 10, x + 6, y], fill=(120, 210, 120), outline=(20, 70, 20))
     label('RUNWAY', 0, RUNWAY_Y)
     label('SANTA\'S PAVILION', -6, -80, (255, 230, 120))
     label('THE TREE', 64, -205, (255, 230, 120))
