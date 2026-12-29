@@ -66,10 +66,9 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 void tilt_centre::start_afresh() {
   tilt_steady_reset(&steady);
   swing_rate.reset();
-  swing = {};
 }
 
-void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since) {
+void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since, double const now) {
   double through{0};
   auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
   if(!finite(sample.gravity) || !finite(sample.rotation)) {
@@ -92,8 +91,9 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
     }
     swing_rate = rate;
   }
-  // A time without samples, over which nobody knows how the device swung.
-  if(!(since >= 0 && since <= TILT_STEADY_GAP_SECONDS)) swing = {};
+  // A longer time without samples, over which nobody knows how the device swung.
+  if(!(since >= 0 && since <= TILT_SWING_GAP_SECONDS && now - walked_at <= TILT_SWING_GAP_SECONDS)) swing = {};
+  walked_at = now;
   reading.walk = tilt_walk_step(&swing, reading.deflection, reference, taken_in, through * degrees, std::max(since, 0.0));
 }
 
@@ -106,6 +106,7 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   start_afresh();
+  swing = {};
   taken_for = *due;
   ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
@@ -150,12 +151,14 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
     reference = {-reference.x, -reference.y, reference.z};
     taken_in = screen.orientation;
     start_afresh();
+    swing = {};
     notes.push_back(std::format("event=turn orientation={}", ios::name(taken_in)));
   }
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
   if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
+  if(!screen.settled || !(sensitivity > 0)) swing = {};
   last_read = now;
   if(!sample) {
     swing_rate.reset();
@@ -180,7 +183,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
-  walk(reading, *sample, since);
+  walk(reading, *sample, since, now);
   return reading;
 }
 

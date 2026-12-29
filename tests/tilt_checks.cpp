@@ -1135,6 +1135,16 @@ void turning_round_checks() {
           require(hand.turned * side > 60, what + std::format("tilted after turning round, the pilot turned {:+.2f}", hand.turned));
         }
       }
+      // Turned round and then held another way, with a lean that alone turns nothing.
+      for(double const side : {1.0, -1.0}) {
+        for(double const turn : {25.0, -25.0}) {
+          if(start.back != 40) continue;
+          tilting hand{device, start, geometry};
+          hand.follow(moving(start, {turn, 0, 0}, 0.5), 1.5);
+          hand.follow(moving({turn, start.back, 0}, {0, -30, side * 3.5}, 0.5), 4);
+          require(hand.turned == 0, what + std::format("turned round by {:+.0f}, then held nearly upright leaning {:+.1f}, the pilot turned {:+.1f}", turn, side * 3.5, hand.turned));
+        }
+      }
       // Tremor of about a degree about every axis at once, as the shaky hand's, with drift under it, half a minute each.
       for(double const phase : {0.0, 0.9, 2.0, 3.7}) {
         tilting shaky{device, first, geometry};
@@ -1173,7 +1183,7 @@ void swing_checks() {
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     // Pushed away and held, the swing strengthens the lean until LEVEL and the like, from which the hold is straight, or its
     // lean alone counts; and letting go then turns nobody back.
-    for(std::string const what : {"LEVEL", "stepping out", "the screen turning over", "a pause", "half a second without readings"}) {
+    for(std::string const what : {"LEVEL", "stepping out", "the screen turning over", "a pause", "two seconds without readings"}) {
       hold const start{0, 8, 0};
       hold const there{0, 8, 2, 25};
       tilting hand{phone(orientation), start, geometry};
@@ -1187,7 +1197,7 @@ void swing_checks() {
         hand.frame(still, 0, {});
         hand.device.now += 30;
       }
-      if(what == "half a second without readings") hand.device.now += 0.5;
+      if(what == "two seconds without readings") hand.device.now += 2;
       hand.frame(still, 0);
       hand.frame(still, 0);
       require(hand.last.tilt == hand.last.lean, "the swing went on after " + what);
@@ -1197,6 +1207,22 @@ void swing_checks() {
       hand.follow(moving(there, {0, 0, -there.roll, -there.push}, 0.4), 3);
       if(what != "LEVEL") require(hand.turned - before >= 0 && hand.turned - before < 1, std::format("let go after {}, the pilot turned {:+.2f}", what, hand.turned - before));
     }
+  }
+  // Through a frame that comes late a push held goes on as it was, though its lean alone turns nothing.
+  for(double const late : {0.3, 0.9}) {
+    hold const start{0, 10, 0};
+    hold const there{0, 10, 0, 25};
+    tilting hand{phone(TILT_LANDSCAPE_RIGHT), start, geometry};
+    hand.follow(moving(start, {0, 0, 0, 25}, 0.4), 1);
+    auto const still{moving(there, {}, 1)};
+    double const before{hand.follow(still, 1)};
+    hand.device.now += late;
+    hand.frame(still, 0);
+    double const after{hand.follow(still, 1)};
+    require(before > 30 && std::abs(hand.last.lean) < radians(TILT_WALK_TURN_ZONE_DEGREES) && std::abs(after - before) < 1,
+            std::format("{} seconds without readings, a push held turned the pilot {:+.1f} degrees in a second, and {:+.1f} before", late, after, before));
+    hand.follow(moving(there, {0, 0, 0, -25}, 0.4), 1);
+    require(hand.follow(moving(start, {}, 1), 5) == 0, "let go after a late frame, the pilot goes on turning");
   }
   // A sample that measures no rotation or no gravity, or a phone exactly on its side, is no swing, nor is there one across it;
   // and the tilt held goes on.

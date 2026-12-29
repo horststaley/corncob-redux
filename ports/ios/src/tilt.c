@@ -238,7 +238,7 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const round_lean = (1.0 - over) * TILT_SWING_ROUND_SHARE * far + over * TILT_SWING_LEAN_DEGREES;
   if(far <= TILT_SWING_ZONE_DEGREES) {
     swing->turned_round = 0;
-  } else if(far > TILT_SWING_ROUND_DEGREES && share > 0.0 && leaned < round_lean) {
+  } else if(far > TILT_SWING_ROUND_DEGREES && leaned < round_lean) {
     swing->turned_round = 1;
   }
   double const most = TILT_SWING_GAIN * largest((leaned < leans ? leaned : leans) - TILT_SWING_LEAN_DEGREES, 0.0, 0.0);
@@ -255,7 +255,7 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
     swing->leant = moved > 0.0 ? 1 : -1;
   }
   /* The centre stays while the tilt turns the pilot, or while the swing alone would, held in check by a lean the other way. */
-  int const resting = share == 0.0 || (fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && strength <= TILT_WALK_TURN_ZONE_DEGREES);
+  int const resting = fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && strength <= TILT_WALK_TURN_ZONE_DEGREES;
   double const follow = (swing->turned_round ? TILT_SWING_ROUND_FOLLOW : resting ? TILT_SWING_FOLLOW : 0.0) * seconds;
   double const left = far > follow ? far - follow : 0.0;
   swing->swung = swing->swung < 0.0 ? -left : left;

@@ -73,8 +73,12 @@ typedef struct {
 #define TILT_SWING_ROUND_DEGREES 20.0
 #define TILT_SWING_ROUND_SHARE 0.08
 #define TILT_SWING_ROUND_FOLLOW 120.0
-/* Where the screen leans over the player's face, a side pushed away leans the device the other way: counted more and more
-   from the first sine of that lean on, and wholly from the second. */
+/* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing is taken to have stayed as it was,
+   so that a tilt held through it goes on. */
+#define TILT_SWING_GAP_SECONDS 1.0
+/* Where the screen leans over the player's face, a side pushed away leans the device the other way, so there a swing also
+   counts with a lean to its other side, and then outweighs it: more and more from the first sine of that hold on, and wholly
+   from the second. */
 #define TILT_SWING_OVER_FROM 0.2
 #define TILT_SWING_OVER_FULL 0.4
 /* There a wheel's turn and a push to the same side lean the device to opposite sides, and only the swing tells them apart. So
