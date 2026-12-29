@@ -105,7 +105,7 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     }
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
-    std::shared_ptr<metal::chip_watch::counter> const count{watch->completed()};
+    std::shared_ptr<metal::chip_watch::counter> const count{watch->expect()};
     [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
       ++*count;
       dispatch_semaphore_signal(signalled);

@@ -188,10 +188,12 @@ public:
     ++frame;
     return !renderer->take_dropped();
   }
-  // Whether it was drawn, the views read back at once.
-  bool draw_and_read() {
+  // Whether it was drawn, read back at once: finished on the chip, or only its views.
+  bool draw_and_read(bool const finished) {
+    scene.finish_on_gpu(finished);
     graphics::instrument_telemetry const telemetry{.aircraft{session.craft()}, .controls{}};
     scene.render(session.world(), eye, frame, static_cast<uint16_t>(frame * 30), random, output, &telemetry);
+    scene.finish_on_gpu(true);
     require(renderer->failure().empty(), "the renderer failed: " + renderer->failure());
     ++frame;
     return !renderer->take_dropped();
@@ -250,14 +252,27 @@ void renderer_checks(id<MTLDevice> const device) {
   same("after a readback that ran out");
   {
     stall stuck{queue};
-    require(!stalled.draw_and_read(), "a stuck chip drew the views");
-    free.draw_and_read();
+    require(!stalled.draw_and_read(false), "a stuck chip drew the views");
+    free.draw_and_read(false);
     ran_out_once(watch, "views");
     stuck.let_go();
     comes_back(watch);
   }
   require(stalled.draw() && free.draw(), "a frame was dropped after views that ran out");
   same("after views that ran out");
+  {
+    // One buffer left: the frame's views are taken, its finishing is dropped, and there is then no frame to read back.
+    stall stuck{queue};
+    require(stalled.draw(), "a frame was dropped with buffers free");
+    free.draw();
+    require(!stalled.draw_and_read(true), "a stuck chip finished a frame");
+    free.draw_and_read(true);
+    ran_out_once(watch, "buffers");
+    stuck.let_go();
+    comes_back(watch);
+  }
+  require(stalled.draw() && free.draw(), "a frame was dropped after a finishing that ran out");
+  same("after a finishing that ran out");
   // Closed while the chip is stuck, with a frame of its own on it.
   stall stuck{queue};
   stalled.draw();

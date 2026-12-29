@@ -969,6 +969,8 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
       throw;
     }
     s.arena.end(commands);
+    // Should they fail once the wait has run out, the next call says so.
+    s.failures.watch(commands, "drawing the 3D views");
     if(!commit_and_wait(commands, s.watch, "views")) {
       s.dropped = true;
       return;
@@ -1065,8 +1067,10 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
 void world_renderer::hand_back(render::framebuffer &output) {
   @autoreleasepool {
     auto &s{*self};
+    // Dropped as it was to be drawn or finished, the frame isn't there to read.
+    if(s.dropped) return;
     if(!s.finisher || !s.finishing) throw std::runtime_error{"the Metal renderer has finished no frame"};
-    if(!s.finisher->read(s.queue, output, s.watch)) {
+    if(!s.finisher->read(s.queue, output, s.watch, s.failures)) {
       s.dropped = true;
       return;
     }

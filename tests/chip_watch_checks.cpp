@@ -33,27 +33,47 @@ void limit_checks() {
 void late_checks() {
   /// One stop is told of once, holds up one wait alone, and ends only with a completion since
   chip_watch watch{2.5};
-  ++*watch.completed();
+  auto complete{[count = watch.expect()]{++*count;}};
+  for(unsigned int more{0}; more != 4; ++more) watch.expect();
+  complete();
   require(watch.allowance() == 2.5 && !watch.behind(1) && watch.take_notes().empty(), "a chip never waited for is behind");
   watch.ran_out("buffers", 2.5004, 10);
   require(watch.allowance() == 0 && watch.behind(10) && watch.behind(11), "a wait that ran out doesn't leave the chip behind");
   watch.ran_out("screen", 0, 12);
   require(watch.take_notes() == lines{"state=late wait=buffers waited=2.500"}, "a stop isn't told of once, by its first wait");
   require(watch.take_notes().empty(), "a note is handed over twice");
-  std::thread{[count = watch.completed()]{++*count;}}.join();
+  std::thread{complete}.join();
   require(watch.allowance() == 0, "the chip came back before anyone looked");
   require(!watch.behind(13.25) && watch.allowance() == 2.5, "a completion doesn't bring the chip back");
   require(!watch.behind(14) && watch.take_notes() == lines{"state=back after=3.250"}, "the chip's return isn't told of once");
   // Another stop, over before the next look, at the same moment.
   watch.ran_out("screen", 2.5, 20);
-  ++*watch.completed();
+  complete();
   require(!watch.behind(20) && watch.take_notes() == lines{"state=late wait=screen waited=2.500", "state=back after=0.000"}, "a second stop isn't told of in order");
+}
+
+void last_completion_checks() {
+  /// The last completion there is to come may come after the wait ran out but before the watch hears of that
+  chip_watch watch{1};
+  auto const count{watch.expect()};
+  ++*count;
+  watch.ran_out("screen", 1, 5);
+  require(!watch.behind(5) && watch.take_notes().size() == 2, "a chip with nothing left to do is behind for good");
+  // Others still to come leave it behind until one does.
+  watch.expect();
+  watch.expect();
+  ++*count;
+  watch.ran_out("screen", 1, 6);
+  require(watch.behind(7), "a chip with work left and none done since isn't behind");
+  ++*count;
+  require(!watch.behind(8), "the last completion doesn't bring the chip back");
 }
 
 void counter_checks() {
   /// The count may wrap, and outlives the watch
   auto watch{std::make_unique<chip_watch>(1)};
-  auto const count{watch->completed()};
+  auto const count{watch->expect()};
+  watch->expect();
   *count = std::numeric_limits<unsigned int>::max();
   watch->ran_out("views", 1, 1);
   ++*count;
@@ -69,6 +89,7 @@ int main() {
   try {
     limit_checks();
     late_checks();
+    last_completion_checks();
     counter_checks();
   } catch(std::exception const &error) {
     std::cerr << error.what() << '\n';

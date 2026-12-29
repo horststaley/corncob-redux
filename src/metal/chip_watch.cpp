@@ -20,7 +20,7 @@ void chip_watch::ran_out(std::string_view const wait, double const waited, doubl
 }
 
 bool chip_watch::behind(double const now) {
-  if(late && completions->load() != completed_then) {
+  if(unsigned int const completed{completions->load()}; late && (completed != completed_then || completed == expected)) {
     late = false;
     notes.push_back(std::format("state=back after={:.3f}", std::max(now - late_since, 0.0)));
   }

@@ -71,7 +71,7 @@ bool wait_for_chip(dispatch_semaphore_t const signalled, chip_watch *const watch
 bool commit_and_wait(id<MTLCommandBuffer> const commands, chip_watch *const watch, char const *const wait) {
   // The handler keeps the semaphore, so one that comes after the wait ran out still has it to signal.
   dispatch_semaphore_t const completed{dispatch_semaphore_create(0)};
-  std::shared_ptr<chip_watch::counter> const count{watch ? watch->completed() : nullptr};
+  std::shared_ptr<chip_watch::counter> const count{watch ? watch->expect() : nullptr};
   [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
     if(count) ++*count;
     dispatch_semaphore_signal(completed);
@@ -122,7 +122,7 @@ void upload_arena::end(id<MTLCommandBuffer> const commands) {
   if(!open) return;
   open = false;
   dispatch_semaphore_t const signalled{free};
-  std::shared_ptr<chip_watch::counter> const count{watch ? watch->completed() : nullptr};
+  std::shared_ptr<chip_watch::counter> const count{watch ? watch->expect() : nullptr};
   [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
     if(count) ++*count;
     dispatch_semaphore_signal(signalled);

@@ -115,8 +115,8 @@ public:
   id<MTLTexture> texture() const noexcept {return composed;}
   render::video_size size() const noexcept {return frame;}
   // Reads it back into the output, which takes its size, waiting for the queue; false, its pixels not the frame's, if that
-  // wait ran out.
-  bool read(id<MTLCommandQueue> queue, render::framebuffer &output, chip_watch *watch);
+  // wait ran out. Should it fail later still, the note has why.
+  bool read(id<MTLCommandQueue> queue, render::framebuffer &output, chip_watch *watch, failure_note &failures);
 
 private:
   enum program_kind : unsigned int {
