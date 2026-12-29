@@ -356,8 +356,8 @@ void front_end::render_ending_sortie(render::framebuffer &target) const {
   int const foot{page_foot() - 8};
   draw_frame(canvas, foot);
   draw_heading(canvas, 25, "End this sortie?", flight_name());
-  bool const unscored{flown && (flown->two_players || !flown->recording.empty())};
-  std::string_view const kept{!flown || unscored || flown->training ? "" : flown->editing ? "The world is saved as you have built it." : "What you destroyed stays destroyed."};
+  bool const unscored{flown && (flown->editing || flown->two_players || !flown->recording.empty())};
+  std::string_view const kept{flown && flown->editing ? "The world is saved as you have built it." : !flown || unscored || flown->training ? "" : "What you destroyed stays destroyed."};
   canvas.text(18, 54, std::format("The flight ends here at once. {}", kept), small, page_canvas::white);
   canvas.text(18, 72, unscored ? "No score is kept." : ending_score, small, page_canvas::white);
   int const top{86};

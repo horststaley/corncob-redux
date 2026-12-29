@@ -2,10 +2,10 @@
 #include <format>
 #include <numeric>
 #include <utility>
-#include "maths/integer.h"
 #include "front_end.h"
 #include "game/report_format.h"
 #include "graphics/page_canvas.h"
+#include "maths/integer.h"
 #include "render/palette.h"
 
 // The pages of a flight and of what comes after it, in the large boxes of the main menu's: the controls, the tower's
@@ -97,7 +97,12 @@ void front_end::tell_touch(touch_words words) {
 void front_end::set_keyboard_found(bool const found) noexcept {
   if(keyboard_found == found) return;
   keyboard_found = found;
-  if(!on_phone() || page != interface_page::bindings) return;
+  if(!on_phone()) return;
+  if((page == interface_page::notice ? notice_before : page) != interface_page::bindings) {
+    // Shown next, they are those of the flight or the walk.
+    if(!found && controls_tab == touch_controls::keys) controls_tab = touch_controls::flying;
+    return;
+  }
   ++acted;                                                                     // The tabs have moved under a finger held there.
   if(found) return;
   binding_capture = false;                                                     // No key can end it.
@@ -400,6 +405,8 @@ void front_end::draw_report(page_canvas &canvas, sortie_statistics const &result
   canvas.text(width - 16, upper + beside, std::format("Career {}", after.career_score()), aside, page_canvas::white, right);
   std::string sum{std::format("{} for targets, x {} for where it ended, x {} for the landing", factors.base, factors.present, factors.mission)};
   if(result.aircraft_lost != 0) sum += std::format(", / {} for planes", result.aircraft_lost + 1);
+  // A score of six figures takes fewer words.
+  if(static_cast<int>(sum.size()) * canvas.letter(small) > width - 32) sum = std::format("{} for targets, x {} x {}, / {} for planes", factors.base, factors.present, factors.mission, result.aircraft_lost + 1);
   canvas.text(16, from + (large ? 58 : 34), sum, fitting(sum, width - 32), page_canvas::cyan);
   std::array<std::pair<std::string_view, int>, 4> const columns{{{"This flight", width * 50 / 100}, {"Most ever", width * 66 / 100}, {"Best flight", width * 82 / 100}, {"Career", width - 20}}};
   int const heads{from + (large ? 86 : 54)};

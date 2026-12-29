@@ -1401,6 +1401,21 @@ void check_after_flight(workshop const &shop) {
   }
   front.command(accept);
   check(front.current_page() != interface_page::sortie_summary && !front.take_launch(), "Enter on the report doesn't go on");
+  // Nor on an outcome that comes after a page: the question that ends a flight, or the campaign's ending.
+  for(bool const asked : {true, false}) {
+    std::string const after{asked ? " after the question before it" : " after the campaign's ending"};
+    if(asked) front.ask_to_end_sortie();
+    else front.begin_ending({}, {});
+    shown->draw();
+    touch.frame(now += 5);
+    front.show_outcome(0);
+    shown->draw();
+    touch.frame(now += 2);
+    touch.press(corner, now + 0.6);
+    check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a quick tap passed over the outcome" + after);
+    touch.press(corner, now + 1.1);
+    check(touch.release(corner) && front.current_page() != interface_page::outcome, "a tap doesn't go on from the outcome" + after);
+  }
 }
 
 void check_two_players(workshop const &shop, std::string_view const from) {

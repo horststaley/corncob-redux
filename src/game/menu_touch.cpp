@@ -26,10 +26,10 @@ bool menu_touch::follow() {
 
 void menu_touch::frame(double const now) {
   /// Every page settles before it takes a tap, as one meant for the page before may still be on its way. A flight's outcome,
-  /// and the report after it, settle as long as what follows a flight does
+  /// however the flight ended, and the report after it settle as long as what follows a flight does
   seen_at = now;
   if(follow()) return;
-  bool const flown{shown && (shown->page == interface_page::flight || shown->page == interface_page::outcome)};
+  bool const flown{front.current_page() == interface_page::outcome || (shown && (shown->page == interface_page::flight || shown->page == interface_page::outcome))};
   pointer.opened(now, flown ? menu_pointer::settling_after_flight : menu_pointer::settling);
   shown = current();
 }

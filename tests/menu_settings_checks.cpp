@@ -8,6 +8,7 @@
 #include <functional>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <regex>
@@ -17,6 +18,7 @@
 #include <utility>
 #include <vector>
 #include "game/front_end.h"
+#include "game/key_input.h"
 #include "game/menu_touch.h"
 #include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
@@ -238,6 +240,10 @@ void check_flight_pages(std::filesystem::path const &folder) {
   rich.peak_aaa[3] = 2;
   auto badly{rich};
   for(auto const end : {game::sortie_status::killed, game::sortie_status::crashed_away, game::sortie_status::crashed_home, game::sortie_status::ejected, game::sortie_status::building_impact}) badly.mark(end);
+  auto richest{badly};
+  richest.aaa_kills[7] = 400;
+  richest.peak_aaa[7] = 300;
+  richest.aircraft_lost = 2;
   auto report{[&](game::front_end &front, game::campaign_store &career, game::interface_page const last, game::sortie_statistics result){
     auto const world{fly(front)};
     result.mark(game::sortie_status::home);
@@ -257,6 +263,7 @@ void check_flight_pages(std::filesystem::path const &folder) {
     {"the score so far", current_score, [&](auto &front, auto &){fly(front); front.show_current_score(rich);}},
     {"the sortie's report", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, rich);}},
     {"the report of a flight that ended in every way", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, badly);}},
+    {"the report of a flight with a score of six figures", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, richest);}},
     {"a promotion", career_announcement, [&](auto &front, auto &career){report(front, career, career_announcement, rich);}},
     {"the career's report", post_mission_report, [&](auto &front, auto &career){report(front, career, post_mission_report, rich);}},
   };
@@ -305,6 +312,10 @@ void check_flight_pages(std::filesystem::path const &folder) {
         if(auto const key{named_key(front.page_words())}; !key.empty() && key != "<enter>") check(false, "the page names '" + key + "'" + at); // On a button in one world's story.
         moved = front.drag(4);
       }
+      if(shown.page != sortie_summary && shown.page != current_score) continue;
+      std::string_view const said{front.page_words()};
+      auto const sum{said.substr(0, said.find(" for targets")).rfind('\n') + 1};
+      check(static_cast<int>(said.find('\n', sum) - sum) * 8 <= filled.width - 32, "what makes the score is cut off" + at);
       if(shown.page != sortie_summary) continue;
       // How the flight ended leaves the time beside it its place, in letters of either size.
       std::string_view const words{front.page_words()};
@@ -428,8 +439,36 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.set_keyboard_found(true);
   front.character('w');
   check(says("FIRE"), "the controls on foot don't show");
+  // The letter of a key just bound chooses no tab.
+  front.character('k');
+  std::unique_ptr<game::session> none;
+  bool sound{true};
+  game::key_state keys{.game{none}, .front{front}, .sound_enabled{sound}};
+  auto strike{[&](char const letter){
+    int const code{corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A'))};
+    game::handle_key(keys, code, corncob::platform::key_action::press, 0);
+    game::handle_letter(keys, static_cast<uint32_t>(letter), code);
+    game::handle_key(keys, code, corncob::platform::key_action::release, 0);
+  }};
+  for(char const letter : {'w', 'f', 'k'}) {
+    front.command(game::interface_command::down);
+    front.command(game::interface_command::accept);
+    check(front.capturing_binding(), "no key can be changed after another");
+    strike(letter);
+    check(!front.capturing_binding() && says("Roll left") && !says("FIRE") && !says("THROTTLE"), "a key's own letter chooses a tab once it is bound");
+  }
+  strike('w');
+  check(says("FIRE"), "a letter chooses no tab after a key was bound");
+  // A keyboard that goes while its keys don't show leaves the controls of whoever plays.
+  front.character('k');
   front.command(game::interface_command::cancel);
   check(front.in_flight(), "the controls don't lead back to the flight");
+  front.set_keyboard_found(false);
+  front.show_flight_help(true);
+  check(says("FIRE") && !says("THROTTLE"), "the controls on foot don't show once a keyboard has gone in flight");
+  front.command(game::interface_command::cancel);
+  front.show_flight_help();
+  check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
 }
 
 void check_pad_words(std::filesystem::path const &sources) {
@@ -466,6 +505,18 @@ void check_ending_score(std::filesystem::path const &folder) {
     front.render(frame);
     check(front.page_words().contains("It scores ") && front.page_words().contains("it would score") == offered, std::format("a flight whose pilot's end is {} tells the wrong score", std::to_underlying(end)));
   }
+  // Building a world keeps none, and says so.
+  game::front_end front{assets, career, true};
+  for(char const letter : {'m', 'm', 'o', 'o'}) front.character(static_cast<unsigned char>(letter));
+  front.character('b');
+  auto const launch{front.take_launch()};
+  check(launch && launch->editing, "no world opens to be built");
+  front.begin_flight();
+  front.show_menu(&world);
+  front.character('e');
+  render::framebuffer frame;
+  front.render(frame);
+  check(front.page_words().contains("as you have built it") && front.page_words().contains("No score is kept."), "ending the building of a world doesn't say what is kept");
 }
 
 void check_ending(std::filesystem::path const &folder) {

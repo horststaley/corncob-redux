@@ -98,6 +98,13 @@ void activate_control(key_state &state, control_id const id) {
   }
 }
 
+void handle_letter(key_state &state, uint32_t const codepoint, int const key) {
+  if(state.scripted || (key != keys::unbound && key == state.bound_key)) return;
+  // The briefing scrolls by the keypad's arrows as keys, and not again by the digits they type.
+  if(state.front.current_page() == interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
+  state.front.character(codepoint);
+}
+
 void handle_button(key_state &state, int const button, key_action const change) {
   auto const index{static_cast<unsigned int>(button)};
   bool const consumed{state.consumed_button_releases.test(index)};
@@ -130,9 +137,11 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     }
     return;
   }
+  if(change == key_action::press) state.bound_key = keys::unbound;
   if(front.capturing_binding()) {
     if(change == key_action::press) {
       front.bind_input(key);
+      state.bound_key = key;
       if(key >= 0) state.consumed_key_releases.set(static_cast<unsigned int>(key));
     }
     return;
