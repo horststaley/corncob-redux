@@ -1414,6 +1414,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.message = shown.radio ? front.current_part() : front.current_page() == game::interface_page::outcome ? shown_frame::outcome : 0;
     shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
+    shown.asks_typing = front.take_typing();
     shown.menu_text = shown.naming || front.asking_number() || (front.current_page() == game::interface_page::briefing && !shown.fills);
     s.frame_timer.cancel();
     s.observe(now, held);

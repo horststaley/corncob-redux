@@ -147,6 +147,8 @@ std::string name_of(decltype(game::menu_spot::act) const &act) {
     return "left";
   case next:
     return "right";
+  case game::interface_command::any_key:
+    return "any";
   default:
     return "?";
   }
@@ -236,7 +238,7 @@ struct scenario {
 // Whether a page is only read, so that a place beside what there is to tap goes on too.
 bool only_read(scenario const &chosen) {
   using enum interface_page;
-  return std::set{sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty";
+  return std::set{high_scores, sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty" || chosen.name == "a pilot alive already, told anew";
 }
 
 std::function<void(menus &)> typed(std::string letters) {
@@ -467,12 +469,59 @@ std::vector<scenario> scenarios() {
     {"graphics, dragged", "pilots", dragged("o", 7), control_setup, options(9, 7), true},
     {"graphics' end", "pilots", dragged("o", 100), control_setup, options(9, 13), true},
     {"options, paused", "pilots", flying([](auto &front){front.show_menu(); front.command(down); front.command(accept);}), control_setup, options(9)},
-    {"demonstrations from more", "pilots", typed("rd"), demonstrations, numbers(4)},
-    {"hints from more", "pilots", typed("rh"), registration, "enter escape"},
-    {"builder's manual from more", "pilots", typed("ru"), registration, "enter escape"},
-    {"registration from more", "pilots", typed("rr"), registration, "enter escape"},
-    {"manual from more", "pilots", typed("rm"), documentation, "enter escape"},
-    {"information from more", "pilots", typed("ri"), menu_information, "enter escape"},
+    {"demonstrations from more", "pilots", typed("rd"), demonstrations, numbers(3) + " escape"},
+    {"hints from more", "pilots", typed("rh"), registration, "escape"},
+    {"builder's manual from more", "pilots", typed("ru"), registration, "escape"},
+    {"registration from more", "pilots", typed("rr"), registration, "escape"},
+    {"manual from more", "pilots", typed("rm"), documentation, numbers(13) + " escape"},
+    {"manual from more, dragged", "pilots", dragged("rm", 100), documentation, numbers(13, 4) + " escape", true},
+    {"a chapter from more", "pilots", typed("rm3\n"), documentation, "enter escape"},
+    {"the last chapter from more", "pilots", typed("rm17\n"), documentation, "enter escape"},
+    {"information from more", "pilots", typed("ri"), menu_information, "escape"},
+    {"the new roster", "pilots", typed("p"), roster, numbers(7) + " escape"},
+    {"the new pilots to activate", "pilots", typed("pa"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"the new pilots to activate, dragged", "pilots", dragged("pa", 4), interface_page::pilots, numbers(13, 4) + " enter escape", true},
+    {"the new pilots to delete", "pilots", typed("pl"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"the new pilots to rename", "pilots", typed("pn"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"a new pilot's name", "pilots", typed("pcSomebody"), pilot_name, "any enter escape"},
+    {"another name", "pilots", typed("pn\n Two"), pilot_name, "any enter escape"},
+    {"a new pilot asked about", "pilots", typed("pcSomebody\n"), pilot_activate, "0 1"},
+    {"deleting a pilot, asked anew", "pilots", typed("pl\n"), pilot_delete, "enter escape"},
+    {"a dead pilot, asked anew", "dead", typed("pa\n"), unavailable_pilot, "y n"},
+    {"resurrecting a pilot, asked anew", "dead", typed("pe\n"), pilot_resurrect, "enter escape"},
+    {"a resurrected pilot, asked anew", "dead", typed("pe\n\n"), resurrect_activate, "y n"},
+    {"a pilot alive already, told anew", "pilots", typed("pe\n"), unavailable_pilot, "enter"},
+    {"the new medals", "pilots", typed("pv"), records, "up insert down escape"},
+    {"the new records", "pilots", [](menus &shown){shown.type("pv"); shown.front.command(details);}, records, "up insert down escape"},
+    {"the only pilot's medals", "complete", typed("pv"), records, "insert escape"},
+    {"the new worlds", "pilots", typed("mm"), theatres, numbers(8) + " escape"},
+    {"a world to open", "pilots", typed("mmoo"), new_theatre, "e o p " + numbers(12) + " enter b escape"},
+    {"a world to open on Earth", "pilots", typed("rce"), new_theatre, "e o p " + numbers(4) + " enter b escape"},
+    {"a world to open, dragged", "pilots", dragged("mmoo", 100), new_theatre, "e o p " + numbers(12, 3) + " enter b escape", true},
+    {"the new open worlds", "pilots", typed("mma"), open_theatre, numbers(9) + " enter escape"},
+    {"the new worlds to delete", "pilots", typed("mmd"), theatre_delete, numbers(9) + " enter escape"},
+    {"the new worlds' records", "pilots", typed("mmv"), theatre_records, numbers(9) + " enter escape"},
+    {"a world's new report", "pilots", typed("mmv\n"), theatre_records, "up down escape"},
+    {"the only world's new report", "bare", typed("mmv\n"), theatre_records, "escape"},
+    {"deleting a finished world, asked anew", "complete", [](menus &shown){shown.type("mmd"); shown.front.command(down); shown.type("\n");}, completed_theatre, "y escape"},
+    {"deleting a world begun", "pilots", typed("mmd\n"), completed_theatre, "y escape"},
+    {"a finished world, asked anew", "complete", typed("mmf"), no_objectives, "enter escape"},
+    {"no aircraft, asked anew", "bare", typed("mmf\n"), no_aircraft, "p enter escape"},
+    {"the only airfield", "pilots", typed("mmf"), starting_airfield, "0 enter i escape"},
+    {"the new airfields", "pilots", typed("rco\nf"), starting_airfield, numbers(9) + " enter i escape"},
+    {"the new airfield's details", "pilots", typed("mmfi"), airfield_information, "escape"},
+    {"the new training", "pilots", typed("mtm"), training, numbers(5) + " escape"},
+    {"the new training's enemies", "pilots", typed("mtmn"), training_counts, "0 0- 0+ 1 1- 1+ 2 2- 2+ escape"},
+    {"the new training's wickedness", "pilots", typed("mtmw"), training_wickedness, "0 0- 0+ 1 1- 1+ 2 2- 2+ escape"},
+    {"the new training's briefing", "pilots", typed("mtmf"), mission_briefing, "enter escape"},
+    {"the new scores", "pilots", typed("rs"), high_score_menu, numbers(4) + " escape"},
+    {"the new high scores", "general", typed("rss"), high_scores, "enter"},
+    {"the new top careers", "general", typed("rsc"), high_scores, "enter"},
+    {"the new fastest careers", "general", typed("rsf"), high_scores, "enter"},
+    {"the new scores to delete", "pilots", typed("rsd"), score_delete, numbers(3) + " escape"},
+    {"deleting scores, asked anew", "pilots", typed("rsds"), score_delete_confirmation, "enter escape"},
+    {"the new campaigns", "pilots", typed("rc"), campaigns, numbers(8) + " escape"},
+    {"a notice on a new page", "new", typed("pa"), notice, ""},
     {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "enter f"},
     {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "enter f"},
     {"the new controls", "pilots", typed("oc\n"), bindings, numbers(12) + " +2 escape"},
@@ -681,7 +730,7 @@ void check_scrolling(workshop const &shop) {
     auto const differs{difference(*dragged, *still)};
     check(differs.empty(), std::string{"a drag changed a page with nothing to scroll, "} + name + ": " + differs);
   }
-  for(auto const name : {"a chapter", "hints", "a menu's information", "airfield's details", "tower's briefing"}) {
+  for(auto const name : {"a chapter", "hints", "a menu's information", "airfield's details", "tower's briefing", "a chapter from more", "hints from more", "information from more", "the new airfield's details"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const keyed{shop.open(named(name), "two")};
     dragged->front.drag(5);
@@ -713,7 +762,7 @@ void check_lists(workshop const &shop) {
     auto const found{std::ranges::find(spots, decltype(game::menu_spot::act){choice}, &game::menu_spot::act)};
     return found == spots.end() ? std::optional<game::menu_spot>{} : *found;
   }};
-  for(auto const &[name, rows] : {std::pair{"options", 19u}, {"pilots to activate", 14u}, {"open worlds", 6u}, {"other worlds", 6u}}) {
+  for(auto const &[name, rows] : {std::pair{"options", 19u}, {"pilots to activate", 14u}, {"open worlds", 6u}, {"other worlds", 6u}, {"the new pilots to activate", 13u}, {"a world to open", 12u}}) {
     auto const shown{shop.open(named(name), "one")};
     std::string const about{std::string{" of "} + name};
     for(unsigned int n{0}; n != rows; ++n) shown->front.command(down);

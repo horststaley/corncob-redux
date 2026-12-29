@@ -4,7 +4,9 @@
 #include <chrono>
 #include <ctime>
 #include <format>
+#include <numeric>
 #include <string>
+#include <vector>
 #include "maths/integer.h"
 #include "game/pilots.h"
 
@@ -35,6 +37,10 @@ inline std::string duty_description(pilot_record const *const pilot) {
     return pilot->selected() ? "ACTIVE" : "WAITING FOR DUTY";
   }
 }
+inline std::string status_of(pilot_record const *const pilot) {
+  bool const confined{pilot && pilot->condition(report_time()) == pilot_condition::stockade};
+  return "Status: " + duty_description(pilot) + (confined ? " until " + release_date(pilot->suspended_until()) : "");
+}
 inline std::string sortie_description(sortie_statistics const &result) {
   std::string text;
   for(auto const &[flag, label] : std::array{
@@ -52,6 +58,28 @@ inline std::string sortie_description(sortie_statistics const &result) {
     if(result.has(flag)) text += label;
   }
   return text;
+}
+inline int total(quality_counts const &counts) {
+  /// Reports display the original signed, wrapping word totals rather than host-sized counters
+  return maths::word(std::accumulate(counts.begin(), counts.end(), 0));
+}
+inline int primary_kills(sortie_statistics const &s) {
+  return maths::word(s.objectives_completed + s.resource_kills + total(s.aaa_kills) + total(s.site_kills) + total(s.orb_kills));
+}
+inline int other_kills(sortie_statistics const &s) {
+  return maths::word(total(s.kla_kills) + total(s.vehicle_kills));
+}
+inline std::vector<std::string> wrapped(std::string_view text, size_t const columns) {
+  std::vector<std::string> lines;
+  while(text.size() > columns) {
+    auto const space{text.rfind(' ', columns)};
+    auto const end{space == std::string_view::npos || space == 0 ? columns : space};
+    lines.emplace_back(text.substr(0, end));
+    text.remove_prefix(end);
+    text.remove_prefix(std::min(text.size(), text.find_first_not_of(' ')));
+  }
+  if(!text.empty()) lines.emplace_back(text);
+  return lines;
 }
 
 } // namespace corncob::game

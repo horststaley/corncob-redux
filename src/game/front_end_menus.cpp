@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
-#include <numeric>
 #include <span>
 #include <utility>
 #include "maths/integer.h"
@@ -44,10 +43,6 @@ std::array<std::string_view, 5> constexpr delete_choices{
   "get \\Information about this menu", "\\Return to previous menu",
 };
 
-int total(quality_counts const &counts) {
-  /// Reports display the original signed, wrapping word totals rather than host-sized counters
-  return maths::word(std::accumulate(counts.begin(), counts.end(), 0));
-}
 // The keys a career report lists along its foot, and those to tap: a report with no medals has no other side.
 std::string_view constexpr last_report{"\x18"};
 std::string_view constexpr next_report{"\x19 for next/prev"};
@@ -391,16 +386,12 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(24 - static_cast<int>(missions.size()) / 2, 11, missions);
       screen.text(4, 12, "Mission Objectives = " + std::to_string(totals.objectives_completed));
       screen.text(4, 13, "Total points = " + std::to_string(chosen.career_score()));
-      auto primary{[](sortie_statistics const &s){
-        return maths::word(s.objectives_completed + s.resource_kills + total(s.aaa_kills) + total(s.site_kills) + total(s.orb_kills));
-      }};
-      auto other{[](sortie_statistics const &s){return maths::word(total(s.kla_kills) + total(s.vehicle_kills));}};
-      screen.text(4, 14, "Primary Kills = " + std::to_string(primary(totals)));
-      screen.text(4, 15, "Other Kills = " + std::to_string(other(totals)));
+      screen.text(4, 14, "Primary Kills = " + std::to_string(primary_kills(totals)));
+      screen.text(4, 15, "Other Kills = " + std::to_string(other_kills(totals)));
       screen.text(4, 17, "Combined best-single-mission:");
-      screen.text(5, 18, std::format("{} primary kills \xc4\xc4 {} other kills", primary(peak), other(peak)));
+      screen.text(5, 18, std::format("{} primary kills \xc4\xc4 {} other kills", primary_kills(peak), other_kills(peak)));
       screen.text(4, 19, "Best mission score = " + std::to_string(chosen.best_sortie_score()) + ":");
-      screen.text(5, 20, std::format("{} primary kills \xc4\xc4 {} other kills", primary(best), other(best)));
+      screen.text(5, 20, std::format("{} primary kills \xc4\xc4 {} other kills", primary_kills(best), other_kills(best)));
       screen.colours(1, 3, 6);
       screen.text(49, 8 + static_cast<int>(chosen_index - first), pilot_label(&chosen, true).substr(0, 28), 11, 1);
     }
@@ -505,15 +496,11 @@ void front_end::render_menus(render::framebuffer &target) const {
       screen.text(4, 14, "Primary Kills = " + std::to_string(totals.objectives_completed + totals.resource_kills + total(totals.aaa_kills) + total(totals.site_kills) + total(totals.orb_kills)));
       screen.text(4, 15, "Other Kills = " + std::to_string(total(totals.kla_kills) + total(totals.vehicle_kills)));
       screen.text(4, 17, "Combined best-single-mission:");
-      auto primary{[](sortie_statistics const &s){
-        return maths::word(s.objectives_completed + s.resource_kills + total(s.aaa_kills) + total(s.site_kills) + total(s.orb_kills));
-      }};
-      auto secondary{[](sortie_statistics const &s){return maths::word(total(s.kla_kills) + total(s.vehicle_kills));}};
       auto const peaks{record.individual_records()};
       auto const best{record.best_sortie()};
-      screen.text(5, 18, std::format("{} primary kills \xc4\xc4 {} other kills", primary(peaks), secondary(peaks)));
+      screen.text(5, 18, std::format("{} primary kills \xc4\xc4 {} other kills", primary_kills(peaks), other_kills(peaks)));
       screen.text(4, 19, "Best mission score = " + std::to_string(record.best_sortie_score()) + ":");
-      screen.text(5, 20, std::format("{} primary kills \xc4\xc4 {} other kills", primary(best), secondary(best)));
+      screen.text(5, 20, std::format("{} primary kills \xc4\xc4 {} other kills", primary_kills(best), other_kills(best)));
       if(view == interface_page::theatre_records && detailed_records) {
         report(screen, &record, true, "CAREER REPORT:  " + chosen.title + " Theater of Operations");
         spots.clear();                                                         // The report covers the list.

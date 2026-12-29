@@ -984,6 +984,65 @@ void check_pictures(std::filesystem::path const &scratch) {
   }
 }
 
+void check_originals(std::filesystem::path const &scratch) {
+  /// Every page that the original menus have between flights, and those of a flight, is drawn as it was before there were others,
+  /// which none changes on purpose
+  uint64_t hash{0xcbf29ce484222325ull};
+  auto begin{[&](std::string_view const name){
+    auto shown{std::make_unique<menus>(fresh(scratch / name))};
+    shown->front.options().classic_menus = true;
+    for(std::string_view const pilot : {"Avery", "Blake", "Casey"}) shown->career.create_pilot(pilot);
+    shown->career.open_theatre("dusk", world::load_theatre("dusk"));
+    finish(*shown, "morning");
+    shown->type("c~");
+    return shown;
+  }};
+  for(std::string_view const way : {"", "d", "da", "dl", "dn", "de", "dl\n", "dcDrew", "dcDrew\n", "de\n", "dv", "di", "c", "co", "ca", "cd", "cv", "cv\n", "cf", "cfi", "cf\n", "ci", "t", "tn", "tw", "tw\n", "tw\n5", "tf", "ti", "h", "hs", "hc", "hf", "hd",
+                                   "hds", "hi", "hdi", "s", "sd", "se", "so", "sp", "si", "sh", "o", "o\n", "v", "v3", "v3\n", "v5\n", "i", "r", "dl\n\n"}) {
+    auto const shown{begin("originals")};
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+    shown->front.command(down);
+    if(!shown->front.quitting()) hash = picture_of(*shown, hash);
+    check(!shown->front.fills_screen(), std::format("after '{}' the original menus show a new page", way));
+  }
+  // With whoever died, and the airfields of a world that has them all.
+  for(std::string_view const way : {"da\n", "de\n", "de\n\n", "so\nf", "so\nf\n"}) {
+    auto const shown{begin("originals")};
+    if(way.starts_with("d")) {
+      game::sortie_statistics fatal;
+      fatal.mark(game::sortie_status::killed);
+      shown->career.activate(0);
+      shown->career.finish_sortie("training", world::load_theatre("morning"), fatal);
+    }
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+  }
+  // A flight's.
+  for(int const page : {0, 1, 2, 3, 4}) {
+    auto const shown{begin("originals")};
+    auto &front{shown->front};
+    front.begin_flight();
+    game::sortie_statistics result{.objectives_completed{2}, .maximum_damage{5}, .elapsed_seconds{1234}};
+    result.mark(game::sortie_status::home);
+    result.mark(game::sortie_status::landed);
+    if(page == 0) front.show_menu();
+    if(page == 1) front.ask_to_end_sortie();
+    if(page == 2) front.show_current_score(result);
+    if(page == 3) front.show_intelligence(world::load_theatre("morning"));
+    if(page == 4) {
+      game::pilot_record const recruit;
+      front.finish_sortie(result, &recruit);
+      for(int n{0}; n != 6; ++n) {
+        hash = picture_of(*shown, hash);
+        front.command(accept);
+      }
+    }
+    hash = picture_of(*shown, hash);
+  }
+  check(hash == 0xcd3f98961d4d1bf0ull, std::format("an original page is drawn otherwise: {:#x}", hash));
+}
+
 void check_older_careers(std::filesystem::path const &scratch) {
   /// With no mission remembered, the open world is flown from where its flights start, as by hand
   std::vector<unsigned int> airfields;
@@ -1314,7 +1373,8 @@ void check_beneath_question(std::filesystem::path const &scratch) {
   for(size_t n{0}; n != again.size(); ++n) {
     std::string const about{n == 0 ? "" : " beneath a notice"};
     check(same(again[n], hand[n]), "Fly again's question stands over another airfield than by hand" + about);
-    check(!same(again[n], another[n]), "the question doesn't show the airfield flown from" + about);
+    // A notice of these pages covers all of the question.
+    check(same(again[n], another[n]) == (n == 1), "the question doesn't show the airfield flown from, or shows" + about);
   }
 }
 
@@ -1351,7 +1411,7 @@ void check_two_notices(std::filesystem::path const &scratch) {
     check(shown.front.current_page() == there, "the notice isn't raised" + from);
     shown.front.set_fullscreen(!shown.front.options().fullscreen);
     check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + from);
-    check(!shown.front.fills_screen(), "an original page's notice has the new pages' look" + from);
+    check(shown.front.fills_screen(), "a notice has another look than its page" + from);
     shown.type("\n");
     check(shown.front.current_page() == there, "a notice doesn't lead back" + from);
     shown.type("\n");
@@ -1702,7 +1762,8 @@ void check_moves(std::filesystem::path const &scratch) {
   using enum interface_page;
   for(auto const &[way, moves, page] : std::initializer_list<std::tuple<std::string_view, std::vector<game::interface_command>, interface_page>>{
         {"r", {}, high_score_menu}, {"r", {next}, documentation}, {"r", {previous}, documentation}, {"r", {next, next}, high_score_menu}, {"r", {down, next}, notice}, {"r", {down, next, previous}, campaigns},
-        {"rs", {down, down, down, down, down}, more}, {"rcd~~d", {down, down, down}, more}, {"rd~cd", {down, down, down}, campaigns}}) {
+        {"rs", {down, down, down, down}, high_scores}, {"rs", {up}, score_delete}, {"rs", {end, next}, score_delete}, {"rc", {down, next}, registration}, {"rc", {down, next, previous}, new_theatre},
+        {"p", {end}, notice}, {"p", {down, down, down, next}, notice}, {"mm", {down, next, next}, new_theatre}, {"mtm", {next, down}, interface_page::training}}) {
     menus shown{fresh(scratch / "moves")};
     shown.type(way);
     for(auto const move : moves) shown.front.command(move);
@@ -1814,7 +1875,7 @@ void check_moves(std::filesystem::path const &scratch) {
 
 void check_titles(std::filesystem::path const &scratch) {
   /// Each new page has its own name in the session's log
-  for(auto const &[way, title] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"", "Corncob 3D"}, {"r", "More"}, {"rx", "Leave the game?"}, {"o", "Options"}, {"m", "Missions"}, {"p", "Duty Roster"}, {"p~", "Corncob 3D"}}) {
+  for(auto const &[way, title] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"", "Corncob 3D"}, {"r", "More"}, {"rx", "Leave the game?"}, {"o", "Options"}, {"m", "Missions"}, {"p", "Pilots"}, {"rm", "Manual"}, {"rs", "Scores"}, {"mtm", "Training"}, {"mm", "Worlds"}, {"pa", "Information"}, {"p~", "Corncob 3D"}}) {
     menus shown{fresh(scratch / "titles")};
     shown.type(way);
     shown.front.render(shown.frame);
@@ -2149,6 +2210,7 @@ int main(int const argc, char const *const argv[]) {
   check_titles(scratch);
   check_switch(scratch);
   check_older_careers(scratch);
+  check_originals(scratch);
   check_corner(scratch);
   check_ways_back(scratch);
   check_failures(scratch);
