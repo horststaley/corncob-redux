@@ -84,10 +84,12 @@ hardly leans the phone but swings it about the vertical, and nearly flat a turn
 of the wheel does. So that swing strengthens the lean, by up to 2.8 degrees for
 each degree the phone leans beyond the first, which over your face tells a turn
 of the wheel from a push: with a wide swing, 3 degrees of lean turn you at 25 to 30
-degrees a second, 4 at about 50 and 5 at about 70. Only the first 30 degrees of a swing
-count, and while nothing turns you it is forgotten within a second or so. You turn at the
-same rate for as long as you hold the tilt, and stop when you bring the phone back to
-level.
+degrees a second, 4 at about 50 and 5 at about 70. You turn at the same rate for as long
+as you hold the tilt, and stop when you bring the phone back to level. Let a wide push
+part of the way back, and you go on turning as for a push that far; but only the first 50
+degrees of a swing count, so from wider than that you may stop. Once the tilt no longer
+turns you, the swing is forgotten within a second or so, unless over your face a lean the
+other way only holds it in check.
 
 A swing that doesn't lean the phone is you turning round with it, and does nothing:
 on a chair, in a car's bend or walking about, you go on facing the way you faced.
@@ -104,7 +106,8 @@ So these do little or nothing:
   unless it is a wide one;
 - a tilt made very slowly where the lean alone does little: over more than 4 seconds
   nearly upright, or more than 2 over your face, where the lean may even turn you the
-  other way, by a degree or two a second;
+  other way: by a degree or two a second, or at up to some 50 for a turn of the wheel by
+  90 degrees over 10 seconds;
 - both at once with the phone over your face, where they lean the phone to opposite
   sides and may cancel: about as much of the one as of the other some 45 degrees past
   upright, twice as much of the wheel at 60, and more of it nearer flat. Do one or the
@@ -127,6 +130,9 @@ side pushed away may do little. Leaning about 55 to 70 degrees, looking up or do
 more than some 10 degrees turns you too.
 
 If the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
+Resting only 3 or 4 degrees off, it may do so too after a push: bringing that back to such
+a lean can be the same motion as a push the other way, and turns you, at up to some 50
+degrees a second, until you level the phone.
 
 [aristotle-spec.md](src/aristotle-spec.md) states what this turn should keep to, under
 `gen273/`, some of it more strictly than was meant. What it says of a swivel, one degree

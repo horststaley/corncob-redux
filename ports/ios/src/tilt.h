@@ -65,10 +65,13 @@ typedef struct {
 #define TILT_SWING_ZONE_DEGREES 2.0
 #define TILT_SWING_GAIN 2.8
 #define TILT_SWING_LEAN_DEGREES 1.0
-/* A swing counts up to so many degrees from its centre. While the tilt turns nothing, what is left of the swing fades, to about
-   a third in every so many seconds, so that turning round is soon forgotten; and once it is over, the lean the device rests at
-   follows its roll by as much. While the tilt turns the pilot neither moves, so that a tilt held never fades. */
-#define TILT_SWING_MOST_DEGREES 30.0
+/* The swing is kept up to so many degrees from its centre: enough for a wide push brought part of the way back to go on
+   turning the pilot, and little enough for turning round not to hold back a push the other way. While the tilt turns the pilot
+   neither the swing nor the lean the device rests at moves, so that a tilt held never fades; nor do they while the swing alone
+   would turn them and a lean the other way holds it in check. Otherwise what is left of the swing fades, to about a third in
+   every so many seconds, so that turning round is soon forgotten, and once it is over the resting lean follows the roll by as
+   much. */
+#define TILT_SWING_MOST_DEGREES 50.0
 #define TILT_SWING_FADE_SECONDS 0.5
 /* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing goes on from what it was, by
    the rates at the gap's ends, so that a tilt held or made through it still turns the pilot. */

@@ -1201,6 +1201,20 @@ void turning_round_checks() {
           }
         }
       }
+      // A wide push let part of the way back turns the pilot as a push that far does.
+      for(double const push : {30.0, 40.0, 50.0}) {
+        for(double const back_to : {15.0, 20.0, 25.0}) {
+          auto const pushed{[&](double const first){
+            tilting hand{device, {0, 10, 0}, geometry};
+            hand.follow(moving({0, 10, 0}, {0, 0, side * 0.1 * first, side * first}, 0.5), 1.5);
+            hand.follow(moving({0, 10, side * 0.1 * first, side * first}, {0, 0, side * 0.1 * (back_to - first), side * (back_to - first)}, 0.5), 2);
+            return hand.follow(moving({0, 10, side * 0.1 * back_to, side * back_to}, {}, 1), 1) * side;
+          }};
+          double const straight{pushed(back_to)};
+          double const eased{pushed(push)};
+          require(straight > 45 && std::abs(eased - straight) < 5, std::format("pushed {:.0f} and let back to {:.0f}, the pilot turned {:+.1f} degrees a second, not {:+.1f}", push, back_to, eased, straight));
+        }
+      }
       // Turned round, by little or much, either way, and a second later held with a lean that alone turns nothing.
       for(double const turn : {-90.0, -40.0, -25.0, -19.0, -15.0, -10.0, 10.0, 15.0, 19.0, 25.0, 40.0, 90.0}) {
         for(double const lean : {2.5, 3.5, 4.5}) {
@@ -1229,7 +1243,7 @@ void turning_round_checks() {
 
 void slow_over_face_checks() {
   /// Over the face, where only the swing tells a wheel's turn from a push, a tilt of 30 degrees over up to 2 seconds, or of 45
-  /// over up to 3, turns the pilot its way; and a slower one, however slow, hardly turns them the other
+  /// over up to 3, turns the pilot its way; and a slower one, over up to 6, hardly turns them the other
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     for(double const back : {-80.0, -70.0, -62.0, -50.0, -38.0, -34.0, -30.0, -24.0}) {
