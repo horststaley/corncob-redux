@@ -499,9 +499,12 @@ void hidden_checks() {
        && std::ranges::none_of(among_the_shops, [&](graphics::camera const &view){return resources::in_solid(*mall.scenery, view.position);}), "the inside of a building is misjudged");
   // what is solid ends where it is seen to: in front of the crab over Hermits, on a slanting wall, and beside the top of the tree
   auto const &tree{*std::ranges::find(mall.scenery->pieces, std::string{"tree_tiers"}, [&](resources::scenery_piece const &piece){return mall.scenery->models[piece.model].name;})};
-  auto tree_solid{[&](int32_t const east, int32_t const height){return resources::in_solid(*mall.scenery, {tree.position.x + east, tree.position.y, height});}};
+  auto tree_solid{[&](int32_t const east, int32_t const height, int32_t const north = 0){
+    return resources::in_solid(*mall.scenery, {tree.position.x + east, tree.position.y + north, height});
+  }};
   require(!resources::in_solid(*mall.scenery, {1'068'262, 974'262, 15'000}), "the air in front of a shop's roof is solid");
   require(tree_solid(0, 15'000) && tree_solid(3'000, 3'000) && !tree_solid(1'600, 30'000), "the Christmas tree isn't solid within its branches alone");
+  require(tree_solid(3'640, 500, -6'440) && !tree_solid(5'900, 2'000, 3'430), "the presents round the Christmas tree aren't what is solid there");
   auto const flakes{draw(mall, inside, as_built).discs};
   for(auto const &theatre : {two_sided, unscreened}) {
     draw(theatre, inside, other);

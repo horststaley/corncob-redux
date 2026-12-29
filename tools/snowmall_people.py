@@ -203,12 +203,15 @@ def santa_far(model, wave=0):
     block(model, (-5, -5, 39), (5, 5, 47), RED)
 
 
+STAGE, DAIS, STEP = ((-44, -100, 0), (56, 100, 8)), ((-24, -36, 8), (30, 36, 14)), ((56, -20, 0), (72, 20, 4))
+
+
 def grotto(model, near=True):
     """What stands round Santa's chair, which is 14 up on it: a stage, presents, giant candy canes and two little trees."""
-    block(model, (-44, -100, 0), (56, 100, 8), FIR, top=RED)
-    block(model, (-24, -36, 8), (30, 36, 14), WHITE, top=RED)
+    block(model, *STAGE, FIR, top=RED)
+    block(model, *DAIS, WHITE, top=RED)
     if near:
-        block(model, (56, -20, 0), (72, 20, 4), WHITE, top=RED)
+        block(model, *STEP, WHITE, top=RED)
     for side in (-1, 1):
         if not near:
             block(model, (-20, side * 63 - 20, 8), (22, side * 63 + 20, 26), LIGHT_BLUE, top=WHITE)
@@ -256,6 +259,7 @@ def little_tree(model, x, y, z, tall):
 
 
 TREE_TIERS = 6
+TREE_TRUNK, TREE_FOOT = ((-10, -10, 0), (10, 10, 34)), ((-60, -60, 0), (60, 60, 7))
 
 
 def tree_tier(tier):
@@ -265,9 +269,20 @@ def tree_tier(tier):
     return low, low + step * 1.5, half, half * 0.12
 
 
+def tree_presents():
+    """The presents round the big tree: where each stands, and how wide and high it is."""
+    for number in range(10):
+        turn = number * math.pi / 5 + 0.2
+        yield 74 * math.cos(turn), 74 * math.sin(turn), 16 + number * 7 % 9, 12 + number * 5 % 13
+
+
 def tree_boxes():
-    """What of the big tree is solid, as the low and high corners of boxes: the presents round its foot, and its tiers, within their branches."""
-    rounds = [(0, 26, 84)]
+    """What of the big tree is solid, as the low and high corners of boxes: its presents, foot and trunk, and its tiers, within their branches."""
+    for x, y, wide, high in tree_presents():
+        yield (x - wide / 2, y - wide / 2, 0), (x + wide / 2, y + wide / 2, high)
+    yield TREE_FOOT
+    yield TREE_TRUNK
+    rounds = []
     for tier in range(TREE_TIERS):
         low, top, half, inner = tree_tier(tier)
         for third in range(2):            # The next tier begins two thirds of the way up this one.
@@ -282,8 +297,8 @@ def tree_boxes():
 def big_tree(model, lit=0, sides=12, near=True):
     """The plaza's tree: tiers of branches edged with snow, baubles, strings of lights, a star, and presents under it. `lit` picks which of the lights are
     on, 0 or 1."""
-    block(model, (-10, -10, 0), (10, 10, 34), BRICK)
-    block(model, (-60, -60, 0), (60, 60, 7), RED, top=WHITE)
+    block(model, *TREE_TRUNK, BRICK)
+    block(model, *TREE_FOOT, RED, top=WHITE)
     for tier in range(TREE_TIERS):
         low, top, half, inner = tree_tier(tier)
         step = (top - low) / 1.5
@@ -310,7 +325,5 @@ def big_tree(model, lit=0, sides=12, near=True):
         for flat in (lambda u, z: (u, 0, z), lambda u, z: (0, u, z)):
             model.polygon(YELLOW, [flat(*star[number - 1]), flat(*star[number]), flat(*star[number + 1]), flat(0, middle)])
     if near:
-        for number in range(10):
-            turn = number * math.pi / 5 + 0.2
-            present(model, 74 * math.cos(turn), 74 * math.sin(turn), 0, 16 + number * 7 % 9, 12 + number * 5 % 13,
-                    (LIGHT_BLUE, LIGHT_RED, YELLOW, BLUE, LIGHT_GREEN)[number % 5], WHITE if number % 5 != 2 else RED)
+        for number, (x, y, wide, high) in enumerate(tree_presents()):
+            present(model, x, y, 0, wide, high, (LIGHT_BLUE, LIGHT_RED, YELLOW, BLUE, LIGHT_GREEN)[number % 5], WHITE if number % 5 != 2 else RED)

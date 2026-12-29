@@ -894,7 +894,8 @@ def child(site, look, at, to):
 def santas_pavilion(site):
     """Santa on a stage in the pavilion, facing the long walk, and the alien children in line down it, a candy cane post beside every second one."""
     figure(site, 'grotto', 'the stage round Santa\'s chair', people.grotto, partial(people.grotto, near=False), 700)
-    site.scenery.models['grotto'].solid((-44, -100, 0), (56, 100, 14))
+    for low, high in (people.STAGE, people.DAIS, people.STEP):
+        site.scenery.models['grotto'].solid(low, high)
     stand(site, 'grotto', SANTA, 90)
     # He waves twice, then rests the hand.
     rest, up, down = (figure(site, 'santa', 'Santa on his chair', partial(people.santa, wave=wave), people.santa_far, FAR_FIGURE * 2, pose=pose)
@@ -930,6 +931,7 @@ def christmas_tree(site):
     solid, _ = site.scenery.model('tree_tiers', 'what of the Christmas tree is solid')
     for low, high in people.tree_boxes():
         solid.solid(low, high)
+    solid.anchor = (0, 0, 0)
     stand(site, 'tree_tiers', TREE, 0)
     lit = [figure(site, f'tree_{lit}', 'the Christmas tree', partial(people.big_tree, lit=lit), partial(people.big_tree, lit=lit, sides=8, near=False), 1100)
            for lit in (0, 1)]
