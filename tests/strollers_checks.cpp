@@ -92,25 +92,105 @@ void standing_checks() {
   }
 }
 
-void walking_checks() {
-  /// A square walk by hand: where it is on each side, which way it faces, at its corners and round again
-  auto square{walker({{0, 0, 0}, {1'000, 0, 0}, {1'000, 0, 0}, {1'000, 1'000, 0}, {1'000, 1'000, 500}, {0, 1'000, 500}, {0, 0, 500}}, 100)};
-  struct expected {
-    double clock;
-    point position;
-    maths::angle heading;
-  };
-  for(auto const &[clock, position, heading] : {
-        expected{0, {0, 0, 0}, 0}, expected{2.5, {250, 0, 0}, 0}, expected{10, {1'000, 0, 0}, 16'384}, expected{15, {1'000, 500, 0}, 16'384},
-        expected{22, {1'000, 1'000, 200}, 1'234}, expected{30, {500, 1'000, 500}, 32'768}, expected{40, {0, 500, 500}, 49'152},
-        expected{48, {0, 0, 200}, 1'234}, expected{50, {0, 0, 0}, 0}, expected{52.5, {250, 0, 0}, 0},
-      }) {
-    auto const now{graphics::stroll(square, clock)};
+struct expected {
+  double clock;
+  point position;
+  maths::angle heading;
+};
+void follows(resources::scenery_stroller const &stroller, std::vector<expected> const &walk) {
+  /// Holds a stroller to places and headings worked out by hand
+  for(auto const &[clock, position, heading] : walk) {
+    auto const now{graphics::stroll(stroller, clock)};
     require(now.position == position, "a stroller was in the wrong place at " + std::to_string(clock));
     require(now.heading == heading, "a stroller faced the wrong way at " + std::to_string(clock));
   }
+}
+
+void walking_checks() {
+  /// A square walk by hand: where it is on each side, which way it faces, at its corners and round again
+  auto square{walker({{0, 0, 0}, {1'000, 0, 0}, {1'000, 0, 0}, {1'000, 1'000, 0}, {1'000, 1'000, 500}, {0, 1'000, 500}, {0, 0, 500}}, 100)};
+  follows(square, {
+    {0, {0, 0, 0}, 0}, {2.5, {250, 0, 0}, 0}, {10, {1'000, 0, 0}, 16'384}, {15, {1'000, 500, 0}, 16'384},
+    {22, {1'000, 1'000, 200}, 1'234}, {30, {500, 1'000, 500}, 32'768}, {40, {0, 500, 500}, 49'152},
+    {48, {0, 0, 200}, 1'234}, {50, {0, 0, 0}, 0}, {52.5, {250, 0, 0}, 0},
+  });
   square.start = 15;
   require(graphics::stroll(square, 0).position == point{1'000, 500, 0}, "a stroller didn't start along its way");
+}
+
+void slow_checks() {
+  /// The longest sides at the slowest whole speed, in a corner of the world: the clock's last second still moves it by one
+  constexpr int32_t east{std::numeric_limits<int32_t>::max()};
+  constexpr int32_t south{std::numeric_limits<int32_t>::min()};
+  constexpr int32_t most{1'000'000};
+  auto slow{walker({{east, south, 0}, {east - most, south, 0}, {east - most, south + most, 0}, {east, south + most, 0}}, 1)};
+  follows(slow, {
+    {0, {east, south, 0}, 32'768}, {1, {east - 1, south, 0}, 32'768}, {999'999, {east - most + 1, south, 0}, 32'768}, {1'000'000, {east - most, south, 0}, 16'384},
+  });
+  slow.start = 1'000'000;
+  follows(slow, {{0, {east - most, south, 0}, 16'384}, {999'999, {east - most, south + most - 1, 0}, 16'384}, {1'000'000, {east - most, south + most, 0}, 0}});
+
+  // Slower than the reader takes but for standing: a thousandth of a unit a second, and the least speed there is.
+  follows(walker({{0, 0, 0}, {1'000, 0, 0}}, 1e-3), {{499'000, {499, 0, 0}, 0}, {999'000, {999, 0, 0}, 0}, {1'001'000, {999, 0, 0}, 32'768}, {2'001'000, {1, 0, 0}, 0}});
+  follows(walker({{7, 0, 0}, {7, 1'000, 0}}, std::numeric_limits<double>::denorm_min()), {{0, {7, 0, 0}, 16'384}, {1'000'000, {7, 0, 0}, 16'384}});
+}
+
+void short_lap_checks() {
+  /// A lap of 0.4 milliseconds, at the greatest speed: each quarter of it is told apart, after 2,500,000,000 laps too
+  auto const quick{walker({{0, 0, 0}, {20, 0, 0}}, 100'000)};
+  for(double const laps : {0.0, 0.4, 1'000.0, 1'000'000.0}) {
+    follows(quick, {{laps + 0.00005, {5, 0, 0}, 0}, {laps + 0.0001, {10, 0, 0}, 0}, {laps + 0.00025, {15, 0, 0}, 32'768}, {laps + 0.0003, {10, 0, 0}, 32'768}});
+  }
+
+  // The shortest lap there is, of 20 microseconds: it is only ever at one of the two points, and gets to both.
+  auto const quickest{walker({{0, 0, 0}, {1, 0, 0}}, 100'000)};
+  std::array<unsigned int, 2> seen{};
+  for(unsigned int i{0}; i != 1'000; ++i) {
+    auto const now{graphics::stroll(quickest, 999'999 + i * 1e-3 + i * 1e-6)};
+    require((now.position == point{0, 0, 0} || now.position == point{1, 0, 0}) && (now.heading == 0 || now.heading == 32'768), "a stroller left the shortest lap");
+    ++seen[static_cast<size_t>(now.position.x)];
+  }
+  require(seen[0] > 400 && seen[1] > 400, "a stroller kept to one end of the shortest lap");
+}
+
+void uneven_checks() {
+  /// Sides a million times apart in length: the short ones are neither passed over nor lengthened, on any lap
+  auto uneven{walker({{0, 0, 0}, {1, 0, 0}, {1, 1'000'000, 0}, {0, 1'000'000, 0}}, 1)};
+  for(double const laps : {0.0, 2'000'002.0}) {
+    follows(uneven, {
+      {laps, {0, 0, 0}, 0}, {laps + 0.75, {1, 0, 0}, 0}, {laps + 1, {1, 0, 0}, 16'384}, {laps + 2, {1, 1, 0}, 16'384}, {laps + 1'000'000, {1, 999'999, 0}, 16'384},
+      {laps + 1'000'001, {1, 1'000'000, 0}, 32'768}, {laps + 1'000'001.75, {0, 1'000'000, 0}, 32'768}, {laps + 1'000'002, {0, 1'000'000, 0}, 49'152},
+      {laps + 2'000'001, {0, 1, 0}, 49'152},
+    });
+  }
+  uneven.speed = 100'000;
+  follows(uneven, {{0.000'007, {1, 0, 0}, 0}, {5.000'01, {1, 500'000, 0}, 16'384}, {10.000'018, {0, 1'000'000, 0}, 32'768}, {15.000'02, {0, 500'000, 0}, 49'152}});
+}
+
+void frame_checks() {
+  /// A clock exactly at a change shows the new frame, and the one before it the old, from the first change to the latest
+  auto still{walker({point{0, 0, 0}}, 0)};
+  still.frames.resize(16);
+  still.frame_time = 0.25;
+  for(uint64_t const change : {1ull, 15ull, 16ull, 17ull, 3'999'999ull, 4'000'000ull}) {
+    double const clock{static_cast<double>(change) * still.frame_time};
+    require(graphics::stroll(still, clock).frame == change % 16, "a stroller's frame came late");
+    require(graphics::stroll(still, std::nextafter(clock, 0.0)).frame == (change - 1) % 16, "a stroller's frame came early");
+  }
+  still.start = 1'000'000;
+  require(graphics::stroll(still, 999'999.75).frame == 7'999'999 % 16 && graphics::stroll(still, 1'000'000).frame == 0, "a stroller's frames lost count with a late start");
+
+  // Of every length the reader takes to ten seconds and every count: the round's last moment never rounds up to a frame past the last.
+  still.start = 0;
+  for(unsigned int hundredths{1}; hundredths <= 1'000; ++hundredths) {
+    still.frame_time = hundredths / 100.0;
+    for(size_t count{1}; count <= 16; ++count) {
+      still.frames.resize(count);
+      double const round{still.frame_time * static_cast<double>(count)};
+      require(graphics::stroll(still, std::nextafter(round, 0.0)).frame == count - 1, "a stroller's round ended out of its frames");
+      require(graphics::stroll(still, round).frame == 0, "a stroller's round didn't start again");
+    }
+  }
 }
 
 resources::scenery_stroller any_stroller(std::mt19937_64 &random) {
@@ -118,6 +198,7 @@ resources::scenery_stroller any_stroller(std::mt19937_64 &random) {
   auto whole{[&](int64_t const low, int64_t const high){return std::uniform_int_distribution<int64_t>{low, high}(random);}};
   auto spread{[&](double const low, double const high){return std::exp(std::uniform_real_distribution{std::log(low), std::log(high)}(random));}};
   auto const reach{static_cast<int64_t>(spread(1, 500'000))};
+  bool const uneven{whole(0, 1) == 0};                                         // each point with a reach of its own, for long sides beside short ones
   std::vector<point> loop;
   point const middle{static_cast<int32_t>(whole(-2'147'000'000, 2'147'000'000)), static_cast<int32_t>(whole(-2'147'000'000, 2'147'000'000)), 0};
   for(auto count{whole(1, 64)}; count != 0; --count) {
@@ -126,7 +207,8 @@ resources::scenery_stroller any_stroller(std::mt19937_64 &random) {
       continue;
     }
     bool const climbs{!loop.empty() && whole(0, 5) == 0};
-    auto coordinate{[&](int32_t const centre){return static_cast<int32_t>(centre + whole(-reach, reach));}};
+    auto const own_reach{uneven ? static_cast<int64_t>(spread(1, 500'000)) : reach};
+    auto coordinate{[&](int32_t const centre){return static_cast<int32_t>(centre + whole(-own_reach, own_reach));}};
     loop.push_back({climbs ? loop.back().x : coordinate(middle.x), climbs ? loop.back().y : coordinate(middle.y), coordinate(middle.z)});
   }
   return {
@@ -256,6 +338,10 @@ int main() {
     format_checks();
     standing_checks();
     walking_checks();
+    slow_checks();
+    short_lap_checks();
+    uneven_checks();
+    frame_checks();
     property_checks();
   } catch(std::exception const &error) {
     std::cerr << error.what() << '\n';
