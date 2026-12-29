@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 #import <UIKit/UIKit.h>
 #include <optional>
 #include "flight_controls.h"
@@ -20,6 +22,9 @@ enum class weapon_drawing {
 // rather than the system's blurred materials, which would be worked out again over every frame of the game.
 
 // The throttle's track, with idle and full marked and the brakes' part at its foot, and its knob.
+// This branch's trial: which way of drawing the flight controls is timed.
+std::string_view pad_trial();
+
 @interface CorncobThrottleView : UIView
 - (void)place:(corncob::ios::flight_layout const &)layout;
 // The engine's setting and the most it may have now, and how far below idle a finger pulls the knob, braking or not.

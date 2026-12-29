@@ -1,14 +1,14 @@
 name: iOS
 
-# GEN-262's freeze hunt, on this branch alone, which is never merged: under the name of the iOS workflow, as only one that
-# is on master too can be started by hand. It builds nothing, has no secrets, and only runs two apps already built.
+# GEN-262's trials, on this branch alone, which is never merged: under the name of the iOS workflow, as only one that is on
+# master too can be started by hand. It has no secrets. It builds this branch's app and times it beside master's.
 on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: How long to launch the two apps in turn
+        description: How long to fly the ways in turn
         type: string
-        default: '80'
+        default: '45'
 
 permissions:
   actions: read
@@ -18,10 +18,10 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
 jobs:
-  hunt:
-    name: ios / freeze hunt
+  trial:
+    name: ios / pad trial
     runs-on: xcode-27
-    timeout-minutes: 125
+    timeout-minutes: 110
     defaults:
       run:
         shell: bash
@@ -29,13 +29,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      # 991efe33, the head of pull request 106.
-      - uses: actions/download-artifact@v8
-        with:
-          name: corncob-redux-ios-simulator
-          path: head
-          run-id: 52466158718
-          github-token: ${{ github.token }}
       # 3f78254c, master.
       - uses: actions/download-artifact@v8
         with:
@@ -43,21 +36,25 @@ jobs:
           path: master
           run-id: 52464954573
           github-token: ${{ github.token }}
-      - name: Check that they are the builds meant
+      - name: Build
         run: |
-          [[ $(cat head/source-tree.txt) == cbee324e9bd9cf1efb058fcc4f9a04f371c33dee ]]
           [[ $(cat master/source-tree.txt) == 0bd89e1faf10b1cb4bfb1a4a63b6655716d69064 ]]
-          ditto -x -k head/Corncob-simulator.zip head
           ditto -x -k master/Corncob-simulator.zip master
-      - name: Hunt
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build-ios --config Release --target corncob_ios -- -sdk iphonesimulator -quiet
+          app=$(find build-ios -type d -path '*/Release-iphonesimulator/Corncob.app' -prune | head -n 1)
+          [[ -n $app ]]
+          mkdir trial
+          cp -R "$app" trial/
+      - name: Fly
         env:
           MINUTES: ${{ inputs.minutes }}
-        run: ports/ios/freeze-hunt.sh head/Corncob.app master/Corncob.app hunt "$MINUTES"
+        run: ports/ios/pad-trial.sh trial/Corncob.app master/Corncob.app found "$MINUTES"
       - name: Upload what was found
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: corncob-redux-freeze-hunt
-          path: hunt
+          name: corncob-redux-pad-trial
+          path: found
           if-no-files-found: warn
           retention-days: 14
