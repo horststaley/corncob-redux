@@ -243,6 +243,7 @@ private:
   struct text_line {
     std::string words;
     bool marked{false};
+    bool narrow{false};                                                        // In small letters on a page of large ones, as a table too wide for those is.
   };
   std::vector<text_line> page_text;                                            // What a page to read has to say, as wide as it is: the tower's words,
   std::vector<mission_box> mission_starts;                                     // and the boxes among them, for whoever is in an aircraft.

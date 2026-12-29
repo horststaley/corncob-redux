@@ -455,18 +455,23 @@ void front_end::draw_scores(page_canvas &canvas) const {
   int const pitch{std::min((foot - heads - 12 - 18) / 10, 40)};
   bool gone{false};
   int count{0};
+  auto const letters{roomy() ? label : small};
+  // A name too long beside its numbers is in small ones.
+  auto fitting{[&](std::string_view const words, int const room){return static_cast<int>(words.size()) * canvas.letter(letters) <= room ? letters : small;}};
   auto line{[&](score_name const &whose, bool const retired, int const score, sortie_statistics const &result){
     int const y{heads + 12 + count * pitch};
     int const halfway{y + pitch / 2};
     if(count % 2 == 0) canvas.fill({8, y, width - 8, y + pitch}, page_canvas::chosen_paper);
     ++count;
     gone = gone || retired;
-    canvas.text(16, halfway, score_text(whose) + (retired ? "*" : ""), small, page_canvas::white);
-    canvas.text(points, halfway, std::to_string(score), small, page_canvas::yellow, right);
+    auto const name{score_text(whose) + (retired ? "*" : "")};
+    auto const scored{std::to_string(score)};
+    canvas.text(16, halfway, name, fitting(name, points - 32 - static_cast<int>(scored.size()) * canvas.letter(letters)), page_canvas::white);
+    canvas.text(points, halfway, scored, letters, page_canvas::yellow, right);
     if(score_list != 2) {
-      canvas.text(width - 132, halfway, std::to_string(maths::word(result.objectives_completed)), small, page_canvas::white, right);
-      canvas.text(width - 68, halfway, std::to_string(primary_kills(result)), small, page_canvas::white, right);
-      canvas.text(width - 16, halfway, std::to_string(other_kills(result)), small, page_canvas::white, right);
+      canvas.text(width - 132, halfway, std::to_string(maths::word(result.objectives_completed)), letters, page_canvas::white, right);
+      canvas.text(width - 68, halfway, std::to_string(primary_kills(result)), letters, page_canvas::white, right);
+      canvas.text(width - 16, halfway, std::to_string(other_kills(result)), letters, page_canvas::white, right);
     }
     return halfway;
   }};
@@ -474,15 +479,16 @@ void front_end::draw_scores(page_canvas &canvas) const {
     for(auto const &entry : tables.best_missions()) {
       if(score_text(entry.name).empty()) break;
       int const halfway{line(entry.name, entry.retired != 0, entry.points, entry.statistics)};
-      canvas.text(points + 16, halfway, score_text(entry.theatre), small, page_canvas::white);
+      auto const world{score_text(entry.theatre)};
+      canvas.text(points + 16, halfway, world, fitting(world, width - 132 - 40 - points - 16), page_canvas::white);
     }
   } else {
     for(auto const &entry : score_list == 1 ? tables.best_careers() : tables.fastest_careers()) {
       if(score_text(entry.name).empty()) break;
       int const halfway{line(entry.name, entry.retired != 0, entry.points, entry.statistics)};
-      canvas.text(flown, halfway, std::to_string(maths::word(entry.sorties)), small, page_canvas::white, right);
-      canvas.text(raised, halfway, std::to_string(maths::word(entry.resurrections)), small, page_canvas::white, right);
-      if(score_list == 2) canvas.text(width - 16, halfway, std::to_string(maths::word(entry.sorties) == 0 ? 0 : entry.points / maths::word(entry.sorties)), small, page_canvas::white, right);
+      canvas.text(flown, halfway, std::to_string(maths::word(entry.sorties)), letters, page_canvas::white, right);
+      canvas.text(raised, halfway, std::to_string(maths::word(entry.resurrections)), letters, page_canvas::white, right);
+      if(score_list == 2) canvas.text(width - 16, halfway, std::to_string(maths::word(entry.sorties) == 0 ? 0 : entry.points / maths::word(entry.sorties)), letters, page_canvas::white, right);
     }
   }
   if(count == 0) canvas.text(16, heads + 28, "Nobody yet", small, page_canvas::grey);

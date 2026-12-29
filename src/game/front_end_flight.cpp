@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 #include <format>
 #include <utility>
 #include "front_end.h"
@@ -232,7 +233,7 @@ bool front_end::scrolls_text() const noexcept {
 bool front_end::large_text() const {
   /// Where every line of it still fits, in two for what a control does
   if(!roomy()) return false;
-  if(page != interface_page::bindings) return page == interface_page::briefing; // Documents have tables, as wide as they are.
+  if(page != interface_page::bindings) return true;
   size_t const columns{static_cast<size_t>((page_area().width - 24 - wide_words) / 12)};
   return std::ranges::all_of(controls_tab == touch_controls::walking ? touch.walking : touch.flying, [&](auto const &each){return wrapped(each.does, columns).size() <= 2;});
 }
@@ -276,7 +277,8 @@ void front_end::fit_text() {
 void front_end::write_document() {
   /// The original's words, without its marks of emphasis, whose lines are yellow instead. Those too long go on in the next
   page_text.clear();
-  size_t const columns{static_cast<size_t>((page_area().width - 38) / 8)};
+  bool const large{large_text()};
+  size_t const columns{static_cast<size_t>((page_area().width - 38) / (large ? 12 : 8))};
   auto note{[this](std::string_view const words){page_text.push_back({.words{words}, .marked{true}});}};
   if(on_phone() && page != interface_page::airfield_information) {
     note("This was written for a computer, so it names keys.");
@@ -285,6 +287,49 @@ void front_end::write_document() {
   if(page == interface_page::documentation || document_name == "Registration") note("Prices, orders and addresses here are those of 1992.");
   if(!page_text.empty()) page_text.emplace_back();
   bool marking{false};
+  // In large letters its paragraphs are set anew, and its tables are as they were, in small ones where they are too wide.
+  std::vector<text_line> paragraph;
+  // A word or two that didn't fit their line in the text itself.
+  auto stray{[](std::string_view const words){
+    return !words.empty() && words.size() <= 12 && words.front() != ' ' && std::ranges::all_of(words, [](char const c){return std::isalpha(static_cast<unsigned char>(c)) || c == ' ' || c == '.' || c == ',';});
+  }};
+  auto set{[&]{
+    auto indent{[](std::string_view const words){return std::min(words.size(), words.find_first_not_of(' '));}};
+    auto spaced{[&](text_line const &each){return each.words.find("   ", indent(each.words)) != std::string::npos;}};
+    if(std::ranges::any_of(paragraph, spaced)) {
+      bool const narrow{std::ranges::any_of(paragraph, [&](auto const &each){return each.words.size() > columns;})};
+      for(auto &each : paragraph) {
+        each.narrow = narrow;
+        page_text.push_back(std::move(each));
+      }
+      paragraph.clear();
+      return;
+    }
+    size_t constexpr full{58};                                                 // A line as long goes on in the next.
+    for(size_t n{0}; n < paragraph.size();) {
+      auto joined{std::move(paragraph[n])};
+      // A rule is as long as there is room for.
+      auto const lettered{[](char const c){return c == ' ' || std::isalnum(static_cast<unsigned char>(c));}};
+      if(joined.words.size() > columns && std::ranges::none_of(joined.words.substr(indent(joined.words)), lettered)) joined.words.resize(columns);
+      size_t last{joined.words.size()};
+      size_t margin{indent(joined.words)};
+      while(++n < paragraph.size() && last >= full && std::isalnum(static_cast<unsigned char>(paragraph[n].words[indent(paragraph[n].words)]))) {
+        auto const &next{paragraph[n]};
+        if(!stray(next.words)) last = next.words.size();
+        margin = std::min(margin, indent(next.words));
+        joined.words += ' ' + next.words.substr(indent(next.words));
+        joined.marked = joined.marked || next.marked;
+      }
+      margin = std::min(margin, columns / 4);
+      auto const first{std::min(indent(joined.words), columns / 4)};
+      bool begun{false};
+      for(auto &part : wrapped(std::string_view{joined.words}.substr(indent(joined.words)), columns - std::max(first, margin))) {
+        page_text.push_back({.words{std::string(begun ? margin : first, ' ') + part}, .marked{joined.marked}});
+        begun = true;
+      }
+    }
+    paragraph.clear();
+  }};
   for(auto const &line : document_lines) {
     std::string plain;
     bool marked{marking};
@@ -299,21 +344,38 @@ void front_end::write_document() {
       marked = marked || marking;
     }
     plain.erase(plain.find_last_not_of(" \f") + 1);
+    if(large) {
+      if(page == interface_page::airfield_information) {
+        // Its last column stands far from the rest, and what is to be done there far from the edge.
+        if(auto const last{plain.rfind(" (")}; plain.ends_with(')') && last != std::string::npos) {
+          if(auto const words{plain.find_last_not_of(' ', last)}; words != std::string::npos && last - words > 10) plain.erase(words + 1, 10);
+        }
+        if(plain.starts_with("         Mission")) plain.erase(0, 7);
+      }
+      if(plain.empty()) {
+        set();
+        page_text.emplace_back();
+      } else {
+        paragraph.push_back({.words{std::move(plain)}, .marked{marked}});
+      }
+      continue;
+    }
     if(plain.empty()) page_text.emplace_back();
-    // A word that didn't fit its line in the text itself goes back there if it does now.
-    bool const stray{!plain.empty() && plain.size() <= 12 && std::ranges::all_of(plain, [](char const c){return (c >= 'a' && c <= 'z') || c == '.' || c == ',';})};
-    if(stray && !page_text.empty() && page_text.back().words.size() > 50 && page_text.back().words.size() + 1 + plain.size() <= columns) {
+    // Such words go back to their line if they fit there now.
+    if(stray(plain) && !page_text.empty() && page_text.back().words.size() > 50 && page_text.back().words.size() + 1 + plain.size() <= columns) {
       page_text.back().words += ' ' + plain;
       continue;
     }
     for(auto &part : wrapped(plain, columns)) page_text.push_back({.words{std::move(part)}, .marked{marked}});
   }
+  set();
   while(!page_text.empty() && page_text.back().words.empty()) page_text.pop_back();
 }
 void front_end::render_text(render::framebuffer &target) const {
   page_canvas canvas{target, menu_font, page_area(), &said};
   int const width{page_area().width};
   bool const chapter{page == interface_page::documentation};
+  bool const large{large_text()};
   auto const name{chapter ? chapters().at(document_chapter - 1) : document_name};
   // A name too long for the heading stands small beside it, as far as there is room.
   auto const place{std::format("Chapter {}", document_chapter)};
@@ -326,7 +388,7 @@ void front_end::render_text(render::framebuffer &target) const {
   unsigned int const first{first_line()};
   unsigned int const end{std::min(first + static_cast<unsigned int>(places.rows), length)};
   for(unsigned int n{first}; n < end; ++n) {
-    canvas.text(12, places.top + static_cast<int>(n - first) * places.pitch + places.pitch / 2, page_text[n].words, small, page_text[n].marked ? page_canvas::yellow : page_canvas::white);
+    canvas.text(12, places.top + static_cast<int>(n - first) * places.pitch + places.pitch / 2, page_text[n].words, large && !page_text[n].narrow ? label : small, page_text[n].marked ? page_canvas::yellow : page_canvas::white);
   }
   draw_scrolling(canvas, width - 14, places, first, end, length);
   if(chapter) {

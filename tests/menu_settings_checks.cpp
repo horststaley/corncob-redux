@@ -277,6 +277,7 @@ void check_each_screen(std::filesystem::path const &folder, std::span<opened_pag
             check(&other == &spot || spot.right <= other.left || other.right <= spot.left || spot.bottom <= other.top || other.bottom <= spot.top, "two things to tap overlap" + at);
           }
         }
+        for(auto const line : front.page_words() | std::views::split('\n')) check(std::ranges::ssize(line) * 8 <= filled.width, "'" + std::string{line.begin(), line.end()} + "' is wider than the page" + at);
         told = told || front.page_words().contains("This was written for a computer, so it names keys.");
         if(auto const key{named_key(front.page_words())}; !key.empty() && key != "<enter>" && !(told && shown.original_words) && !(key == "Keys" && shown.name == "the manual's chapters")) {
           check(false, "the page names '" + key + "'" + at);                   // <enter> is on a button in one world's story, and Keys in the names of chapters.

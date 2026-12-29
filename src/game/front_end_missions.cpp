@@ -277,8 +277,8 @@ front_end::page_detail front_end::detail_of_list(size_t const columns, int const
     auto const career{of.career()};
     auto const peaks{of.individual_records()};
     told.facts.push_back(plural(maths::word(career.objectives_completed), "objective") + " destroyed");
-    told.facts.push_back(std::format("Kills: {} primary, {} other", primary_kills(career), other_kills(career)));
-    told.facts.push_back(std::format("Most in one flight: {}, {}", primary_kills(peaks), other_kills(peaks)));
+    told.facts.push_back(std::format("Kills: {}, {} other", primary_kills(career), other_kills(career)));
+    told.facts.push_back(std::format("In one flight: {}, {}", primary_kills(peaks), other_kills(peaks)));
     told.facts.push_back(std::format("Best score: {}", of.best_sortie_score()));
     told.facts.push_back(std::format("Total score: {}", of.career_score()));
   }};
@@ -359,15 +359,19 @@ void front_end::draw_detail(graphics::page_canvas &canvas, graphics::page_canvas
   int const inner{panel.left + 12};
   int const edge{panel.right - 10};
   int const columns{(edge - inner) / canvas.letter(small)};
+  auto fits{[&](std::string_view const words, page_canvas::size const letters){return static_cast<int>(words.size()) * canvas.letter(letters) <= edge - inner;}};
   int const first{panel.bottom - 8 - page_screen.tall(44, 26)};
   int const others_foot{first - 6};
   int const others{others_foot - page_screen.tall(40, 22)};
   int y{panel.top + 44};
   auto const told{detail_of_list(static_cast<size_t>(columns), others - y)};
-  canvas.text(inner, panel.top + 20, told.title.substr(0, static_cast<size_t>(columns)), static_cast<int>(told.title.size()) * canvas.letter(label) > edge - inner ? small : label, page_canvas::white);
+  // Larger where there is no story to leave room for.
+  bool const large{roomy() && told.about.empty()};
+  if(large) y += 6;
+  canvas.text(inner, panel.top + 20, told.title.substr(0, static_cast<size_t>(columns)), large && fits(told.title, page_canvas::size::title) ? page_canvas::size::title : fits(told.title, label) ? label : small, page_canvas::white);
   for(auto const &fact : told.facts) {
-    canvas.text(inner, y, fact, small, page_canvas::cyan);
-    y += 18;
+    canvas.text(inner, y, fact, large && fits(fact, label) ? label : small, page_canvas::cyan);
+    y += large ? 26 : 18;
   }
   y += 4;
   for(auto const &words : told.about) {
@@ -381,7 +385,7 @@ void front_end::draw_detail(graphics::page_canvas &canvas, graphics::page_canvas
     canvas.fill(area, index == 0 || here ? page_canvas::chosen_paper : page_canvas::paper);
     canvas.outline(area, here ? page_canvas::white : page_canvas::line);
     int const halfway{(area.top + area.bottom) / 2};
-    canvas.text((area.left + area.right) / 2, halfway, each.words, index == 0 ? page_canvas::size::title : small, page_canvas::yellow, middle);
+    canvas.text((area.left + area.right) / 2, halfway, each.words, index == 0 ? page_canvas::size::title : large && static_cast<int>(each.words.size()) * canvas.letter(label) < area.right - area.left ? label : small, page_canvas::yellow, middle);
     if(here) canvas.text(area.left + 4, halfway, "\x10", small, page_canvas::yellow);
     spot(area, each.act);
   }};
