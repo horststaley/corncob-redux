@@ -207,13 +207,16 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const to_degrees = 180.0 / pi;
   double const reference_lean = roll_of(reference, orientation);
   double const reference_back = pitch_of(reference, orientation);
-  double const back = reference_back - deflection.pitch;
   if(fabs(reference_lean) * to_degrees > TILT_ON_SIDE_DEGREES) {
-    double const tilt = smallest_tilt(down_at(reference_lean, reference_back), down_at(reference_lean + deflection.roll, back));
+    double const tilt = smallest_tilt(down_at(reference_lean, reference_back), down_at(reference_lean + deflection.roll, reference_back - deflection.pitch));
     no_tilt(swing);
     tilt_walk_tilt const seen = {tilt, tilt};
     return seen;
   }
+  /* How far back it is held. A wide turn like a wheel carries gravity to the screen's side, where how far back that is says
+     ever less, so from there on the reference's counts. */
+  double const upright = between((TILT_WIDE_TO_DEGREES - fabs(deflection.roll) * to_degrees) / (TILT_WIDE_TO_DEGREES - TILT_WIDE_FROM_DEGREES), 0.0, 1.0);
+  double const back = reference_back - deflection.pitch * upright;
   /* The lean, by how much of it is a tilt to that side: all of it from upright to flat, and over the face less and less, and
      then the other way round. */
   double const lean = deflection.roll * to_degrees * between(sin(back) + cos(back), -1.0, 1.0);
@@ -231,9 +234,11 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const from_level = side * deflection.roll * to_degrees;
   double const leaned = largest(from_rest, -from_rest * over, 0.0);
   double const leans = largest(from_level, -from_level * over, 0.0);
+  /* A wheel's turn nearly flat over the face leans the device by little more than strengthens a tilt, so there any more counts. */
+  double const round_lean = (1.0 - over) * TILT_SWING_ROUND_SHARE * far + over * TILT_SWING_LEAN_DEGREES;
   if(far <= TILT_SWING_ZONE_DEGREES) {
     swing->turned_round = 0;
-  } else if(far > TILT_SWING_ROUND_DEGREES && share > 0.0 && leaned < TILT_SWING_ROUND_SHARE * far) {
+  } else if(far > TILT_SWING_ROUND_DEGREES && share > 0.0 && leaned < round_lean) {
     swing->turned_round = 1;
   }
   double const most = TILT_SWING_GAIN * largest((leaned < leans ? leaned : leans) - TILT_SWING_LEAN_DEGREES, 0.0, 0.0);

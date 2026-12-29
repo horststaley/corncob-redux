@@ -1051,6 +1051,18 @@ void two_ways_checks() {
     }
   }
   std::cout << std::format("on foot, a tilt to a side held turns the pilot in every hold, {:.1f} degrees a second at the slowest\n", slowest);
+  // However far the screen is turned like a wheel, up to a quarter, and however it is held, clockwise never turns the pilot
+  // left, nor the other way round; and beyond a few degrees from flat, and as wide as 40 degrees, it turns them.
+  for(int back{-90}; back <= 90; back += 3) {
+    for(int wheel_turn{10}; wheel_turn <= 90; wheel_turn += 10) {
+      for(int const side : {1, -1}) {
+        tilting hand{phone(TILT_LANDSCAPE_RIGHT), {0, static_cast<double>(back), 0}, geometry};
+        double const turned{hand.follow(moving({0, static_cast<double>(back), 0}, {0, 0, static_cast<double>(side * wheel_turn)}, 0.5), 3) * side};
+        require(turned >= 0 && (turned > 10 || wheel_turn < 40 || std::abs(back) > 80),
+                std::format("held {} back, turned {:+} degrees like a wheel, the pilot turned {:+.1f} degrees that way", back, side * wheel_turn, turned));
+      }
+    }
+  }
   // The owner's hold and tilt of the play this is for, made up: nearly upright, pushing one side away and then the other, with
   // a tenth as much lean. In no frame do the lean and the swing work against each other, and the pilot goes the way of the push.
   for(double const back : {4.0, 8.0, 16.0, 24.0}) {

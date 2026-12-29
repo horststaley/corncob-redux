@@ -94,11 +94,14 @@ So these do little or nothing:
   all, as when it is held exactly upright, or a turn of the wheel with the phone
   exactly flat: let the phone lean a few degrees with it, as a hand does by itself;
 - a side pushed away with the phone tipped 5 to 20 degrees past upright, towards you:
-  turn it like a wheel there.
+  turn it like a wheel there;
+- a turn of the wheel with the phone over your face, within a few degrees of flat.
 
 Turning round by 20 to 60 degrees while also leaning the phone 3 or 4 degrees to the
-side a push would is the same motion as a push, and turns you until you level it. If
-the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
+side a push would is the same motion as a push, and turns you until you level it. Over
+your face, pushing a side away while also turning round that way by some 20 degrees or
+more ends as a turn of the wheel the other way does, and turns you that other way. If the
+phone rests well off level and turns you when you mean nothing, press **LEVEL**.
 
 [aristotle-spec.md](src/aristotle-spec.md) still describes the turn as it was until
 GEN-273, by a swivel, one degree for one: all it says of `tilt_swivel_rate` and

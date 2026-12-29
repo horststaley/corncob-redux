@@ -79,6 +79,10 @@ typedef struct {
 #define TILT_SWING_OVER_FULL 0.4
 /* The fastest swing counted, in degrees a second, is about the most a gyroscope measures. */
 #define TILT_SWING_FASTEST 2000.0
+/* Turned to a side between these, how far back the device is held is taken less and less from it, and then wholly from the
+   reference. */
+#define TILT_WIDE_FROM_DEGREES 30.0
+#define TILT_WIDE_TO_DEGREES 45.0
 /* From a reference that leans further to a side than this, the player lies on that side, where gravity shows both ways to
    tilt, and all of the tilt is taken from it. */
 #define TILT_ON_SIDE_DEGREES 50.0
