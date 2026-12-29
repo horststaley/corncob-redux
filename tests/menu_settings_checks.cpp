@@ -585,7 +585,9 @@ void check_ending_score(std::filesystem::path const &folder) {
   render::framebuffer frame;
   front.render(frame);
   check(front.page_words().contains("as you have built it") && front.page_words().contains("No score is kept."), "ending the building of a world doesn't say what is kept");
-  // A demonstration, which no world saved goes with, isn't taken for training.
+  // A demonstration isn't taken for training, nor for a flight in the world that is active.
+  if(career.pilots().empty()) career.create_pilot("Avery");
+  career.open_theatre("morning", world::load_theatre("morning"));
   game::front_end watched{assets, career, true};
   for(char const letter : {'r', 'd', '1'}) watched.character(static_cast<unsigned char>(letter));
   auto const recorded{watched.take_launch()};

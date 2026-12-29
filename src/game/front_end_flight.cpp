@@ -445,7 +445,9 @@ void front_end::render_current_score(render::framebuffer &target) const {
   result.mark(sortie_status::landed);
   auto const *record{campaign.active_pilot()};
   std::string about{flown ? flight_name() : training_report ? "Training mission" : ""};
-  if(auto const active{campaign.active_theatre()}; !training_report && active && *active < saved_theatres.size()) {
+  // Only a flight for the campaign is in the world that is active, and has its record.
+  bool const campaigning{flown && !flown->training && !flown->editing && !flown->two_players && flown->recording.empty()};
+  if(auto const active{campaign.active_theatre()}; !training_report && campaigning && active && *active < saved_theatres.size()) {
     record = &saved_theatres[*active].pilot;
     about = saved_theatres[*active].title;
   }
