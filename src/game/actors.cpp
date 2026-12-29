@@ -352,7 +352,9 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
   if(desired >= 0 && desired <= speed && speed != 0) {
     for(unsigned int axis{0}; axis != 3; ++axis) object.velocity[axis] = maths::word(static_cast<int32_t>(object.velocity[axis]) * desired / speed);
   }
-  if((parameters.weapon_bits >> 8) != 0) {
+  // Nor do those with posts fire shells, which burst at the player's height: beside the saucer itself when it is level with
+  // the player, bringing it down.
+  if(theatre.saucers == world::saucer_posts::none && (parameters.weapon_bits >> 8) != 0) {
     world::placed_object gun{
       .position{maths::world_position{object.position}},
       .attitude{},

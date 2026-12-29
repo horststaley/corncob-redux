@@ -131,7 +131,7 @@ void waking_checks(resources::geometry_bank const &geometry) {
       require(weapons.random_stream().seed() == maths::random_source{7}.seed(), "a sleeping saucer draws from the random stream");
     }
   }
-  // Over the runway the original's drop bombs, and the mall's none.
+  // Over the runway the original's drop bombs and fire shells, and the mall's do neither.
   for(auto const rule : {saucer_posts::none, saucer_posts::awake}) {
     auto theatre{mall};
     theatre.set_saucers(rule);
@@ -142,8 +142,10 @@ void waking_checks(resources::geometry_bank const &geometry) {
     }
     game::combat weapons{geometry, theatre};
     advanced(theatre, weapons, 2'000, 7);
-    auto const bombs{std::ranges::count_if(theatre.objects, [](auto const &object){return object.type == object_type::bomb && object.flags != 0;})};
-    require((bombs != 0) == (rule == saucer_posts::none), rule == saucer_posts::none ? "the original's saucers drop no bombs" : "the mall's saucers drop bombs");
+    for(auto const type : {object_type::bomb, object_type::aa_shell}) {
+      auto const fired{std::ranges::count_if(theatre.objects, [&](auto const &object){return object.type == type && object.flags != 0;})};
+      require((fired != 0) == (rule == saucer_posts::none), rule == saucer_posts::none ? "the original's saucers drop no bombs or fire no shells" : "the mall's saucers drop bombs or fire shells");
+    }
   }
   // Nothing but a hit on a saucer wakes them.
   auto struck{mall};
@@ -436,8 +438,8 @@ void winning_checks(resources::geometry_bank const &geometry) {
   auto const solid{resources::solid_boxes(*world::load_theatre(mall_name).scenery)};
   unsigned int won{0};
   bool shot_back{false};
-  // Two flights of eight, as how each goes is up to chance, and to each compiler's last digit.
-  for(uint32_t seed{7'919}; seed != 9 * 7'919 && won != 2; seed += 7'919) {
+  // Two flights of sixteen, as how each goes is up to chance, and to each compiler's last digit.
+  for(uint32_t seed{7'919}; seed != 17 * 7'919 && won != 2; seed += 7'919) {
     game::session flight{geometry, world::load_theatre(mall_name)};
     start_mission(flight, seed);
     unsigned int woken{0};
@@ -449,7 +451,7 @@ void winning_checks(resources::geometry_bank const &geometry) {
         if(*notice == resources::radio_notice::objective_complete || *notice == resources::radio_notice::objective_damaged) ++news;
       }
       shot_back = shot_back || count(flight, object_type::kla) != 0;
-      require(count(flight, object_type::bomb) == 0, "a bomb falls on the mall");
+      require(count(flight, object_type::bomb) + count(flight, object_type::aa_shell) == 0, "a saucer drops a bomb or fires a shell over the mall");
       for(auto const &object : flight.world().objects) {
         if(object.type != object_type::objective_saucer || object.flags == 0) continue;
         require(object.has(world::object_flag::collision_callback), "a saucer falls over the mall");
@@ -467,6 +469,25 @@ void winning_checks(resources::geometry_bank const &geometry) {
   }
   require(won == 2, "an unhurried pilot doesn't win the mission");
   require(shot_back, "the saucers never fight back");
+}
+
+void lasting_checks(resources::geometry_bank const &geometry) {
+  // Awake, the saucers don't bring themselves down, even with the player level with one of them: only the player does.
+  for(uint32_t const seed : {7'919u, 15'838u, 23'757u}) {
+    auto awake{world::load_theatre(mall_name)};
+    awake.set_saucers(saucer_posts::awake);
+    game::session flight{geometry, awake};
+    flight.begin_scripted_flight({836'000, 1'630'000, 70'000}, {}, 5'000, 160, false, seed);
+    for(unsigned int step{0}; step != 60 * 60; ++step) {
+      if(step % 6 == 0) {
+        // back to 1,000 west of the first, and level with it
+        auto const &saucer{flight.world().objects[saucer_at(flight.world(), 0)]};
+        flight.relocate({.title{"level"}, .position{saucer.position.x - 100'000, saucer.position.y, saucer.position.z}, .heading{0}});
+      }
+      flight.advance_time({}, frame);
+      require(saucers(flight.world()).size() == 5, "a saucer brings itself down");
+    }
+  }
 }
 
 void telling_checks(resources::geometry_bank const &geometry) {
@@ -574,6 +595,7 @@ int main(int const argc, char const *const argv[]) try {
   if(part != "rules") {
     peace_checks(geometry);
     winning_checks(geometry);
+    lasting_checks(geometry);
     telling_checks(geometry);
     losing_checks(geometry);
   }

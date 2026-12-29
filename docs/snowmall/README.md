@@ -36,10 +36,14 @@ Nobody else is in it. The shoppers, Santa and the children are scenery, which
 nothing can hit or aim at, and the mission's text never says otherwise.
 
 **A saucer shot down bursts in the air.** The original's falls first, and breaks up
-near the ground. Over the mall it would come down through roofs and walkways. Nor do
-the mall's saucers drop bombs, as the original's do near the runway. Those would fall
-among the cars, or go off beside the saucer that dropped them: in one of eight tries
-at strength 2, all five had blown themselves up within four minutes.
+near the ground. Over the mall it would come down through roofs and walkways.
+
+**No saucer brings itself down.** The original's also drop bombs near the runway and
+fire anti-aircraft shells, and the mall's do neither. The bombs would fall among the
+cars, or go off beside the saucer that dropped them. The shells burst at your height,
+so one from a saucer level with you would burst beside that saucer. With them, a
+pilot who woke the saucers and then only chased them, without firing again, still
+won 43 flights of 192.
 
 **On the next flight, the saucers you left are asleep again**, and whole. They take
 the first posts of these: the north car park, the north-east one, the west one, the
@@ -68,7 +72,8 @@ choose otherwise. `world::theatre` has a `saucers` setting:
 - `asleep` is the mall's: objective saucers of any strength stay at their posts.
 - `awake` is what the first hit turns `asleep` into, for the rest of the flight.
 
-With either of the last two, saucers drop no bombs, and one shot down bursts at once.
+With either of the last two, saucers drop no bombs and fire no shells, and one shot
+down bursts at once.
 A saved career doesn't hold the setting; it is taken again from the world, as
 [COBWORKS's](../cobworks) forcefield rule is. What it does hold is the world's
 edition, in a byte of the original's file that nothing reads, the first tile's
