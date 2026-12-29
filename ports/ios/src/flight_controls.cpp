@@ -200,7 +200,8 @@ unsigned int rounds_ready(unsigned int const heat) {
 }
 
 menu_place button_grid::place(std::size_t const index) const {
-  return {left + static_cast<double>(index % across) * (cell + gap), top + static_cast<double>(index / across) * (cell + gap), cell, cell};
+  std::size_t const columns{std::max<std::size_t>(across, 1)};
+  return {left + static_cast<double>(index % columns) * (cell + gap), top + static_cast<double>(index / columns) * (cell + gap), cell, cell};
 }
 
 menu_place button_grid::whole() const {
@@ -210,7 +211,9 @@ menu_place button_grid::whole() const {
 button_grid lay_out_grid(menu_place const &place, std::size_t const count, double const size, double const gap) {
   double const width{std::max(place.width, size)};
   double const height{std::max(place.height, size)};
-  std::size_t const most_across{std::max<std::size_t>(1, static_cast<std::size_t>((width + gap) / (size + gap)))};
+  // No more than there are buttons, and one where the width is no number.
+  double const fit{(width + gap) / (size + gap)};
+  std::size_t const most_across{fit >= 1 ? static_cast<std::size_t>(std::min(fit, static_cast<double>(std::max<std::size_t>(count, 1)))) : 1};
   std::size_t const down{std::max<std::size_t>(1, (count + most_across - 1) / most_across)};
   std::size_t const across{std::max<std::size_t>(1, (count + down - 1) / down)};
   double const cell{std::min(size, (height + gap) / static_cast<double>(down) - gap)};

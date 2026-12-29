@@ -379,9 +379,8 @@ pad_buttons every_pad_button(bool const sends) {
     notice.font = [UIFont monospacedSystemFontOfSize:24.0 weight:UIFontWeightBold];
     notice.textAlignment = NSTextAlignmentCenter;
     notice.textColor = UIColor.blackColor;
-    notice.backgroundColor = [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.95];
+    set_ground(notice, [UIColor colorWithRed:0.95 green:0.6 blue:0.1 alpha:0.95]);
     notice.layer.cornerRadius = 12.0;
-    notice.clipsToBounds = YES;
     notice.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin
       | UIViewAutoresizingFlexibleBottomMargin;
     [self addSubview:notice];

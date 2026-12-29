@@ -843,7 +843,10 @@ touches, the throttle changed by something else under a finger, and that no
 control is over another or over the gauges on any of ten screens.
 [src/flight_views.mm](src/flight_views.mm) draws them, each a view of its own
 that is moved rather than drawn again. They are plain translucent colours: the
-system's blur would be worked out again over every frame of the game.
+system's blur would be worked out again over every frame of the game. So would
+clipping to rounded corners, masks and shadows, and
+[simulator-steps-checks.sh](simulator-steps-checks.sh) checks that the app's
+views have none.
 
 On a Mac, `-DCORNCOB_METAL=ON` with Apple's Clang builds the Metal renderer
 into the capture tool too, as CI's `metal-looks` job does to hold it to the

@@ -529,7 +529,10 @@ void check_layouts() {
   for(double const odd : {-1.0, 1e300, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
     ios::lay_out_flight({odd, odd, odd, odd}, ios::menu_place{odd, odd, odd, odd});
     ios::lay_out_flight({0, 0, odd, odd}, ios::menu_place{odd, 0, 50, odd});
+    auto const grid{ios::lay_out_grid({0, 0, odd, 100}, 14, 50, 8)};
+    check(grid.across >= 1 && grid.across <= 14 && grid.across * grid.down >= 14, std::format("a place {} wide has a grid of {} by {}", odd, grid.across, grid.down));
   }
+  check(ios::button_grid{.left{5}, .top{0}, .cell{50}, .gap{8}, .across{0}, .down{0}}.place(3).left == 5, "a grid of no columns places its buttons across");
   for(double const size : {0.0, 1.0, 50.0}) {
     auto const places{ios::lay_out_flight({0, 0, size, size}, ios::menu_place{0, 0, size, size})};
     check(places.travel >= 1 && places.rudder.width >= 0 && places.throttle.height >= 0 && places.between.width >= 0 && places.between.height >= 0, "a view of no size has places of less than none");

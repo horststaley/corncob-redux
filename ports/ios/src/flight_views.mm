@@ -52,6 +52,10 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 } // anonymous namespace
 
+void set_ground(UILabel *const label, UIColor *const colour) {
+  label.layer.backgroundColor = colour.CGColor;
+}
+
 @implementation CorncobThrottleView {
   corncob::ios::flight_layout places;
   UIView *fill;
@@ -85,9 +89,8 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     full = words(@"FULL", 11, UIColor.whiteColor);
     brake = words(@"BRAKE", 12, amber(1.0));
     // Its part of the track is darker still, as amber is hard to read on grey.
-    brake.backgroundColor = [UIColor colorWithWhite:0.0 alpha:0.6];
+    set_ground(brake, [UIColor colorWithWhite:0.0 alpha:0.6]);
     brake.layer.maskedCorners = kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner;
-    brake.clipsToBounds = YES;
     reading = words(@"", 15, [UIColor colorWithRed:0.05 green:0.1 blue:0.25 alpha:1.0]);
     [knob addSubview:reading];
     for(UIView *part in @[fill, lost, mark, full, brake, knob]) [self addSubview:part];
@@ -235,8 +238,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
     name = words(called, 11, UIColor.whiteColor);
     [self addSubview:name];
     count = words(@"", 12, UIColor.blackColor);
-    count.backgroundColor = amber(1.0);
-    count.clipsToBounds = YES;
+    set_ground(count, amber(1.0));
     count.layer.borderWidth = 1.5;
     count.layer.borderColor = UIColor.blackColor.CGColor;
     count.hidden = YES;
