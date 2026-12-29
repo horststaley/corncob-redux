@@ -14,6 +14,7 @@ if(NOT receiver STREQUAL "" AND (NOT receiver MATCHES "^https://[A-Za-z0-9-]+([.
 endif()
 
 add_executable(corncob_ios MACOSX_BUNDLE
+  include/port_renderer.h
   src/app.mm
   src/flight_controls.cpp
   src/flight_controls.h
@@ -53,7 +54,7 @@ add_executable(corncob_ios MACOSX_BUNDLE
 configure_first_party(corncob_ios)
 # The tilt's mapping and the flight controls round as their spec assumes: no fused multiply-adds.
 set_source_files_properties(src/tilt.c src/flight_controls.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
-target_include_directories(corncob_ios PRIVATE src)
+target_include_directories(corncob_ios PRIVATE include src)
 target_compile_options(corncob_ios PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_link_libraries(corncob_ios PRIVATE
   corncob_core
