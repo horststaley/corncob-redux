@@ -1,173 +1,27 @@
 name: iOS
 
-# The iOS app, ports/ios, built with Xcode from the game's own sources: for the simulator and for devices unsigned, both
-# kept as artifacts; run in the simulator only if a run started by hand asks for that; and, on pushes to master, signed
-# and uploaded to TestFlight for internal testers once the owner has set up the apple-testflight environment (see
-# ports/ios/README.md), skipped until then.
+# GEN-262's freeze hunt, on this branch alone, which is never merged: under the name of the iOS workflow, as only one that
+# is on master too can be started by hand. It builds nothing, has no secrets, and only runs two apps already built.
 on:
-  push:
-    branches: [master]
-    paths: &build_paths
-      - 'src/**'
-      - 'cmake/**'
-      - 'CMakeLists.txt'
-      - 'assets/**'
-      - 'ports/ios/**'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    paths: *build_paths
   workflow_dispatch:
     inputs:
-      simulator:
-        description: Also run the app in the simulator, for some 90 minutes of a Mac
-        type: boolean
-        default: false
+      minutes:
+        description: How long to launch the two apps in turn
+        type: string
+        default: '80'
 
 permissions:
+  actions: read
   contents: read
 
-# Xcode 27.1, with the iOS 27.1 SDK, on GitHub's xcode-27 image: the Xcode that horststaley/v3studio builds and uploads
-# its iPhone app with, that image's default, chosen here by path so that a change of the default doesn't change it.
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
-
-# Mac runners are scarce, and GitHub cancels a job that waits too long for one. So a pull request's own runs build the
-# simulator app alone, and the other jobs wait for a run started by hand on the final head: see ports/ios/README.md's From CI.
-# The app's runs in the simulator are made on a Linux machine instead, by ports/ios/x86sim, which no job here starts or
-# waits for.
 jobs:
-  simulator-app:
-    name: ios / simulator app
+  hunt:
+    name: ios / freeze hunt
     runs-on: xcode-27
-    timeout-minutes: 60
-    defaults:
-      run:
-        shell: bash
-    env:
-      APP_SDK: iphonesimulator
-      APP_ARTIFACT: corncob-redux-ios-simulator
-    # Set once the app is kept, whatever becomes of the job after.
-    outputs:
-      app: ${{ steps.kept.outputs.artifact-id }}
-    steps: &app_steps
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Show the tools
-        run: |
-          xcode-select -p
-          xcodebuild -version
-          xcrun --sdk ${{ env.APP_SDK }} --show-sdk-version
-          cmake --version
-      - name: Configure
-        run: |
-          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=${{ env.APP_SDK }} -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCORNCOB_IOS_BUILD_NUMBER=${{ github.run_number }}
-      - name: Build
-        run: cmake --build build-ios --config Release --target corncob_ios -- -sdk ${{ env.APP_SDK }} -quiet
-      - name: Package
-        env:
-          SDK: ${{ env.APP_SDK }}
-        run: |
-          app=$(find build-ios -type d -path "*/Release-$SDK/Corncob.app" -prune | head -n 1)
-          [[ -n $app ]] || { echo "::error::The build made no Corncob.app"; exit 1; }
-          plutil -lint "$app/Info.plist"
-          # The apps kept here are public, and so is this log: neither may name a receiver for play sessions.
-          [[ -z $(plutil -extract CorncobSessionReceiver raw "$app/Info.plist") ]] || { echo "::error::The app may name a receiver"; exit 1; }
-          plutil -p "$app/Info.plist"
-          lipo -info "$app/Corncob"
-          test -f "$app/Assets.car"
-          # The dSYM that an archive gives App Store Connect, its UUID the app's.
-          dwarfdump --uuid "$app/Corncob" "$app.dSYM"
-          [[ $(dwarfdump --uuid "$app/Corncob" | cut -d' ' -f2) == $(dwarfdump --uuid "$app.dSYM" | cut -d' ' -f2) ]] \
-            || { echo "::error::The build made no dSYM that matches the app"; exit 1; }
-          mkdir dist
-          # What it was built from, by which ports/ios/x86sim tells whether that is the very commit it is to test.
-          git rev-parse 'HEAD^{tree}' > dist/source-tree.txt
-          if [[ $SDK == iphonesimulator ]]; then
-            ditto -c -k --keepParent "$app" dist/Corncob-simulator.zip
-          else
-            # An unsigned .ipa, for signing with a developer's own certificate.
-            mkdir Payload
-            cp -R "$app" Payload/
-            zip -qry dist/Corncob-unsigned.ipa Payload
-          fi
-          ls -l dist
-      - name: Upload the app
-        id: kept
-        uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.APP_ARTIFACT }}
-          path: dist/*
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      # Only the TestFlight job builds with the receiver's address: here a made-up one, once the app above is kept.
-      - name: Check that a receiver's address isn't printed
-        run: ports/ios/receiver-address-checks.sh build-ios ${{ env.APP_SDK }}
-      # As the TestFlight job archives it, but for the address, which the check above left in the build.
-      - name: Archive unsigned, as for TestFlight
-        if: ${{ env.APP_SDK == 'iphoneos' }}
-        run: |
-          cmake -S . -B build-ios -DCORNCOB_IOS_RECEIVER=
-          ports/ios/archive.sh build-ios "$RUNNER_TEMP/Corncob.xcarchive" com.corncobredux.game ${{ github.run_number }}
-
-  # The scripts that run the app in the simulator, here or on a Linux machine, tried on stand-ins: no Mac, app or simulator.
-  simulator-scripts:
-    name: ios / simulator scripts
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install what the checks need
-        run: |
-          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
-          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends jq python3-pil unzip zip
-      - name: Check the steps a slow simulator stalls
-        run: ports/ios/simulator-steps-checks.sh
-      - name: Check the runs on a Linux machine
-        if: ${{ !cancelled() }}
-        run: ports/ios/x86sim/checks.sh
-
-  # By simulator-app's own steps; a job of its own, not a matrix, so that it keeps its name when skipped.
-  device-app:
-    name: ios / unsigned device app
-    runs-on: xcode-27
-    timeout-minutes: 60
-    if: ${{ github.event_name != 'pull_request' }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      APP_SDK: iphoneos
-      APP_ARTIFACT: corncob-redux-ios-device-unsigned
-    outputs:
-      app: ${{ steps.kept.outputs.artifact-id }}
-    steps: *app_steps
-
-  # The simulator app booted in an iPhone simulator: free flight in White Sands with each renderer, flown by a made-up
-  # tilt, with the session's record on and off; a shaky hand's flight raw and steadied; a walking hand on foot; stills
-  # of the White Sands landing; a short session and a crash, each read by read-telemetry.py; and a finger on the menus.
-  # Logs, frame times, screenshots, stills and the recorded sessions with their summaries are kept. Only where a run started
-  # by hand asks for it: gh workflow run ios.yml --ref BRANCH -f simulator=true. The same is run on a Linux machine by
-  # ports/ios/x86sim, but for the flights' speeds, which only a Mac tells.
-  simulator:
-    name: ios / simulator runs
-    runs-on: xcode-27
-    # Some 90 minutes with nothing lost, slow steps among them, as four runs took 85 on slow Macs before the menus were
-    # tapped too; up to 20 for takes lost to a slow simulator and taken again (simulator-steps.sh's lost_left); and 35 to
-    # spare, as one take begun just before those run out can take 32 with each of its steps as slow as it may be. More than
-    # one that slow, or a device made ready as slowly as it may be, can still run into this limit, which fails the job.
-    # Nothing but the receiver's address check waits for it.
-    timeout-minutes: 145
-    needs: simulator-app
-    if: ${{ inputs.simulator }}
+    timeout-minutes: 125
     defaults:
       run:
         shell: bash
@@ -175,243 +29,35 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # 991efe33, the head of pull request 106.
       - uses: actions/download-artifact@v8
         with:
           name: corncob-redux-ios-simulator
-          path: app
-      - name: Show the tools
-        run: |
-          xcode-select -p
-          xcodebuild -version
-          xcrun simctl list runtimes
-      # devicehubctl (MIT) unfolds the iPhone Duo for its unfolded stills, which simctl has no way to do: built from one
-      # pinned commit, here alone. This job has no secrets, and no job with the apple-testflight environment or signing
-      # material may build or run it. A fetch or build that fails fails the unfolded stills and the finger's taps alone, as
-      # simulator-run.sh then can't unfold the Duo or tap.
-      - uses: actions/checkout@v6
-        continue-on-error: true
+          path: head
+          run-id: 52466158718
+          github-token: ${{ github.token }}
+      # 3f78254c, master.
+      - uses: actions/download-artifact@v8
         with:
-          repository: ChrisThoma/devicehubctl
-          ref: 698df0560293cdb16023b2e3d8a0039d6d347e31
-          path: devicehubctl
-          persist-credentials: false
-      - name: Build devicehubctl
-        run: swift build -c release --package-path devicehubctl || echo "::error::devicehubctl could not be built"
-      # The steps a slow simulator stalls, tried on a stand-in for simctl that stalls as each check says.
-      - name: Check the steps a slow simulator stalls
-        run: ports/ios/simulator-steps-checks.sh
-      - name: Run in the simulator
+          name: corncob-redux-ios-simulator
+          path: master
+          run-id: 52464954573
+          github-token: ${{ github.token }}
+      - name: Check that they are the builds meant
         run: |
-          ditto -x -k app/Corncob-simulator.zip app
-          DEVICEHUBCTL=$PWD/devicehubctl/.build/release/devicehubctl ports/ios/simulator-run.sh app/Corncob.app simulator
-      - name: Summarise
-        if: always()
-        run: |
-          {
-            echo '### iOS Simulator'
-            echo
-            for renderer in cpu gpu; do
-              echo "#### Free flight, $renderer renderer"
-              echo
-              echo '```'
-              grep -E '^(GPU renderer|The GPU renderer)' "simulator/flight-$renderer.log" || true
-              grep '^#' "simulator/flight-$renderer-frame-times.log" || true
-              grep '^tilt at ' "simulator/flight-$renderer.log" | head -n 20 || true
-              echo '```'
-            done
-            echo '#### The shaky hand, raw as before GEN-144, then steadied'
-            echo
-            echo '```'
-            grep -h -E '^(shaky hand|steadied tilt)' simulator/shaky-raw.log simulator/shaky-steadied.log || true
-            echo '```'
-            echo '#### The walking hand on foot'
-            echo
-            echo '```'
-            grep -E '^(on foot at|walking hand)' simulator/walking-tilt.log || true
-            echo '```'
-            echo '#### On the unfolded iPhone Duo: the walking hand, and rolling right, then left'
-            echo
-            echo '```'
-            grep -h '^walking hand' simulator/walking-tilt-duo-unfolded.log || true
-            grep -h '^tilt at ' simulator/rolling-right-duo-unfolded.log simulator/rolling-left-duo-unfolded.log || true
-            echo '```'
-            echo '#### Frame times with telemetry on and off'
-            echo
-            cat simulator/telemetry/overhead.md || true
-            echo
-            echo '#### The short session, as read-telemetry.py reads it'
-            echo
-            echo '```'
-            cat simulator/telemetry/session.txt || true
-            echo '```'
-            echo '#### The crash, as recorded'
-            echo
-            echo '```'
-            sed -n '/^Crash$/,$p' simulator/telemetry/crash.txt || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Upload what the runs made
+          [[ $(cat head/source-tree.txt) == cbee324e9bd9cf1efb058fcc4f9a04f371c33dee ]]
+          [[ $(cat master/source-tree.txt) == 0bd89e1faf10b1cb4bfb1a4a63b6655716d69064 ]]
+          ditto -x -k head/Corncob-simulator.zip head
+          ditto -x -k master/Corncob-simulator.zip master
+      - name: Hunt
+        env:
+          MINUTES: ${{ inputs.minutes }}
+        run: ports/ios/freeze-hunt.sh head/Corncob.app master/Corncob.app hunt "$MINUTES"
+      - name: Upload what was found
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: corncob-redux-ios-simulator-runs
-          path: simulator
-          if-no-files-found: error
+          name: corncob-redux-freeze-hunt
+          path: hunt
+          if-no-files-found: warn
           retention-days: 14
-      - name: Upload the recorded sessions
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: corncob-redux-ios-telemetry
-          path: simulator/telemetry
-          if-no-files-found: error
-          retention-days: 14
-
-  # Archived unsigned, then signed at the export alone, by the owner's developer account through an App Store Connect API
-  # key, with the distribution certificate that Apple holds, and uploaded for internal testers only. Signing the archive
-  # too would make a new development certificate on every run, as each starts on a Mac with none, until Apple allowed no
-  # more. Its secrets and the team are those of the apple-testflight environment. Only on pushes to master; skipped, and
-  # passing, until the three secrets an upload needs and the variable are all set. The key is written only into the
-  # runner's temporary folder, and removed whatever happens.
-  testflight:
-    name: ios / TestFlight upload
-    runs-on: xcode-27
-    timeout-minutes: 60
-    needs: [simulator-app, device-app]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-    environment: apple-testflight
-    defaults:
-      run:
-        shell: bash
-    # Each secret is given only to the steps that use it, never to the checkout action.
-    env:
-      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-      BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'com.corncobredux.game' }}
-      BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
-    steps:
-      - name: Check for the signing secrets
-        id: secrets
-        env:
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
-          API_KEY: ${{ secrets.APPLE_API_KEY }}
-        run: |
-          if [[ -n $TEAM_ID && -n $KEY_ID && -n $ISSUER_ID && -n $API_KEY ]]; then
-            echo present=true >> "$GITHUB_OUTPUT"
-          else
-            echo present=false >> "$GITHUB_OUTPUT"
-            echo "::notice::No TestFlight upload: the apple-testflight environment's APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER secrets and APPLE_TEAM_ID variable are not all set (see ports/ios/README.md)."
-          fi
-      - uses: actions/checkout@v6
-        if: steps.secrets.outputs.present == 'true'
-        with:
-          persist-credentials: false
-      # App Store Connect refuses an app built with an iOS SDK older than 26, and from April 2027 older than 27.
-      - name: Show the tools
-        if: steps.secrets.outputs.present == 'true'
-        run: |
-          xcode-select -p
-          xcodebuild -version
-          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "iOS SDK $sdk"
-          (( ${sdk%%.*} >= 27 )) || { echo "::error::The iOS $sdk SDK is too old for App Store Connect, which needs iOS 27 or later from April 2027"; exit 1; }
-          cmake --version
-      # Without the team, so unsigned. The build number is the run's number and attempt, so that a rerun after an upload
-      # still raises it.
-      # The receiver's address is private, and optional: masked in the log, parts and all, and only in the app's Info.plist,
-      # which is never printed, and the build tree, which stays in the runner's temporary folder.
-      - name: Configure
-        if: steps.secrets.outputs.present == 'true'
-        env:
-          RECEIVER: ${{ secrets.SESSION_RECEIVER_URL }}
-        run: |
-          ports/ios/mask-receiver.sh "$RECEIVER"
-          cmake -S . -B "$RUNNER_TEMP/build-ios" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCORNCOB_IOS_BUNDLE_ID="$BUNDLE_ID" -DCORNCOB_IOS_BUILD_NUMBER="$BUILD_NUMBER" \
-            -DCORNCOB_IOS_RECEIVER="$RECEIVER"
-      - name: Archive unsigned
-        if: steps.secrets.outputs.present == 'true'
-        run: ports/ios/archive.sh "$RUNNER_TEMP/build-ios" "$RUNNER_TEMP/Corncob.xcarchive" "$BUNDLE_ID" "$BUILD_NUMBER"
-      # Exported twice: first to a file, to check what the signing made of the app, then to App Store Connect.
-      - name: Sign and upload
-        if: steps.secrets.outputs.present == 'true'
-        env:
-          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPLE_API_ISSUER }}
-          API_KEY: ${{ secrets.APPLE_API_KEY }}
-        run: |
-          key="$RUNNER_TEMP/AuthKey.p8"
-          (umask 077 && printf '%s\n' "$API_KEY" > "$key")
-          export_to() {
-            cat > "$RUNNER_TEMP/$1.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>destination</key><string>$1</string>
-            <key>teamID</key><string>$TEAM_ID</string>
-            <key>signingStyle</key><string>automatic</string>
-            <key>testFlightInternalTestingOnly</key><true/>
-            <key>manageAppVersionAndBuildNumber</key><false/>
-          </dict>
-          </plist>
-          PLIST
-            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Corncob.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/$1.plist" \
-              -exportPath "$RUNNER_TEMP/$1" -allowProvisioningUpdates \
-              -authenticationKeyPath "$key" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/$1.log" && return
-            ! grep -q 'maximum number of certificates' "$RUNNER_TEMP/$1.log" \
-              || echo "::error::Nothing was uploaded: the Apple Developer account has as many signing certificates as Apple allows. Revoke those no longer used, such as the development ones named Created via API, at https://developer.apple.com/account/resources/certificates, then rerun this job (see ports/ios/README.md)."
-            return 1
-          }
-          export_to export
-          ditto -x -k "$RUNNER_TEMP"/export/*.ipa "$RUNNER_TEMP/signed"
-          app="$RUNNER_TEMP/signed/Payload/Corncob.app"
-          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
-          plutil -p "$RUNNER_TEMP/entitlements.plist" | tee "$RUNNER_TEMP/entitlements.txt"
-          entitled() { plutil -extract "$1" raw "$RUNNER_TEMP/entitlements.plist"; }
-          [[ $(entitled application-identifier) == *".$BUNDLE_ID" && $(entitled 'com\.apple\.developer\.team-identifier') == "$TEAM_ID" && $(entitled get-task-allow) != true ]] \
-            || { echo "::error::Nothing was uploaded: the signed app's entitlements, above, are not those of an App Store build of $BUNDLE_ID"; exit 1; }
-          # The app asks for no capability, so any but those that every App Store build may have is the profile's or Xcode's doing.
-          ! grep -E '^  "' "$RUNNER_TEMP/entitlements.txt" | grep -vE '^  "(application-identifier|com\.apple\.developer\.team-identifier|beta-reports-active|get-task-allow|keychain-access-groups)" =>' \
-            || echo "::warning::The signed app has entitlements, the last ones above, that it doesn't ask for"
-          [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == "$BUNDLE_ID" && $(plutil -extract CFBundleVersion raw "$app/Info.plist") == "$BUILD_NUMBER" ]] \
-            || { echo "::error::Nothing was uploaded: the signed app is not $BUNDLE_ID, build $BUILD_NUMBER"; exit 1; }
-          export_to upload
-      # A development certificate made here would have its key in this Mac's keychain, which starts with none.
-      - name: Check that no development certificate was made
-        if: always() && steps.secrets.outputs.present == 'true'
-        run: |
-          if ! identities=$(security find-identity -p codesigning); then
-            echo "::warning::The keychain could not be read, so this run may have made an Apple Development certificate"
-          elif [[ $identities == *'Apple Development'* ]]; then
-            echo "::warning::This run made an Apple Development certificate, which nothing can use again: revoke it, and see GEN-170"
-          else
-            echo "No development certificate was made"
-          fi
-      - name: Remove the key
-        if: always()
-        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
-
-  # The logs and artifacts of the jobs above, looked through for a receiver's address: the made-up one that the app's
-  # builds were given, and on master any the TestFlight job was, which needs both apps. It runs whenever an
-  # app was kept, even if its job then failed or was cancelled; with none, as when no Mac was free, there is nothing to
-  # look through.
-  receiver-address:
-    name: ios / no receiver address made public
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    needs: [simulator-app, device-app, simulator, testflight]
-    if: ${{ always() && (needs.simulator-app.outputs.app || needs.device-app.outputs.app) }}
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Look through the logs and artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MADE_UP: ${{ needs.simulator-app.result == 'success' }}
-        run: ports/ios/receiver-address-search.sh found
