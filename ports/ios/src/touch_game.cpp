@@ -524,7 +524,6 @@ void touch_game::state::launch(game::launch_request const &launch) {
   player_before.reset();
   flight_started = true;
   aboard = -1;
-  parked = false;
   tilt_aloft = false;                                                          // Each free flight with a made-up tilt starts in the air,
   walked = -1;                                                                 // but the walking hand's, which starts on the ground.
   walking_reported = -1;
@@ -537,6 +536,7 @@ void touch_game::state::launch(game::launch_request const &launch) {
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
   flight_kind = launch.training ? "training" : editing_session ? "builder" : demonstration_session ? "demonstration" : "sortie";
+  parked = launch.training || editing_session || demonstration_session;        // Only a free flight begins in the aircraft.
   ++launches;
   on_ground_seen.reset();
   outcomes_seen = 0;

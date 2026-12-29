@@ -303,6 +303,7 @@ pad_buttons every_pad_button(bool const sends) {
   CGRect rudder_place;
   corncob::ios::slides_shown posed;
   int steps_asked;                                                             // Of the throttle, by VoiceOver.
+  bool asked_throttle;                                                         // By a finger or VoiceOver, this frame.
   CorncobThrottleView *throttle_view;
   CorncobRudderView *rudder_view;
   std::array<CorncobWeaponView *, weapons.size()> weapon_views;
@@ -686,6 +687,11 @@ pad_buttons every_pad_button(bool const sends) {
   return static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps_asked * 20, static_cast<int>(idle_throttle), static_cast<int>(std::max(readings.most, idle_throttle))));
 }
 
+// The rudder's finger and the brakes' together, so that a finger at rest on the one takes nothing from the other.
+- (double)steered {
+  return std::clamp(rudder.value() + throttle.steering(), -1.0, 1.0);
+}
+
 - (corncob::ios::pad_slides)slides {
   if(CGRectIsNull(throttle_place)) steps_asked = 0;
   if(posed != corncob::ios::slides_shown::none && !throttle_view.hidden && !rudder_view.hidden && !throttle.touched()) {
@@ -700,21 +706,23 @@ pad_buttons every_pad_button(bool const sends) {
   if(moved.ended) {
     for(auto const &line : corncob::ios::describe(*moved.ended)) [self record:line];
   }
-  corncob::ios::pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{rudder.value() != 0 ? rudder.value() : throttle.steering()}};
+  corncob::ios::pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{[self steered]}};
   if(steps_asked != 0) {
     asked.throttle = [self stepped];
     steps_asked = 0;
     corncob::ios::throttle_drag const step{.from{readings.throttle}, .to{*asked.throttle}, .held{0}, .braked{0}, .steered{0}};
     for(auto const &line : corncob::ios::describe(step)) [self record:line];
   }
-  // Felt at each ninth of the throttle, and as the brakes go on and off, unless the touch was lost.
-  if(asked.throttle && *asked.throttle / 20 != readings.throttle / 20) [click selectionChanged];
+  asked_throttle = asked.throttle.has_value();
+  // Felt as the brakes go on and off, unless the touch was lost.
   if(asked.brakes != felt_braking) [thud impactOccurred];
   felt_braking = asked.brakes;
   return asked;
 }
 
 - (void)read:(corncob::ios::flight_readings const &)now {
+  // Felt at each ninth of the throttle that the engine takes: it refuses some.
+  if(asked_throttle && !CGRectIsNull(throttle_place) && now.throttle / 20 != readings.throttle / 20) [click selectionChanged];
   readings = now;
   [self showFlight];
 }
@@ -724,7 +732,7 @@ pad_buttons every_pad_button(bool const sends) {
   if(!throttle_view.hidden) {
     [throttle_view showSetting:readings.throttle most:readings.most pulled:throttle.pulled() braking:throttle.braking() held:throttle.touched()];
   }
-  if(!rudder_view.hidden) [rudder_view showValue:rudder.value() != 0 ? rudder.value() : throttle.steering() held:rudder.touched() || throttle.braking()];
+  if(!rudder_view.hidden) [rudder_view showValue:[self steered] held:rudder.touched() || throttle.braking()];
   for(std::size_t index{0}; index < weapons.size(); ++index) {
     if(weapon_views[index].hidden) continue;
     [weapon_views[index] showHeld:[self holding:{pad_button::control, weapons[index].id}]];
@@ -786,16 +794,18 @@ pad_buttons every_pad_button(bool const sends) {
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+  // The sliders go by the time a touch is handled, as their frames do; its own is earlier, and could be before the last frame.
+  NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
   bool redrawn{false};
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
     if([self onThrottle:at]) {
-      if(throttle.touch(at.x, at.y, touch.timestamp)) on_throttle = touch;
+      if(throttle.touch(at.x, at.y, now)) on_throttle = touch;
       [click prepare];
     } else if([self onRudder:at]) {
       if(rudder.value() != 0) continue;                                        // A finger that has it over keeps it; one that hasn't gives way.
       [self dropRudder];
-      if(rudder.touch(at.x, touch.timestamp)) on_rudder = touch;
+      if(rudder.touch(at.x, now)) on_rudder = touch;
     } else if(auto const *const key{[self keyAt:at]}) {
       fingers[touch] = {key->id, true, touch.timestamp, touch.timestamp};
       redrawn = redrawn || !key->label.empty();
@@ -812,7 +822,7 @@ pad_buttons every_pad_button(bool const sends) {
   bool changed{false};
   for(UITouch *touch in touches) {
     CGPoint const at{[touch locationInView:self]};
-    if(touch == on_throttle) throttle.move(at.x, at.y, touch.timestamp);
+    if(touch == on_throttle) throttle.move(at.x, at.y, NSProcessInfo.processInfo.systemUptime);
     if(touch == on_rudder) rudder.move(at.x);
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
@@ -832,7 +842,7 @@ pad_buttons every_pad_button(bool const sends) {
   for(UITouch *touch in touches) {
     if(touch == on_throttle) {
       CGPoint const at{[touch locationInView:self]};
-      throttle.lift(at.x, at.y, touch.timestamp);
+      throttle.lift(at.x, at.y, NSProcessInfo.processInfo.systemUptime);
       on_throttle = nil;
     }
     if(touch == on_rudder) {
