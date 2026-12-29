@@ -1,0 +1,685 @@
+#!/usr/bin/env python3
+"""Plays the Android app on an emulated phone and checks what it did, by its own log and the session it records.
+
+    ports/android/emulator-test.py Corncob.apk OUTPUT_FOLDER [--parts flight,menus]
+
+The app is worked as a player would: by Android's own touches, keys, sensors and Home button. The output folder, which must
+be new or empty, gets each run's log, session and stills, the emulator's own log, and results.json. It needs Android's SDK
+at ANDROID_HOME with the emulator and the system image below, a processor the emulator can run on, and Pillow. It installs
+nothing. An emulator says whether the game works, and nothing of how fast a phone runs it.
+
+Exits with 0 if every part passed, 1 if the game failed, 2 if it was asked for something it can't do, and 3 if the emulator
+failed, which says nothing of the game.
+"""
+
+import argparse
+import io
+import json
+import math
+import os
+import re
+import shlex
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from PIL import Image, ImageChops
+
+PACKAGE = "io.github.horststaley.corncobredux"
+IMAGE = "system-images;android-35;default;x86_64"
+FILES = f"/sdcard/Android/data/{PACKAGE}/files"
+# The app's own word that it failed, or Android's that it crashed, which other apps may do too.
+BROKEN = rf"^(ERROR: .*|FATAL EXCEPTION.*\nProcess: {re.escape(PACKAGE)},.*|Fatal signal .*\(\S*corncobredux\).*)$"
+HERE = Path(__file__).resolve().parent
+READER = HERE.parent / "ios" / "read-telemetry.py"
+
+GAME_FAILED, UNUSABLE, EMULATOR_FAILED = 1, 2, 3
+
+
+class GameFailure(Exception):
+    """The game did something wrong, or nothing at all."""
+
+
+class EmulatorFailure(Exception):
+    """The emulator, not the game, went wrong."""
+
+
+def say(text):
+    print(f"{time.strftime('%H:%M:%S')} {text}", flush=True)
+
+
+def middle(picture, clear, scale):
+    """The middle of the game's picture on a screenshot, where no button ever is: the buttons are drawn over the picture, and so would show over none."""
+    left, top, across, down = (part * scale for part in clear)
+    return picture.crop((round(left + across * 0.36), round(top + down * 0.2), round(left + across * 0.64), round(top + down * 0.6)))
+
+
+def fault(picture):
+    """What is wrong with a picture, or nothing. The game's own have as few as three colours in the middle, and up to a quarter of it black."""
+    counted = picture.getcolors(picture.width * picture.height)
+    whole = picture.width * picture.height
+    if sum(count for count, colour in counted if max(colour) < 16) > 0.98 * whole:
+        return "black"
+    if max(count for count, _ in counted) > 0.995 * whole:
+        return "all one colour"
+    return ""
+
+
+def outdoors(picture):
+    """How much of a picture is White Sands' blue sky, or its pale ground, in every look; clouds, neither yellow nor so blue, are none of it."""
+    colours = picture.resize((picture.width // 4, picture.height // 4), Image.Resampling.NEAREST).getdata()
+    return sum((blue > red + 50 and blue > green + 50) or (min(red, green) > 150 and red >= blue + 8) for red, green, blue in colours) / len(colours)
+
+
+# The guns' button is glass over the picture, and no other of the game's is of this colour: pad_drawing.cpp has it.
+GUNS_GLASS, GUNS_SHARE = (0.8 * 255, 0.1 * 255, 0.15 * 255), 0.6
+
+
+def reddened(picture, left, top, side):
+    """How much of a round button can be the guns' red glass, whatever colour is behind it: 0.9 of the guns', for its drawing and its word are white, and none of a dark one."""
+    radius = side * 0.45
+    inside = [(x, y) for y in range(round(top), round(top + side), 3) for x in range(round(left), round(left + side), 3)
+              if math.hypot(x - left - side / 2, y - top - side / 2) < radius and 0 <= x < picture.width and 0 <= y < picture.height]
+    colours = [picture.getpixel(each) for each in inside]
+    # What the glass adds to each of red, green and blue, and at most what is seen through it besides.
+    least = [GUNS_SHARE * part - 2 for part in GUNS_GLASS]
+    most = (1 - GUNS_SHARE) * 255 + 4
+    return sum(all(low <= part <= low + most for low, part in zip(least, colour)) for colour in colours) / max(len(colours), 1)
+
+
+class Emulator:
+    """An emulated phone of its own, made in the output folder and gone with it."""
+
+    def __init__(self, out, sdk):
+        self.sdk, self.out, self.process = sdk, out, None
+        self.home = out / "device"
+        self.port = self.free_port()
+        self.serial = f"emulator-{self.port}"
+        self.environment = {**os.environ, "ANDROID_AVD_HOME": str(self.home), "ANDROID_EMULATOR_HOME": str(self.home)}
+
+    @staticmethod
+    def free_port():
+        # The emulator's console has an even port, and adb's the one after it.
+        for port in range(5560, 5680, 2):
+            try:
+                for each in (port, port + 1):
+                    with socket.socket() as probe:
+                        probe.bind(("127.0.0.1", each))
+                return port
+            except OSError:
+                continue
+        raise EmulatorFailure("no port is free for an emulator")
+
+    def make(self, width, height, density):
+        """A phone with a screen of so many pixels, as it is mounted."""
+        image = self.sdk / IMAGE.replace(";", "/")
+        if not image.is_dir():
+            raise EmulatorFailure(f"the SDK has no {IMAGE}")
+        device = self.home / "phone.avd"
+        device.mkdir(parents=True)
+        (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-35\n")
+        (device / "config.ini").write_text("\n".join([
+            "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
+            "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=yes",
+            "hw.lcd.density=%d" % density, "hw.lcd.height=%d" % height, "hw.lcd.width=%d" % width, "hw.mainKeys=no", "hw.ramSize=3072", "hw.sensors.orientation=yes",
+            f"image.sysdir.1={IMAGE.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256", ""]))
+
+    def boot(self):
+        say(f"starting the emulator, {self.serial}")
+        log = open(self.out / "emulator.log", "ab")
+        self.process = subprocess.Popen(
+            [self.sdk / "emulator" / "emulator", "-avd", "phone", "-port", str(self.port), "-no-window", "-no-snapshot", "-no-boot-anim", "-no-audio", "-no-metrics",
+             "-gpu", "swiftshader_indirect", "-accel", "on"],
+            env=self.environment, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
+        until = time.monotonic() + 300
+        while self.ask("shell", "getprop", "sys.boot_completed").strip() != "1":
+            if self.process.poll() is not None:
+                raise EmulatorFailure(f"the emulator ended as it started, with status {self.process.returncode}")
+            if time.monotonic() > until:
+                raise EmulatorFailure("the emulator had not started in 300 s")
+            time.sleep(1)
+        # Nothing of Android's own over the game: no lock, no words about full screen, and no system app's troubles.
+        for command in ("wm dismiss-keyguard", "svc power stayon true", "settings put secure immersive_mode_confirmations confirmed",
+                        "settings put global hide_error_dialogs 1", "settings put global window_animation_scale 0", "settings put global transition_animation_scale 0"):
+            self.adb("shell", command)
+        drawn = re.search(r"GLES: (.+)", self.ask("shell", "dumpsys", "SurfaceFlinger", timeout=60))
+        if not drawn:
+            raise EmulatorFailure("the emulator has no graphics: SurfaceFlinger names no OpenGL ES")
+        self.adb("shell", "cmd", "uimode", "night", "no")
+        if wrong := self.own_fault(60):
+            raise EmulatorFailure(f"the emulator has no graphics: Android's own Settings are {wrong}")
+        say(f"the emulator is up, drawing with {drawn.group(1).strip()}")
+
+    def picture(self):
+        """The whole screen as it is now."""
+        taken = self.adb("exec-out", "screencap", "-p", binary=True)
+        try:
+            return Image.open(io.BytesIO(taken)).convert("RGB")
+        except OSError:
+            raise EmulatorFailure("the emulator gives no screenshot") from None
+
+    def own_fault(self, seconds):
+        """What is wrong with an app of Android's own on this screen, or nothing: where that shows, the emulator can draw."""
+        self.adb("shell", "am", "start", "-a", "android.settings.SETTINGS", timeout=120)
+        until = time.monotonic() + seconds
+        while True:
+            time.sleep(1)
+            wrong = fault(self.picture())
+            if not wrong or time.monotonic() > until:
+                return wrong
+
+    def stop(self):
+        if not self.process:
+            return
+        if self.process.poll() is None:
+            self.ask("emu", "kill")
+            try:
+                self.process.wait(30)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait(30)
+        self.process = None
+
+    def command(self, *arguments):
+        return [self.sdk / "platform-tools" / "adb", "-s", self.serial, *arguments]
+
+    def ask(self, *arguments, timeout=20):
+        """What adb says, or nothing if it fails."""
+        try:
+            return subprocess.run(self.command(*arguments), capture_output=True, text=True, errors="replace", timeout=timeout).stdout
+        except subprocess.TimeoutExpired:
+            return ""
+
+    def adb(self, *arguments, timeout=60, binary=False):
+        """What adb says, which must work: where it doesn't, the emulator is what failed."""
+        try:
+            done = subprocess.run(self.command(*arguments), capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise EmulatorFailure(f"adb {arguments[0]} {arguments[1] if len(arguments) > 1 else ''} took over {timeout} s") from None
+        if done.returncode != 0:
+            raise EmulatorFailure(f"adb {' '.join(map(str, arguments))[:120]} failed: {done.stderr.decode(errors='replace').strip()[:300]}")
+        return done.stdout if binary else done.stdout.decode(errors="replace")
+
+    def answers(self):
+        return self.process and self.process.poll() is None and self.ask("shell", "getprop", "sys.boot_completed").strip() == "1"
+
+    def install(self, apk):
+        done = subprocess.run(self.command("install", "-r", str(apk)), capture_output=True, text=True, timeout=180)
+        if "Success" in done.stdout:
+            return
+        if not self.answers():
+            raise EmulatorFailure("the emulator went away as the app was installed")
+        raise GameFailure(f"the app doesn't install: {(done.stdout + done.stderr).strip()[:500]}")
+
+
+class Run:
+    """The app, started once with options of its own, and what it said."""
+
+    def __init__(self, phone, out, name, *arguments):
+        self.phone, self.out, self.name, self.checks = phone, out, name, 0
+        self.log_path = out / f"{name}.log"
+        phone.adb("shell", "am", "force-stop", PACKAGE)
+        phone.adb("shell", "rm", "-rf", f"{FILES}/telemetry")
+        phone.adb("logcat", "-c")
+        self.reader = subprocess.Popen(phone.command("logcat", "-v", "raw", "-s", "Corncob:V", "AndroidRuntime:E", "libc:F", "DEBUG:F"), stdout=open(self.log_path, "wb"),
+                                       stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        say(f"{name}: {' '.join(arguments) or 'no options'}")
+        extras = f"-e arguments {shlex.quote(' '.join(arguments))}" if arguments else ""
+        self.start(extras)
+        self.drawn()
+
+    def start(self, extras=""):
+        said = self.phone.adb("shell", f"am start -W -n {PACKAGE}/.GameActivity {extras}", timeout=120)
+        if "Error" in said:
+            raise GameFailure(f"{self.name}: the app doesn't start: {said.strip()[:300]}")
+
+    def drawn(self, seconds=90):
+        """The app draws its first frame, or says how far it got."""
+        try:
+            self.wait(r"^presented: ", seconds, "a first frame")
+            self.process = self.pid()
+        except GameFailure as failure:
+            if re.search(BROKEN, self.log(), re.MULTILINE):
+                raise
+            log = self.log()
+            self.phone.picture().save(self.out / f"{self.name}-never-drew.png")
+            how_far = (f"it isn't running{self.fate()}" if not self.pid() else "it never said that it can use OpenGL ES" if "screen drawn with " not in log
+                       else "Android never gave it a screen" if not re.search(r"^screen: ", log, re.MULTILINE) else "it has a screen, and put no frame on it")
+            warned = re.findall(r"^WARNING: .*", log, re.MULTILINE)
+            raise GameFailure(f"{self.name}: the app never drew: {how_far}" + (f": {warned[-1]}" if warned else "")) from failure
+
+    def close(self):
+        self.reader.terminate()
+        self.reader.wait(10)
+        # No failure: the app goes on without a screen or a sound that is late, and a busy machine's emulator may be.
+        for each in re.findall(r"^WARNING: the system is slow: (.*)", self.log(), re.MULTILINE):
+            say(f"{self.name}: the emulator kept the app waiting: {each}")
+
+    def log(self):
+        return self.log_path.read_text(errors="replace")
+
+    def pid(self):
+        return self.phone.ask("shell", "pidof", PACKAGE).strip()
+
+    def fate(self):
+        """Why the app ended, as Android has it, which ends one that doesn't answer without a word in the log."""
+        said = self.phone.ask("shell", "dumpsys", "activity", "exit-info", PACKAGE)
+        why = [found.group(1) for wanted in (r"reason=\d+ \(([^)]*)\)", r"description=(.*?)(?: state=|$)") if (found := re.search(wanted, said, re.MULTILINE))]
+        return f": {', '.join(why)}" if why else ""
+
+    def answered(self):
+        """Android's main thread, which brings the touches, was never kept busy for long: Android ends an app that keeps it so for five seconds."""
+        said = self.phone.ask("logcat", "-d", "-v", "raw", f"--pid={self.process}", "-s", "Choreographer:I")
+        longest = max((int(count) for count in re.findall(r"Skipped (\d+) frames", said)), default=0) / 60
+        self.check(longest < 4, f"the app answers Android within 4 s, not {longest:.1f}")
+
+    def wait(self, wanted, seconds, what):
+        """The line of the log that says so, which must come."""
+        until = time.monotonic() + seconds
+        while True:
+            log = self.log()
+            if found := re.search(wanted, log, re.MULTILINE):
+                self.checks += 1
+                return found
+            if broken := re.search(BROKEN, log, re.MULTILINE):
+                raise GameFailure(f"{self.name}: waiting for {what}, the app failed: {broken.group()}")
+            if time.monotonic() > until:
+                break
+            time.sleep(0.25)
+        if not self.phone.answers():
+            raise EmulatorFailure(f"{self.name}: the emulator went away before {what}")
+        raise GameFailure(f"{self.name}: {seconds} s went by without {what}" + ("" if self.pid() else f", and the app is no longer running{self.fate()}"))
+
+    def session(self):
+        """The session's record so far, as it was last written out."""
+        names = self.phone.ask("shell", f"ls {FILES}/telemetry").split()
+        sessions = sorted(name for name in names if re.fullmatch(r"session-.*\.log", name))
+        if not sessions:
+            return ""
+        text = "".join(self.phone.adb("shell", "cat", f"{FILES}/telemetry/{name}") for name in sessions)
+        (self.out / f"{self.name}-session.log").write_text(text)
+        return text
+
+    def recorded(self, wanted, what, seconds=15):
+        """The line of the session's record that says so, after its time: the last one, which must come."""
+        until = time.monotonic() + seconds
+        while True:
+            found = list(re.finditer(rf"^[0-9]+\.[0-9]{{3}} {wanted}", self.session(), re.MULTILINE))
+            if found:
+                self.checks += 1
+                return found[-1]
+            if time.monotonic() > until:
+                break
+            time.sleep(0.5)
+        if not self.phone.answers():
+            raise EmulatorFailure(f"{self.name}: the emulator went away before {what} was recorded")
+        raise GameFailure(f"{self.name}: the session doesn't say {what}: no line '{wanted}'")
+
+    def wait_scene(self, wanted, what, seconds=15):
+        """What the game shows is, by its latest word, this."""
+        until = time.monotonic() + seconds
+        while True:
+            found = re.findall(r"^[0-9.]+ context scene=(\S+)", self.session(), re.MULTILINE)
+            shown = found[-1] if found else "nothing"
+            if re.match(wanted, shown):
+                self.checks += 1
+                return
+            if time.monotonic() > until:
+                break
+            time.sleep(0.5)
+        if not self.phone.answers():
+            raise EmulatorFailure(f"{self.name}: the emulator went away before {what}")
+        raise GameFailure(f"{self.name}: not so: {what}: the game shows {shown}")
+
+    def check(self, passed, what):
+        self.checks += 1
+        if not passed:
+            raise GameFailure(f"{self.name}: not so: {what}")
+
+    def ended(self, seconds):
+        """The app ends itself, and says that all was well."""
+        status = self.wait(r"^ended with status (\d+)", seconds, "an end of its own").group(1)
+        self.check(status == "0", f"the app ends with status 0, not {status}")
+        done = subprocess.run([sys.executable, str(READER), "--strict", str(self.out / f"{self.name}-session.log")] if self.session() else ["false"], capture_output=True,
+                              text=True)
+        (self.out / f"{self.name}-session.txt").write_text(done.stdout + done.stderr)
+        self.check(done.returncode == 0, "read-telemetry.py can read the session")
+
+    def screen(self):
+        """The app's screen as it last said: pixels a point, and the picture's part of it in points."""
+        found = re.findall(r"^screen: (\d+)x(\d+) points at ([\d.]+)x, clear (-?\d+),(-?\d+) (\d+)x(\d+),", self.log(), re.MULTILINE)
+        self.check(bool(found), "the app says what screen it has")
+        width, height, scale, left, top, across, down = map(float, found[-1])
+        return width, height, scale, (left, top, across, down)
+
+    def armed(self, picture):
+        """Whether the guns' button is on a screenshot, where the app said last that it is: in flight, and in no menu."""
+        found = re.findall(r"^flight controls: .* guns ([\d.]+) ([\d.]+) ([\d.]+) [\d.]+", self.log(), re.MULTILINE)
+        self.check(bool(found), "the app says where the guns' button is")
+        scale = self.screen()[2]
+        return reddened(picture, *(float(part) * scale for part in found[-1])) > 0.5
+
+    def still(self, name, flying=None):
+        """A picture of the whole screen, which must be the game's, with something in it: the middle of it. And with the buttons for what it shows, flight's or a menu's."""
+        front = re.search(r"mCurrentFocus=.*", self.phone.ask("shell", "dumpsys", "window", timeout=60))
+        picture = self.phone.picture()
+        if flying is not None:
+            until = time.monotonic() + 10
+            # Only where the app has said that Android was too slow with them may the buttons come after the picture.
+            while not (right := self.armed(picture) == flying) and "what=buttons late" in self.log() and time.monotonic() < until:
+                time.sleep(0.5)
+                picture = self.phone.picture()
+        picture.save(self.out / f"{name}.png")
+        width, height, scale, clear = self.screen()
+        self.check(front and PACKAGE in front.group(), f"the app is in front for {name}, not {front.group() if front else 'nothing'}")
+        # Its points are whole ones here, each some pixels.
+        self.check(abs(picture.width - width * scale) <= scale and abs(picture.height - height * scale) <= scale,
+                   f"the app fills the screen in {name}: it says {width:.0f}x{height:.0f} points at {scale}x, and the screen is {picture.width}x{picture.height}")
+        seen = middle(picture, clear, scale)
+        if wrong := fault(seen):
+            if own := self.phone.own_fault(20):
+                raise EmulatorFailure(f"{self.name}: the game's picture is {wrong} in {name}, but Android's own Settings are {own} too")
+            raise GameFailure(f"{self.name}: the app says that it draws, but its picture is {wrong} in {name}, where Android's own Settings show")
+        self.check(flying is None or right, f"{name} has {'flight' if flying else 'a menu'}'s buttons over it")
+        if flying:
+            # All of the test's flights are there: 0.76 of the middle and more in every right picture so far, and the rest scenery and clouds.
+            self.check((shown := outdoors(seen)) > 0.5, f"{name} shows White Sands' sky and ground, not {shown:.0%} of them")
+        self.checks += 1
+        return seen
+
+    def moves(self, name, seconds=10):
+        """The picture changes as the game goes on, rather than one frame staying on the screen."""
+        first = self.still(name, flying=True)
+        until = time.monotonic() + seconds
+        while True:
+            time.sleep(1)
+            now = self.still(f"{name}-later", flying=True)
+            changed = ImageChops.difference(first, now).convert("L").point(lambda each: 255 if each else 0).histogram()[255] / (now.width * now.height)
+            if changed > 0.02:
+                self.checks += 1
+                return
+            if time.monotonic() > until:
+                raise GameFailure(f"{self.name}: the app draws, but its picture stands still: {name} and {name}-later are the same")
+
+    def touch(self, *points, seconds=0.0):
+        """A tap at a point, or a drag from one to another over so long, in the app's points."""
+        scale = self.screen()[2]
+        pixels = [str(round(part * scale)) for point in points for part in point]
+        if len(points) == 1:
+            self.phone.adb("shell", "input", "touchscreen", "tap", *pixels)
+        else:
+            self.phone.adb("shell", "input", "touchscreen", "swipe", *pixels, str(round(seconds * 1000)))
+
+    def key(self, name):
+        self.phone.adb("shell", "input", "keyevent", f"KEYCODE_{name}")
+
+    def pace(self):
+        """How often the game drew, by its record: said, and no reason to fail, as it is the machine's and not a phone's."""
+        found = re.findall(r"^[0-9.]+ frames n=(\d+) ", self.session(), re.MULTILINE)
+        if found:
+            say(f"{self.name}: {sum(map(int, found)) / len(found):.0f} frames a second on this machine's emulator, which says nothing of a phone's speed")
+
+
+def hold(phone, turned, roll, back):
+    """Holds the phone in the air: which landscape it is in, 1 or -1, the screen turned clockwise by roll and tilted back from upright by back, in degrees."""
+    roll, back = math.radians(roll), math.radians(back)
+    # The way up, as the screen has it: across it to the right, up it, and out of it. A screen turned clockwise has up to its left.
+    right, up, out = -math.sin(roll) * math.cos(back), math.cos(roll) * math.cos(back), math.sin(back)
+    # Android's axes are the body's, which is taller than wide. In the first landscape its right side is up, and its top is to the left.
+    x, y = (up, -right) if turned == 1 else (-up, right)
+    # At rest, an accelerometer measures what holds the phone up.
+    phone.adb("emu", "sensor", "set", "acceleration", ":".join(f"{9.81 * part:.4f}" for part in (x, y, out)))
+
+
+# The parts of the test, each by itself.
+
+
+def flight(phone, out):
+    """A flight by a made-up tilt, with sound: drawn, recorded and read, and the app ends by itself."""
+    run = Run(phone, out, "flight", "--theatre=white_sands", "--skip-intro", "--throttle-up=25", "--simulate-tilt=wave", "--telemetry=on", "--seconds=30")
+    try:
+        run.recorded(r"flight speed=[1-9]", "that the aircraft flies")
+        run.moves("flight")
+        run.ended(60)
+        run.answered()
+        session = run.session()
+        run.recorded(r"context scene=white_sands:flying:cockpit:cpu ", "a flight drawn by the processor")
+        run.recorded(r"stick source=made_up ", "the tilt it is flown by")
+        run.recorded(r"device model=\S+ kind=Android ", "the device")
+        run.recorded(r"layout screen=\d+x\d+ ", "the screen")
+        run.recorded(r"end$", "its end")
+        # Drawn slowly, it may lean to one side throughout; what counts is that the tilt rolls it one way and then the other.
+        rolls = [float(each) for each in re.findall(r"^[0-9.]+ flight .* roll=(-?[0-9.]+)", session, re.MULTILINE)]
+        turns = [(after - before + 180) % 360 - 180 for before, after in zip(rolls, rolls[1:])]
+        # An emulator may show as little as a frame a second, and what lies between two readings of the roll is then cut short.
+        sticks = [int(each) for each in re.findall(r"^[0-9.]+ stick source=made_up x=(-?\d+)", session, re.MULTILINE)]
+        run.check(sticks and max(sticks) > 5000 and min(sticks) < -5000, "the tilt moves the stick both ways")
+        run.check(turns and max(turns) > 1 and min(turns) < -1, f"the aircraft rolls both ways, not {rolls}")
+        run.wait(r"^PCM output: ", 5, "sound")
+        run.pace()
+        return run.checks
+    finally:
+        run.close()
+
+
+def menus(phone, out):
+    """A finger, a keyboard and Android's Back in the menus."""
+    run = Run(phone, out, "menus", "--skip-intro", "--telemetry=on", "--no-music", "--seconds=600")
+    try:
+        time.sleep(2)
+        run.still("menu")
+        _, _, _, (left, top, across, down) = run.screen()
+        # A third of the way across and three quarters down is one of the main menu's lines, from a small phone to a tablet.
+        run.touch((left + across * 0.32, top + down * 0.76))
+        tapped = run.recorded(r"touch control=item held=[0-9.]+ page=menu item=(\d+)$", "that a finger tapped a line of the menu")
+        page = run.recorded(r"context scene=menu:(?!menu )(\S+) ", "the page behind it").group(1)
+        say(f"menus: a finger on line {tapped.group(1)} opened {page}")
+        run.still(f"menu-{page}")
+        run.key("BACK")
+        run.wait_scene(r"menu:menu$", "Back leads to the main menu")
+        run.key("DPAD_DOWN")
+        run.key("ENTER")
+        run.wait_scene(r"(?!menu:menu$)", "a keyboard chooses a line of the menu")
+        run.check(run.pid() != "", "the app runs on")
+        return run.checks
+    finally:
+        run.close()
+
+
+def controls(phone, out):
+    """The sliders and the guns under a finger, in an aircraft on the ground, and Back, which opens the menu."""
+    run = Run(phone, out, "controls", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--no-music", "--seconds=600")
+    try:
+        number = r"([\d.]+)"
+        place = " ".join([number] * 4)
+        found = run.wait(rf"^flight controls: of {number}x{number} points, throttle {place}, idle at {number}, full {number} above, rudder {place}, guns {place}", 30,
+                         "place of the flight controls")
+        _, _, left, _, width, _, idle, travel, rudder_left, rudder_top, rudder_width, rudder_height, guns_left, guns_top, guns, _ = map(float, found.groups())
+        time.sleep(1)
+        run.still("controls", flying=True)
+        top_edge(run)
+        middle = rudder_top + rudder_height / 2
+        run.touch((rudder_left + rudder_width / 2, middle), (rudder_left + rudder_width * 0.85, middle), seconds=1.5)
+        run.recorded(r"slide control=rudder left=0\.00 right=0\.[5-9]\d* held=", "that the rudder went right")
+        run.recorded(r"flight .* rudder=-[1-9]\d*$", "that the aircraft had it")
+        run.touch((guns_left + guns / 2, guns_top + guns / 2))
+        run.recorded(r"touch control=gun held=", "the touch on the guns")
+        thumb = left + width / 2
+        run.touch((thumb, idle - travel / 2), (thumb, idle - travel / 2 + 70), seconds=1.5)
+        run.recorded(r"slide control=brakes held=", "that the brakes were pulled")
+        run.recorded(r"flight .* brakes=1 ", "that the aircraft had them")
+        run.touch((thumb, idle), (thumb, idle - travel * 0.6), seconds=1.5)
+        # The slide on the brakes is one of the throttle's too, from 20 to 20.
+        opened = int(run.recorded(r"slide control=throttle from=20 to=(?!20 )(\d+) held=", "that the throttle opened").group(1))
+        run.check(100 <= opened <= 140, f"six tenths of the throttle's way sets it to about 120, not {opened}")
+        run.key("BACK")
+        run.wait_scene(r"menu:menu$", "Back opens the menu")
+        run.still("controls-menu", flying=False)
+        run.check(run.pid() != "", "and doesn't leave the game")
+        return run.checks
+    finally:
+        run.close()
+
+
+def top_edge(run):
+    """MORE near its upper edge, where a low screen has it in the strip that Android watches for a swipe: every tap reaches it, and a swipe from there does no harm."""
+    run.wait(r"^MORE: ", 15, "place of MORE")
+    left, top, width, _ = map(float, re.findall(r"^MORE: (.*)", run.log(), re.MULTILINE)[-1].split())
+    edge = (left + width / 2, top + 3)
+    run.check(run.screen()[1] >= 375 or edge[1] < 24, f"on a low screen it is in Android's strip, not {edge[1]:.0f} points down")
+    # Four taps open the pop-out and close it, twice over, and the swipe ends off the button, which leaves it closed.
+    for touches in range(1, 6):
+        if touches < 5:
+            run.touch(edge)
+        else:
+            run.touch(edge, (edge[0], top + 150), seconds=0.4)
+        until = time.monotonic() + 15
+        while (known := len(re.findall(r"^[0-9.]+ touch control=more held=", run.session(), re.MULTILINE))) < touches and time.monotonic() < until:
+            time.sleep(0.5)
+        run.check(known == touches, f"{'the swipe' if touches == 5 else f'tap {touches}'} reaches MORE: it had {known} touches")
+        if touches == 1:
+            # The pop-out covers much of the scenery, so this is only kept to be looked at.
+            run.phone.picture().save(run.out / "controls-more.png")
+    run.still("controls-swiped", flying=True)
+    since = run.session().split(" touch control=more ", 1)[1]
+    others = re.findall(r"^[0-9.]+ ((?:touch|slide) control=(?!more )\S+|app .*|context .*)", since, re.MULTILINE)
+    run.check(not others, f"it works nothing else, and the flight is neither paused nor left: {'; '.join(others)}")
+
+
+def tilt(phone, out):
+    """The phone's own sensors: turned clockwise as the player sees it, the aircraft rolls right, in both landscapes."""
+    checks = 0
+    for turned, name, orientation in ((1, "tilt", "landscape right"), (-1, "tilt-turned-over", "landscape left")):
+        hold(phone, turned, 0, 40)
+        time.sleep(2)
+        run = Run(phone, out, name, "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--no-sound", "--no-music", "--seconds=600")
+        try:
+            run.wait(rf"^screen: .*, {orientation}, mounted ", 10, f"{orientation} screen")
+            run.recorded(r"tilt event=centre cause=flight ", "that the tilt is centred")
+            run.still(name, flying=True)
+            for roll in (20, -20):
+                hold(phone, turned, roll, 40)
+                time.sleep(3)
+                stick = int(run.recorded(r"stick source=tilt x=(-?\d+) ", "a stick held by the tilt").group(1))
+                run.check(stick * roll > 0 and abs(stick) > 3000, f"{orientation}, turned {roll} degrees clockwise, the stick is to that side, not {stick}")
+                say(f"{name}: turned {roll} degrees clockwise, the stick is at {stick}")
+        finally:
+            run.close()
+        checks += run.checks
+    hold(phone, 1, 0, 40)
+    return checks
+
+
+def away(phone, out):
+    """The player leaves the game in flight for the home screen and comes back, Android changes its look, and then ends the game in the background."""
+    hole = "com.android.internal.display.cutout.emulation.hole"
+    run = Run(phone, out, "away", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--seconds=600")
+    try:
+        run.recorded(r"context scene=white_sands:flying:", "a flight")
+        before = run.pid()
+        run.key("HOME")
+        run.recorded(r"app state=background$", "that the app was left")
+        frames = len(re.findall(r" frames n=", run.session()))
+        time.sleep(4)
+        run.check(len(re.findall(r" frames n=", run.session())) == frames, "nothing is drawn while the app is away")
+        run.start()
+        run.recorded(r"app state=foreground$", "that the player came back")
+        run.wait_scene(r"menu:menu$", "the flight is paused")
+        run.check(run.pid() == before, "the app went on, rather than started again")
+        time.sleep(1)
+        run.still("came-back", flying=False)
+        run.key("BACK")
+        run.wait_scene(r"white_sands:flying:", "the flight goes on")
+        run.still("flies-on", flying=True)
+        # A change of the system's look, after which Android makes an activity anew that hasn't said it needn't be: the flight would be lost.
+        phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", hole)
+        run.wait(r"^screen: (\d+)x\d+ points at [\d.]+x, clear (?:[1-9]\d*,\d+ |0,\d+ (?!\1x))", 15, "a screen with a hole for a camera")
+        time.sleep(3)
+        run.check(run.pid() == before and run.log().count("screen drawn with ") == 1, "the game goes on as Android's look changes")
+        run.key("HOME")
+        time.sleep(3)
+        phone.adb("shell", "am", "kill", PACKAGE)
+        time.sleep(2)
+        run.check(run.pid() == "", "Android can end the app in the background")
+        run.check(run.session().rstrip().endswith("app state=background"), "all that was recorded was kept")
+        saved = phone.adb("shell", "run-as", PACKAGE, "ls", "files/saves").split()
+        run.check(bool(saved), "the careers are kept")
+        return run.checks
+    finally:
+        phone.ask("shell", "cmd", "overlay", "disable", "--user", "0", hole)
+        run.close()
+
+
+PARTS = {part.__name__: part for part in (flight, menus, controls, tilt, away)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--parts", default=",".join(PARTS), help=f"which to play, of {', '.join(PARTS)}")
+    parser.add_argument("--screen", default="1080x2400@420", help="the phone's screen, as mounted: its pixels, and how many of them there are to an inch")
+    given = parser.parse_args()
+    parts = given.parts.split(",")
+    screen = re.fullmatch(r"(\d+)x(\d+)@(\d+)", given.screen)
+    sdk = Path(os.environ.get("ANDROID_HOME", ""))
+    problem = (f"there is no part {', '.join(set(parts) - set(PARTS))}" if set(parts) - set(PARTS) else "--screen is WIDTHxHEIGHT@DENSITY" if not screen
+               else f"there is no {given.apk}" if not given.apk.is_file() else "ANDROID_HOME names no SDK with an emulator" if not (sdk / "emulator" / "emulator").is_file()
+               else f"{given.out} has files in it already" if given.out.exists() and any(given.out.iterdir()) else "")
+    if problem:
+        print(problem, file=sys.stderr)
+        return UNUSABLE
+    out = given.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    # What isn't reached counts as neither passed nor failed, and never as passed.
+    results = {part: {"result": "not played"} for part in parts}
+    phone = None
+    status = 0
+    try:
+        phone = Emulator(out, sdk)
+        phone.make(*map(int, screen.groups()))
+        try:
+            phone.boot()
+        except EmulatorFailure as trouble:
+            say(f"{trouble}: tried once more")
+            phone.stop()
+            phone.boot()
+        phone.install(given.apk)
+        for part in parts:
+            began = time.monotonic()
+            try:
+                checks = PARTS[part](phone, out)
+                results[part] = {"result": "passed" if checks else "not played", "checks": checks, "seconds": round(time.monotonic() - began)}
+            except GameFailure as failure:
+                results[part] = {"result": "failed", "why": str(failure), "seconds": round(time.monotonic() - began)}
+                print(f"::error::{failure}", flush=True)
+                try:
+                    phone.picture().save(out / f"{part}-failed.png")
+                except EmulatorFailure:
+                    pass
+                status = GAME_FAILED
+            say(f"{part}: {results[part]}")
+    except GameFailure as failure:
+        print(f"::error::{failure}", flush=True)
+        status = GAME_FAILED
+    except EmulatorFailure as failure:
+        print(f"::error::The emulator failed, which says nothing of the game: {failure}", flush=True)
+        status = status or EMULATOR_FAILED
+    finally:
+        if phone:
+            phone.stop()
+            shutil.rmtree(phone.home, ignore_errors=True)
+    if status == 0 and any(each["result"] != "passed" for each in results.values()):
+        print("::error::Not every part was played", flush=True)
+        status = GAME_FAILED
+    (out / "results.json").write_text(json.dumps({"status": status, "parts": results}, indent=2) + "\n")
+    say({0: "every part passed", GAME_FAILED: "the game failed", EMULATOR_FAILED: "the emulator failed"}[status])
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

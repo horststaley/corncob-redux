@@ -1,0 +1,150 @@
+# Corncob Redux on Android
+
+The whole game, menus, campaigns, missions, COBWORKS, the mall and sound
+included, on Android phones and tablets, flown by tilting the device. It is
+built from the same sources as the PC and Mac games, and shares the phones' app
+with the iPhone: how the tilt flies, where the buttons are and what a finger on
+them does are one and the same, in plain C++, in [ports/ios/src](../ios/src).
+What is Android's own is in [src/](src) and [java/](java).
+
+It needs Android 11 or later, on a 64-bit ARM device with OpenGL ES 3. The
+picture is drawn by the processor so far, in the original's look; the GPU's
+modern looks come later.
+
+The app asks for no permission, not even the internet's: nothing about you or
+your play leaves the device.
+
+## Installing
+
+The app isn't in Google Play. It is a test build, an APK that you install
+yourself:
+
+1. On GitHub, open the newest successful run of the
+   [Android workflow](../../.github/workflows/android.yml) and download
+   **corncob-redux-android**, for which you need to be signed in. Unzip it to
+   get `Corncob.apk`.
+2. Get the file onto the device, and open it there. Android asks whether the
+   app you opened it with, such as Files, may install apps: allow it, and
+   confirm. Or, from a computer with Android's platform tools and USB debugging
+   on in the device's developer options: `adb install Corncob.apk`.
+
+**Updating.** Android updates an app only with one signed by the same key. This
+repository holds no signing key, so each of GitHub's builds is signed with a
+debug key made for it alone, and a newer one doesn't install over an older one.
+Remove the old app first; as you do, Android asks whether to keep the app's
+data, and a build with another key can't use what is kept, so **your careers go
+with the old app**. Builds you make on one computer share that computer's debug
+key, and update one another with everything kept.
+
+A debug key also means that the build says nothing of who made it. Take it from
+this repository's own workflow runs, and from nowhere else.
+
+## Playing
+
+Hold the device in landscape, either way up. The tilt, the buttons, the menus
+and what a game controller's buttons do are the iPhone's: see
+[Playing](../ios/README.md#playing) there. What is different:
+
+- **Back**, the gesture or the button, does what Escape does: it opens the menu
+  from flight, and leads from a page of the menu to the one before it. It never
+  leaves the game. For that, go to the home screen, or choose to quit in the
+  menu.
+- The back gesture isn't taken from the sliders and buttons at the screen's
+  edges, as far as Android lets an app ask for that.
+- The system's bars are hidden: swipe from an edge to see them.
+- The buttons stay clear of camera holes, round corners and the edges that
+  Android's own gestures need, but for the top edge of a low screen, where there
+  is no height to spare.
+- Leaving the game, a call, or pulling down the notifications pauses the flight
+  and lets go of everything held. The sound stops while you are away or another
+  app has it.
+- There is no **SEND** button: sessions that **LOG** records stay on the device,
+  in `Android/data/io.github.horststaley.corncobredux/files/telemetry`, where a
+  computer can read them.
+
+A screen of 60, 90 or 100 Hz has a new frame at every refresh. One of 120, 144
+or 165 Hz has one at every second refresh, and one of 240 Hz at every fourth: as
+few as still make about 60 a second, if the device keeps up.
+
+## Building
+
+[build-apk.sh](build-apk.sh) builds the APK on Linux or a Mac:
+
+```sh
+ANDROID_HOME=~/Android/Sdk ports/android/build-apk.sh build-android
+adb install build-android/Corncob.apk
+```
+
+It needs CMake 3.30+, Ninja, a JDK from version 17 on, `zip`, and Android's SDK
+with the platform `android-36`, build tools from version 36 on and the NDK,
+version 30 or later. It installs none of them: they come under Google's licence,
+which is yours to accept. There is no Gradle and no library but what the NDK and
+Android itself give. `build-android/symbols` has the libraries with the names
+that a crash's calls are told by, for `ndk-stack` or `llvm-symbolizer`; a
+session's record of a crash names the library by its build ID.
+
+## Testing
+
+What is plain C++ is checked on every platform by the desktop build's tests:
+`android_parts` and `android_fingers` for Android's own parts, and those that
+begin with `ios_` for what the phones share.
+
+[emulator-test.py](emulator-test.py) plays the app itself on an emulated phone,
+by Android's own touches, keys, sensors and Home button, and checks what it did
+by its log, the session it records and stills of the screen:
+
+```sh
+ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.apk played
+```
+
+| Part | What is played |
+| --- | --- |
+| `flight` | A flight by a made-up tilt, with sound; its session is read by [read-telemetry.py](../ios/read-telemetry.py). Android was answered within four seconds throughout: it ends an app that keeps it waiting for five. |
+| `menus` | A finger, a keyboard and Back in the menus. |
+| `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, and Back. |
+| `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
+| `away` | The home screen and back, a camera's hole that Android puts into the screen in flight, and Android ending the app in the background. |
+
+It needs the emulator, the system image
+`system-images;android-35;default;x86_64`, a processor that the emulator may use
+(KVM on Linux) and Pillow. It ends with 1 if the game failed, and with 3 if the
+emulator did, which says nothing of the game; a part that wasn't played is never
+counted as passed. An app that never drew is told from one that says it draws while
+its picture is black, one colour or standing still: the test looks at the middle
+of the picture, where no button is, and at Android's own Settings, which tell
+whether the emulator can draw at all. [emulator-test-checks.py](emulator-test-checks.py) checks that
+on a stand-in for the SDK.
+
+An emulator shows whether the game works, and not how fast a phone runs it or
+how the tilt feels in the hand. Any speed it says is that computer's.
+
+The game runs on a thread of its own ([game_thread.h](src/game_thread.h)), and
+Android's main thread only hands it the touches, keys and sensors as they come:
+Android ends an app whose main thread doesn't answer for five seconds. The main
+thread waits for the game only as the app is left, until its surface is let go of
+and all is written, for two seconds at the most in all.
+
+The game in turn never waits for the system without a limit. Android may hold up
+the screen, the GPU or the sound for as long as it likes, so each has a thread of
+its own, and the game goes on without one that is late: a frame that isn't on the
+screen after a quarter of a second is no longer waited for. The log and the
+session's record say so, in a `wait` line, `what=screen late=0.25`, and how long
+it took once it is over, `what=screen took=1.52`. `what=game` is a frame of the
+game's own, or anything else it does, that took over a second.
+
+The game's picture and the buttons over it are two surfaces, which Android puts
+on the screen each when it is ready. So where a flight begins or a menu opens,
+the first frames wait until the screen has taken the new buttons' drawing, for
+two seconds at most (`what=buttons late=2.00`): no scene shows under another's
+buttons.
+
+The [workflow](../../.github/workflows/android.yml) builds the APK and plays
+every part for each pull request that touches the game or this port. It uses
+Linux machines alone, and no Mac.
+
+The app takes the iPhone app's [launch options](../ios/README.md#launch-options),
+separated by spaces, from `adb`, as it is a debuggable build:
+
+```sh
+adb shell "am start -n io.github.horststaley.corncobredux/.GameActivity -e arguments '--theatre=white_sands --simulate-tilt=wave'"
+```

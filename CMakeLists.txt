@@ -27,6 +27,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
 else()
   set(CORNCOB_IOS OFF)
 endif()
+# The Android app, built with the NDK's Clang: see ports/android.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+  set(CORNCOB_ANDROID ON)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  # The same arithmetic on every processor, and as on a PC: no fused multiply-adds.
+  add_compile_options(-ffp-contract=off)
+else()
+  set(CORNCOB_ANDROID OFF)
+endif()
 # The Metal renderer, which the iOS app draws its modern looks with; on macOS, for the capture tool alone, which must
 # then be built with Apple's Clang throughout.
 option(CORNCOB_METAL "Build the Metal renderer" ${CORNCOB_IOS})
@@ -36,8 +45,8 @@ if(CORNCOB_METAL)
   endif()
   enable_language(OBJCXX)
 endif()
-# Apple's Clang builds against libc++, which lacks a little of the C++26 library that the game uses.
-if(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+# Apple's Clang and the NDK's build against libc++, which lacks a little of the C++26 library that the game uses.
+if((APPLE OR CORNCOB_ANDROID) AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options("$<$<COMPILE_LANGUAGE:CXX,OBJCXX>:SHELL:-include \"${PROJECT_SOURCE_DIR}/ports/ios/include/libcxx_compat.h\">")
 endif()
 
@@ -59,7 +68,7 @@ if(CORNCOB_STATIC_RUNTIME)
   endif()
 endif()
 
-if(NOT CORNCOB_IOS)
+if(NOT CORNCOB_IOS AND NOT CORNCOB_ANDROID)
 find_package(Boost 1.85 CONFIG REQUIRED COMPONENTS program_options)
 find_package(OpenGL REQUIRED)
 # EGL, for headless GPU captures and tests, is looked for on its own: asking FindOpenGL for it would make the GLVND
@@ -89,7 +98,7 @@ if(APPLE)
     endif()
   endforeach()
 endif()
-endif() # NOT CORNCOB_IOS
+endif() # NOT CORNCOB_IOS AND NOT CORNCOB_ANDROID
 
 FetchContent_Declare(miniaudio
   URL https://codeload.github.com/mackron/miniaudio/tar.gz/f40cf03f80cdb7e741d43e53b7e706e8c1394bcf
@@ -441,6 +450,8 @@ target_link_libraries(corncob_audio PUBLIC corncob_core PRIVATE nuked_opl3 cornc
 
 if(CORNCOB_IOS)
   add_subdirectory(ports/ios)
+elseif(CORNCOB_ANDROID)
+  add_subdirectory(ports/android)
 else()
 add_library(corncob_platform STATIC
   src/platform/window_mode.cpp
@@ -504,7 +515,7 @@ else()
 endif()
 
 install(TARGETS corncob RUNTIME DESTINATION . COMPONENT Runtime BUNDLE DESTINATION . COMPONENT Runtime)
-endif() # CORNCOB_IOS
+endif() # CORNCOB_IOS, CORNCOB_ANDROID
 
 if(BUILD_TESTING)
   function(corncob_check target test_name)
@@ -693,17 +704,36 @@ if(BUILD_TESTING)
     ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad.h ports/ios/src/touch_game.h ports/ios/src/launch_options.h
     ports/ios/src/tilt.h ports/ios/src/walking_tilt.h ports/ios/src/weapon_outline.cpp ports/ios/src/weapon_outline.h)
   set_source_files_properties(ports/ios/src/pad.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The Android app's own parts that are plain C++: its keys, its controllers, its threads, and how the buttons are drawn.
+  corncob_check(android_checks android_parts)
+  target_sources(android_checks PRIVATE ports/android/src/android_keys.cpp ports/android/src/android_keys.h ports/android/src/gamepad.cpp ports/android/src/gamepad.h
+    ports/android/src/pad_drawing.cpp ports/android/src/pad_drawing.h ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp
+    ports/ios/src/pad.cpp ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
+    ports/android/src/game_thread.cpp ports/android/src/game_thread.h ports/android/src/pad_record.cpp ports/android/src/pad_record.h
+    ports/android/src/side_thread.cpp ports/android/src/side_thread.h)
+  target_include_directories(android_checks PRIVATE ports/ios/src)
+  target_link_libraries(android_checks PRIVATE Threads::Threads)
+  # And what its sensors and its display tell the shared app: Aristotle's spec for ports/android/src, tried.
+  corncob_check(android_facts_checks android_facts)
+  set(android_facts ports/android/src/device_motion.cpp ports/android/src/frame_pacer.cpp ports/android/src/screen_area.cpp)
+  target_sources(android_facts_checks PRIVATE ${android_facts} ports/android/src/device_motion.h ports/android/src/exact_sums.h ports/android/src/frame_pacer.h
+    ports/android/src/screen_area.h ports/ios/src/screen_turn.cpp ports/ios/src/tilt.c)
+  target_include_directories(android_facts_checks PRIVATE ports/ios/src)
+  set_source_files_properties(${android_facts} ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The phones' whole app, with the real game drawn by the processor, on a phone that is made up, with
-  # tests/no_renderer/port_renderer.h in place of ports/ios/include/port_renderer.h and its Metal. Where there is POSIX, as
+  # tests/no_renderer/port_renderer.h in place of ports/ios/include/port_renderer.h and its Metal, or of Android's, which is
+  # ports/android/include/port_renderer.h . Where there is POSIX, as
   # its sessions' record needs.
   if(NOT WIN32)
     corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app "${PROJECT_SOURCE_DIR}/ports/ios")
     target_sources(phone_app_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/flight_controls.cpp ports/ios/src/launch_options.cpp ports/ios/src/made_up_tilt.cpp
       ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
       ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp src/metal/chip_watch.cpp
-      tests/no_renderer/port_renderer.h)
+      ports/android/src/fingers.cpp ports/android/src/fingers.h tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
+    # Fingers as Android tells of them.
+    add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers)
     # Walking by tilt, on a screen each way up and each way mounted.
     foreach(mounted IN ITEMS right left turned turned-over)
       add_test(NAME ios_phone_app_walk_${mounted} COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" ${mounted})

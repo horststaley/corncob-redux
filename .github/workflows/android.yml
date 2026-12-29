@@ -1,0 +1,126 @@
+name: Android
+
+# The Android app, ports/android, built from the game's own sources into a test APK, which is kept as an artifact, and
+# played on an emulated phone by its own touches, keys and sensors: see ports/android/README.md. It needs no Mac.
+on:
+  push:
+    branches: [master]
+    paths: &build_paths
+      - 'src/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'assets/**'
+      - 'ports/android/**'
+      # The phones' app is shared with the iPhone's.
+      - 'ports/ios/src/**'
+      - 'ports/ios/include/**'
+      - 'ports/ios/read-telemetry.py'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths: *build_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  app:
+    name: android / app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install what the build needs
+        run: |
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ninja-build python3-pil shellcheck zip
+      - name: Check the scripts
+        run: |
+          shellcheck ports/android/build-apk.sh
+          ports/android/emulator-test-checks.py
+      # The image's newest NDK, whose C++ library has the most of C++26.
+      - name: Build
+        run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ports/android/build-apk.sh build-android ${{ github.run_number }}
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-android
+          path: build-android/Corncob.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload the libraries with their names, for reading a crash
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-android-symbols
+          path: build-android/symbols
+          if-no-files-found: error
+          retention-days: 7
+
+  # Parts that don't depend on each other, each on an emulator of its own.
+  emulator:
+    name: android / emulator (${{ matrix.name }})
+    needs: app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: flight and tilt
+            folder: flight-tilt
+            parts: flight,tilt
+            screen: 1080x2400@420
+          - name: touches and leaving
+            folder: touches-leaving
+            parts: menus,controls,away
+            # 800x360 points, a common size that is low enough for the buttons to need the top's edge.
+            screen: 1080x2400@480
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: corncob-redux-android
+          path: app
+      - name: Install Pillow
+        run: |
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
+          .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends python3-pil
+      # Under the licences that GitHub's image comes with: with nobody to answer, a new one to accept fails the step.
+      - name: Install the emulator
+        run: |
+          .github/scripts/retry.sh "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-35;default;x86_64' < /dev/null | tr '\r' '\n' | grep -v '%' || true
+          test -x "$ANDROID_HOME/emulator/emulator"
+          test -d "$ANDROID_HOME/system-images/android-35/default/x86_64"
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # A run that the emulator failed says nothing of the game, and is made once more. One that the game failed is not.
+      - name: Play
+        run: |
+          status=0
+          ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} || status=$?
+          if (( status == 3 )); then
+            echo "::warning::The emulator failed, so the test is run once more"
+            status=0
+            ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}-again" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} || status=$?
+          fi
+          exit "$status"
+      - name: Upload what was played
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-android-${{ matrix.folder }}
+          path: played
+          if-no-files-found: error
+          retention-days: 14
