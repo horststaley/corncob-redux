@@ -1183,6 +1183,24 @@ void turning_round_checks() {
           before = rate;
         }
       }
+      // The same straight on to the other side, and back and forth, slowly or fast, turns the pilot there about as fast.
+      for(double const push : {20.0, 32.0, 45.0, 57.0}) {
+        for(double const lean : {3.0, 4.0, 5.0}) {
+          for(double const over : {0.25, 0.5, 0.8}) {
+            tilting hand{device, {0, 0, 0}, geometry};
+            hand.follow(moving({0, 0, 0}, {-side * push, 0, side * lean}, over), 3);
+            double const one{hand.follow(moving({-side * push, 0, side * lean}, {}, 1), 1) * side};
+            double at{side};
+            for(double const held_for : {2.0, 0.4, 0.2, 2.0}) {
+              hand.follow(moving({-at * push, 0, at * lean}, {2 * at * push, 0, -2 * at * lean}, over), over + held_for);
+              at = -at;
+              double const other{hand.follow(moving({-at * push, 0, at * lean}, {}, 1), 1) * at};
+              require(one > 20 && std::abs(other - one) < 3,
+                      std::format("a lean of {:.0f} with a swing of {:.0f} over {} s turned the pilot {:+.1f} degrees a second, and then to the other side {:+.1f}", lean, push, over, one, other));
+            }
+          }
+        }
+      }
       // Turned round, by little or much, either way, and a moment later held with a lean that alone turns nothing.
       for(double const turn : {-90.0, -40.0, -25.0, -19.0, -15.0, -10.0, 10.0, 15.0, 19.0, 25.0, 40.0, 90.0}) {
         for(double const lean : {2.5, 3.5, 4.5}) {

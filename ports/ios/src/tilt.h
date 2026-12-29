@@ -65,9 +65,11 @@ typedef struct {
 #define TILT_SWING_ZONE_DEGREES 2.0
 #define TILT_SWING_GAIN 2.8
 #define TILT_SWING_LEAN_DEGREES 1.0
-/* Its centre follows the device at this many degrees a second while the tilt turns nothing, and is held still while it
-   turns the pilot, so that a tilt held never fades. */
+/* Its centre follows the device at the first number of degrees a second while the tilt turns nothing, or at the second while the
+   device also swings no faster than that itself, and is held still while the tilt turns the pilot, so that a tilt held never
+   fades. The lean the device rests at follows its roll at the second too, while it is at that centre and still. */
 #define TILT_SWING_FOLLOW 4.0
+#define TILT_SWING_STILL_FOLLOW 15.0
 /* A tilt leans the device by at least so many degrees and this share of its swing, if a moment later. A swing beyond that for
    longer than so many seconds, or at all with a lean to the other side, is the player turning round, or was measured wrongly,
    and the centre follows what is beyond it, at so many degrees a second. Once it has followed more than so many degrees, the
@@ -104,10 +106,10 @@ typedef struct {
 /* How the device has swung about the vertical on foot. One that is all zeros is reset. */
 typedef struct {
   double swung;     /* From the swing's centre, in degrees, positive clockwise from above. */
-  double rest;      /* The roll the device rested at when it last was at that centre, in radians, */
+  double rest;      /* The roll the device rests at when it is at that centre, in radians, */
   int rested;       /* and whether it has. */
   double beyond;    /* For how many seconds the swing has been more than the lean accounts for, */
-  double followed;  /* how many degrees of that the centre has followed, */
+  double followed;  /* how many degrees of that the centre has followed, negative for how many it may before they count, */
   int turned_round; /* and whether all of the swing is the player turning round. */
   int way;          /* Over the face, the way the tilt turns the pilot, 1 right and -1 left, or 0, */
   int leant;        /* and to which side of its rest the device leaned as that began. */
