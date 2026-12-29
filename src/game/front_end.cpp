@@ -913,7 +913,7 @@ void front_end::command(interface_command const command) {
       pilot_index = (pilot_index + (command == interface_command::up ? count - 1 : 1)) % count;
     } else if(grouped_options()) {
       step_options(command == interface_command::up ? -1 : 1);
-    } else if(at_home()) {
+    } else if(at_home() || paused()) {
       step_home(command == interface_command::up ? -1 : 1);
     } else {
       unsigned int const count{choice_count()};
@@ -1194,9 +1194,14 @@ bool front_end::take_map() {
   /// Map instructions return to the original retained session before entering its independent observer loop
   return std::exchange(pending_map, false);
 }
-void front_end::show_menu() {
+void front_end::show_menu(world::theatre const *const flown_over) {
   /// The native helper flow can return to a retained flight without recreating its world
   if(page == interface_page::flight) session_running = true;
+  flight_aim.clear();
+  if(flown_over && !(flown && (flown->editing || flown->two_players || !flown->recording.empty()))) {
+    auto const left{resources::survey_airfield(*flown_over, world::airfield_count).objectives};
+    flight_aim = left == 0 ? "No objectives left. Fly home and land." : flown_over->training ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
+  }
   page = menu_before = interface_page::menu;
   selection = 0;
 }
@@ -1360,6 +1365,10 @@ void front_end::render(render::framebuffer &target) const {
     render_missions(target);
   } else if(at_home()) {
     render_home(target);
+  } else if(paused()) {
+    render_paused(target);
+  } else if(page == interface_page::quit_confirmation && fills_screen()) {
+    render_ending_sortie(target);
   } else if(page == interface_page::more) {
     render_more(target);
   } else if(page == interface_page::leaving) {
@@ -1499,6 +1508,7 @@ void front_end::choose_beside(int const by) {
   /// Left and right between the boxes beside each other on the main menu, the columns, and the two answers. Nothing is beside
   /// the box for two players, under both columns
   int const count{static_cast<int>(choice_count())};
+  if(paused() && (selection == 1 || selection == 2)) selection = 3 - selection;
   if(at_home() && selection != 0) selection = selection % 2 == 0 ? selection - 1 : selection + 1;
   if(page == interface_page::leaving) selection = static_cast<unsigned int>((static_cast<int>(selection) + count + by) % count);
   if(page == interface_page::more && selection < more_choices) selection = (selection + more_choices / 2) % more_choices;
@@ -1705,7 +1715,7 @@ bool front_end::any_key_continues() const {
     return false;
   }
 }
-std::optional<std::string> front_end::tap(double const x, double const y) {
+std::optional<std::string> front_end::tap(double const x, double const y, double const held) {
   /// On an original page a place between things to tap goes to the nearest, if that is near, and one where two meet to the one
   /// it starts. Other words beside one do nothing, so that a tap on a question isn't its answer. A page of buttons, which has no
   /// such words, takes a tap only on them
@@ -1731,13 +1741,14 @@ std::optional<std::string> front_end::tap(double const x, double const y) {
     return "any";
   }
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
+  if(answer == menu_spot::tapped::acts_if_brief && held > longest_tap) return std::nullopt;
   ++acted;
   if(auto const *const choice{std::get_if<unsigned int>(&act)}) {
     if(page == interface_page::mission) focus(interface_page::missions);
     bool const shown{selection == *choice};
     list_top = first_shown();
     selection = *choice;
-    if(answer == menu_spot::tapped::acts || (answer == menu_spot::tapped::shows_first && shown)) accept();
+    if(answer == menu_spot::tapped::acts || answer == menu_spot::tapped::acts_if_brief || (answer == menu_spot::tapped::shows_first && shown)) accept();
     return std::to_string(*choice);
   }
   if(auto const *const letter{std::get_if<char>(&act)}) {
@@ -2063,6 +2074,7 @@ void front_end::character(uint32_t const codepoint) {
   std::string_view shortcuts;
   switch(page) {
   case interface_page::menu:
+    if(paused()) shortcuts = "roce";
     if(!session_running) shortcuts = at_home() ? "fmpor" : two_player_pad ? "dcthsomvpixw" : "dcthsomvpix";
     break;
   case interface_page::more:
@@ -2070,6 +2082,9 @@ void front_end::character(uint32_t const codepoint) {
     break;
   case interface_page::leaving:
     shortcuts = codepoint == 'y' || codepoint == 'Y' || codepoint == 'n' || codepoint == 'N' ? "yn" : "xs";
+    break;
+  case interface_page::quit_confirmation:
+    if(fills_screen()) shortcuts = "ek";
     break;
   case interface_page::campaigns:
     shortcuts = "eopdbihtr";
@@ -2215,6 +2230,7 @@ void front_end::finish_sortie(sortie_statistics const &result, pilot_record cons
 }
 std::optional<launch_request> front_end::take_launch() {
   /// Consume launch requests once so the main loop can replace its owned session safely
+  if(pending_launch) flown = pending_launch;
   return std::exchange(pending_launch, std::nullopt);
 }
 bool front_end::in_flight() const noexcept {

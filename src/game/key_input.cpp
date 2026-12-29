@@ -82,7 +82,7 @@ void activate_control(key_state &state, control_id const id) {
     break;
   case control_id::pause:
     if(match_over(state)) game.press(action::pause);                            // Another match begins.
-    else state.front.show_menu();
+    else state.front.show_menu(&game.world());
     break;
   case control_id::bomb:
     game.press(action::drop_bomb);
@@ -349,7 +349,7 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   }
   if(key == keys::escape) {
     if(match_over(state)) front.leave_sortie();
-    else front.show_menu();
+    else front.show_menu(&game->world());
     return;
   }
   if(key == keys::function(1)) {

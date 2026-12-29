@@ -63,17 +63,22 @@ double unit_of(menu_place const &menu) {
 }
 
 graphics::menu_screen fill_screen(double const width, double const height, menu_place const &area) {
+  /// Its letters are as large as an original page's beside the buttons, whose places these pages have for their own
   auto const menu{lay_out_menus(area).menu};
   double const unit{unit_of(menu)};
   if(unit <= 0.0) return {};                                                   // The app's view has no size yet.
   auto units{[&](double const points){return static_cast<int>(std::lround(points / unit));}};
+  auto within{[&](double const points){return static_cast<int>(points / unit);}};
   return {
-    .height{static_cast<int>(menu.height / unit)},
-    .left{units(menu.left + menu.width / 2) - 320},
-    .top{units(menu.top)},
+    .height{within(area.height)},
+    .left{units(area.left)},
+    .top{units(area.top)},
     .across{units(width)},
     .down{units(height)},
     .thumb{static_cast<int>(std::ceil(thumb / unit))},
+    .width{within(area.width)},
+    .aside{static_cast<int>(std::ceil((menu.left - area.left) / unit))},
+    .below{static_cast<int>(std::ceil((area.height - menu.height) / unit))},
   };
 }
 

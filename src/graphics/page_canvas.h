@@ -54,6 +54,10 @@ public:
   void card(box const &area, bool chosen);
   // Words centred down on middle, from, about or up to x.
   void text(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour, align side = align::left);
+  // Words with a backslash before the letter that stands for them, which shows in yellow.
+  void lettered(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour);
+  // A triangle pointing right, larger than the font's.
+  void arrow(int left, int middle, render::rgba_pixel colour);
 };
 
 } // namespace corncob::graphics

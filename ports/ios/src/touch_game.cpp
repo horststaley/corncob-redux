@@ -984,7 +984,7 @@ void touch_game::leave() {
   s.end_record();
   s.held_keys.reset();
   s.menu->cancel();
-  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
+  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu(&s.game->world());
   s.game->suspend_clock();
   // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
   if(!s.front->in_flight()) s.observe(s.previous_time, hands{});

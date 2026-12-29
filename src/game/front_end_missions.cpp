@@ -225,11 +225,14 @@ void front_end::render_missions(render::framebuffer &target) const {
   using graphics::page_canvas;
   using enum page_canvas::size;
   using enum page_canvas::align;
-  page_canvas canvas{target, menu_font, page_screen};
+  page_canvas canvas{target, menu_font, page_area()};
   auto const places{lay_out_list()};
   auto const [tabs_top, tabs_foot, top, pitch, rows, foot]{places};
   draw_heading(canvas, tabs_top / 2, "Missions", pilot_in_short());
   draw_tabs(canvas, places, {"Training", "Earth", "Other Worlds", "Practice"}, mission_tabs, shown_tab());
+  // What a screen has over a window's width, the two share.
+  int const width{page_area().width};
+  int const panel{380 + (width - 640) / 2};
   unsigned int const chosen{chosen_mission()};
   unsigned int const length{list_length()};
   unsigned int const first{first_shown()};
@@ -237,7 +240,7 @@ void front_end::render_missions(render::framebuffer &target) const {
   unsigned int const end{std::min(first + static_cast<unsigned int>(rows), length)};
   for(unsigned int n{first}; n < end; ++n) {
     int const y{top + static_cast<int>(n - first) * pitch};
-    page_canvas::box const area{8, y, 368, y + pitch - 4};
+    page_canvas::box const area{8, y, panel - 12, y + pitch - 4};
     int const halfway{(area.top + area.bottom) / 2};
     canvas.fill(area, n == chosen ? page_canvas::chosen_paper : page_canvas::paper);
     canvas.outline(area, n == chosen && !on_buttons ? page_canvas::white : page_canvas::line);
@@ -249,11 +252,11 @@ void front_end::render_missions(render::framebuffer &target) const {
     canvas.text(44, halfway, training_tab ? "Training mission" : mission_choices[n].world->title, label, n == chosen ? page_canvas::yellow : page_canvas::white);
     spot(area, n, menu_spot::tapped::shows_first);
   }
-  draw_scrolling(canvas, 372, places, first, end, length);
-  canvas.outline({380, top, 632, foot}, page_canvas::yellow);
-  canvas.outline({383, top + 3, 629, foot - 3}, page_canvas::yellow);
-  int constexpr inner{392};
-  int constexpr edge{622};
+  draw_scrolling(canvas, panel - 8, places, first, end, length);
+  canvas.outline({panel, top, width - 8, foot}, page_canvas::yellow);
+  canvas.outline({panel + 3, top + 3, width - 11, foot - 3}, page_canvas::yellow);
+  int const inner{panel + 12};
+  int const edge{width - 18};
   int const columns{(edge - inner) / canvas.letter(small)};
   std::string_view const name{training_tab ? "Training mission" : mission_choices[chosen].world->title};
   canvas.text(inner, top + 20, name, static_cast<int>(name.size()) * canvas.letter(label) > edge - inner ? small : label, page_canvas::white);
@@ -303,8 +306,9 @@ void front_end::render_missions(render::framebuffer &target) const {
   if(training_tab) {
     button({inner, others, edge, others_foot}, 1, "More...", small, 'm');
   } else {
-    button({inner, others, 504, others_foot}, 1, "Airfield", small, 'a');
-    button({510, others, edge, others_foot}, 2, "More...", small, 'm');
+    int const half{(edge - inner - 6) / 2};
+    button({inner, others, inner + half, others_foot}, 1, "Airfield", small, 'a');
+    button({edge - half, others, edge, others_foot}, 2, "More...", small, 'm');
   }
   draw_keys(canvas, "Arrows and Enter, or click   Left/Right: campaign", "Esc: back");
 }

@@ -34,8 +34,8 @@ struct menu_layout {
 // narrow for that a row along the foot.
 menu_layout lay_out_menus(menu_place const &area);
 
-// That whole screen, so wide and high, as the pages that fill it are drawn: what they say where the menu is, and nothing
-// to tap less than 44 points high.
+// That whole screen, so wide and high, as the pages that fill it are drawn: what they say on all of that part, less the
+// settings' where those show, and nothing to tap less than 44 points high.
 graphics::menu_screen fill_screen(double width, double height, menu_place const &area);
 // How many points each of its units is.
 double unit_of(menu_place const &menu);

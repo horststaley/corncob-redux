@@ -609,7 +609,7 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = state.mouse_captured = false;
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu();
+      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu(&state.game->world());
     }
   });
   glfwSetCharCallback(window.get(), [](GLFWwindow *const window, unsigned int const codepoint){

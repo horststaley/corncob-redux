@@ -20,6 +20,7 @@
 #include "resources/cockpit_mask.h"
 #include "resources/radio_messages.h"
 #include "world/training.h"
+#include "world/world.h"
 
 namespace corncob::game {
 
@@ -125,6 +126,7 @@ struct menu_spot {
     acts,
     shows_first,                                                               // Shows the choice beside the list, and takes it once shown.
     shows,
+    acts_if_brief,                                                             // Not for a finger that rested on it.
   };
   int left;
   int top;
@@ -269,6 +271,8 @@ private:
   unsigned int outcome_index{0};
   std::string selected_theatre;
   std::optional<launch_request> pending_launch;
+  std::optional<launch_request> flown;                                         // The flight begun last, if the menus launched it.
+  std::string flight_aim;                                                      // What a paused one is for, if known.
   std::optional<launch_request> prepared_launch;
   std::optional<world::theatre> prepared_world;
   std::vector<saved_theatre> saved_theatres;
@@ -332,16 +336,24 @@ private:
   };
   page_list lay_out_list() const noexcept;
   int page_foot() const noexcept;
+  graphics::menu_screen page_area() const noexcept;                            // What of the screen the page has for what it says.
+  bool shows_back() const noexcept;
+  int heading_height() const noexcept;
   // What the pages that fill the screen share.
   void spot(graphics::page_canvas::box const &area, decltype(menu_spot::act) act, menu_spot::tapped answer = menu_spot::tapped::acts) const;
   void draw_heading(graphics::page_canvas &canvas, int middle, std::string_view heading, std::string_view aside) const;
+  void draw_choice(graphics::page_canvas &canvas, graphics::page_canvas::box const &area, unsigned int index, std::string_view name, std::string_view about, bool first = false, menu_spot::tapped answer = menu_spot::tapped::acts) const;
+  void draw_frame(graphics::page_canvas &canvas, int foot) const;
+  std::array<graphics::page_canvas::box, 5> lay_out_boxes(int top, int foot, int apart) const noexcept;
   void draw_tabs(graphics::page_canvas &canvas, page_list const &places, std::array<std::string_view, 4> const &names, std::string_view letters, unsigned int chosen) const;
   void draw_scrolling(graphics::page_canvas &canvas, int x, page_list const &places, unsigned int first, unsigned int end, unsigned int length) const;
   void draw_keys(graphics::page_canvas &canvas, std::string_view keys, std::string_view escape) const;
   std::string pilot_in_short() const;
+  std::string mission_name(std::string_view theatre, std::optional<unsigned int> airfield) const;
   void render_missions(render::framebuffer &target) const;
   // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
   bool at_home() const noexcept;
+  bool paused() const noexcept;                                                // In a flight's menu, unless it is the original's.
   bool fills_screen(interface_page which) const noexcept;
   void step_home(int by);
   // On a phone's screen, where nothing but Exit, once answered, closes the app.
@@ -349,6 +361,9 @@ private:
   void leave_game();
   bool grouped_options() const noexcept;
   void render_home(render::framebuffer &target) const;
+  void render_paused(render::framebuffer &target) const;
+  void render_ending_sortie(render::framebuffer &target) const;
+  std::string flight_name() const;
   void render_more(render::framebuffer &target) const;
   void render_leaving(render::framebuffer &target) const;
   void render_notice(render::framebuffer &target) const;
@@ -411,8 +426,10 @@ public:
   // Returns how many it moved, either way.
   int drag(int rows);
   // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
-  // number, a key's name, or "any" where any key goes on; none where there is nothing to tap.
-  std::optional<std::string> tap(double x, double y);
+  // number, a key's name, or "any" where any key goes on; none where there is nothing to tap, or something that ends the
+  // sortie was held for longer than a tap that is meant.
+  static double constexpr longest_tap{1.0};
+  std::optional<std::string> tap(double x, double y, double held = 0);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
@@ -442,7 +459,8 @@ public:
   void begin_flight();
   void finish_editing();
   void finish_two_players();
-  void show_menu();
+  // Pauses a flight in its menu, which tells what is left to do in its world.
+  void show_menu(world::theatre const *flown_over = nullptr);
   void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield);
   void show_current_score(sortie_statistics const &result, bool training = false);
   void show_boss();

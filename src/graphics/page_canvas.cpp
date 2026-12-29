@@ -40,5 +40,16 @@ void page_canvas::text(int const x, int const middle, std::string_view const wor
   int const from{left + x * detail - (side == align::left ? 0 : side == align::middle ? wide / 2 : wide)};
   canvas.text(from, top + middle * detail - 8 * each, words, colour, static_cast<unsigned int>(each));
 }
+void page_canvas::lettered(int x, int const middle, std::string_view const words, size const letters, render::rgba_pixel const colour) {
+  auto const mark{words.find('\\')};
+  auto const before{words.substr(0, mark)};
+  text(x, middle, before, letters, colour);
+  x += static_cast<int>(before.size()) * letter(letters);
+  text(x, middle, words.substr(mark + 1, 1), letters, yellow);
+  text(x + letter(letters), middle, words.substr(mark + 2), letters, colour);
+}
+void page_canvas::arrow(int const left, int const middle, render::rgba_pixel const colour) {
+  for(int n{0}; n != 24; ++n) fill({left + n, middle - 16 + n * 2 / 3, left + 1 + n, middle + 16 - n * 2 / 3}, colour);
+}
 
 } // namespace corncob::graphics

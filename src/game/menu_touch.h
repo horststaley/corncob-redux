@@ -32,6 +32,8 @@ private:
   std::optional<view> shown;                                                   // As last seen, whose drawing the player touches; none before the first.
   unsigned int acts{0};                                                        // The front end's, but for what else acts while something is held.
   int scrolled{0};
+  double pressed_at{0};
+  double seen_at{0};                                                           // The latest frame.
 
   view current() const;
   // Whether the page is the one last seen.

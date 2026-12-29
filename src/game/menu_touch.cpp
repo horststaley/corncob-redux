@@ -25,12 +25,14 @@ bool menu_touch::follow() {
 
 void menu_touch::frame(double const now) {
   /// Every page settles before it takes a tap, as one meant for the page before may still be on its way
+  seen_at = now;
   if(follow()) return;
   pointer.opened(now, shown && shown->page == interface_page::flight ? menu_pointer::settling_after_flight : menu_pointer::settling);
   shown = current();
 }
 
 void menu_touch::press(render::frame_point const at, double const now) {
+  pressed_at = now;
   if(follow() && shown->page != interface_page::flight) pointer.press(at.x, at.y, now, front.drag_row());
 }
 
@@ -46,7 +48,7 @@ std::optional<menu_gesture> menu_touch::release(render::frame_point const at) {
   move(at);
   menu_gesture gesture{.page{front.current_page()}, .item{}, .rows{std::exchange(scrolled, 0)}};
   if(!pointer.release(at.x, at.y)) return gesture.rows == 0 ? std::nullopt : std::optional{gesture};
-  gesture.item = front.tap(at.x, at.y).value_or("none");
+  gesture.item = front.tap(at.x, at.y, seen_at - pressed_at).value_or("none");
   return gesture;
 }
 
