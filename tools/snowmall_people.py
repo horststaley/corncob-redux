@@ -7,7 +7,7 @@ import math
 
 from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREEN, LIGHT_RED, RED, WHITE, YELLOW
 
-FIR, BRICK, STONE, SNOW = 3, 5, 6, 13     # As make_snowmall.py's palette sets them.
+FIR, BRICK, STONE = 3, 5, 6               # As make_snowmall.py's palette sets them.
 SKINS = [STONE, BRICK, LIGHT_RED]
 COATS = [RED, BLUE, FIR, DARK_GREY, LIGHT_BLUE, BRICK, YELLOW]
 ALIENS = [LIGHT_GREEN, LIGHT_BLUE, LIGHT_GREEN, YELLOW, LIGHT_GREEN, LIGHT_RED]
@@ -229,6 +229,16 @@ def grotto(model, near=True):
                 middle, up = side * 78, 62
                 model.polygon(colour, [(42.5, middle + side * r * math.cos(a), up + r * math.sin(a)) for a, r in ((turn, 12.5), (nxt, 12.5), (nxt, 7.5), (turn, 7.5))])
         little_tree(model, -26, side * 88, 8, 62)
+
+
+def candy_post(model):
+    """A striped post beside the line to Santa."""
+    for band in range(4):
+        model.box((-1.2, -1.2, band * 5), (1.2, 1.2, band * 5 + 5), RED if band % 2 else WHITE)
+
+
+def candy_post_far(model):
+    model.polygon(RED, [(0, -1.2, 0), (0, 1.2, 0), (0, 1.2, 20), (0, -1.2, 20)])
 
 
 def little_tree(model, x, y, z, tall):

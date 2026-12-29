@@ -609,12 +609,12 @@ def named(name, at, width, colours, door, over, blob, goods, back=YELLOW, posts=
 
 SHOPS = {
     'candies': {'name': 'C\'S CANDIES', 'at': (-51.5, -64), 'width': 20, 'front': candies, 'far': candies_far},
-    'pizza': named('PIZZA THE MOON', (-68.7, -64), 13.5, (BLUE, (YELLOW, RED), RED, WHITE), FIR, pizza_moon, YELLOW, slice_of_moon, WHITE, posts=152),
+    'pizza': named('PIZZA THE MOON', (-68.7, -64), 13.5, (BLUE, (YELLOW, RED), RED, WHITE), FIR, pizza_moon, YELLOW, slice_of_moon, WHITE, posts=148),
     'crabapple': named('CRABAPPLE', (34.5, -197.5), 16, (FIR, (RED, WHITE), WHITE, RED), RED, crab_apple, LIGHT_RED, screen),
     'hermits': named('HERMITS', (75, -190), 12.5, (LIGHT_BLUE, (WHITE, LIGHT_BLUE), BLUE, WHITE), BLUE, hermit, BRICK, bag),
     'rolling': named('ROLL-X', (84.3, -199.3), 12.5, (DARK_GREY, (RED, LIGHT_GREY), RED, WHITE), RED, rolling_clock, WHITE, clock),
     'sparkles': named('SPARKLES CUPCAKES', (-41, -185), 14, (LIGHT_BLUE, (LIGHT_RED, WHITE), WHITE, RED), RED, sparkling_cupcake, LIGHT_RED, small_cupcake),
-    'saucer_cycle': named('SAUCER CYCLE', (-52.8, 106), 13, (BLUE, (LIGHT_GREEN, BLUE), BLACK, LIGHT_GREEN), DARK_GREY, saucer_cycle, LIGHT_GREY, weight),
+    'saucer_cycle': named('SAUCER CYCLE', (-52.8, 106), 13, (BLUE, (LIGHT_GREEN, BLUE), BLACK, LIGHT_GREEN), DARK_GREY, saucer_cycle, LIGHT_GREY, weight, posts=152),
     'lava': named('BACIO DI LAVA', (-39.7, 106), 13, (BRICK, (RED, YELLOW), RED, YELLOW), RED, lava_cone, BRICK, cone),
     'flamingo': named('FLAMINGO\'S', (-32, 159), 16, (FIR, (LIGHT_RED, WHITE), WHITE, RED), BRICK, flamingo, LIGHT_RED, plate),
     'shuttle': named('SHAKE SHUTTLE', (150, 196), 14, (DARK_GREY, (RED, WHITE), BLACK, WHITE), RED, shake_shuttle, WHITE, cup),

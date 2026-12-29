@@ -860,11 +860,11 @@ def stand(site, name, at, heading, z=0.0):
     site.scenery.place(name, (at[0] * SCALE, at[1] * SCALE, z), heading)
 
 
-def shopper_model(site, look, step=None):
+def shopper_model(site, look, step=0):
     """A shopper's model, standing or a step either way."""
     look %= SHOPPERS
-    return figure(site, f'shopper_{look}', 'a shopper in a winter coat', partial(people.shopper, look=look, step=step or 0), partial(people.shopper_far, look=look),
-                  FAR_FIGURE, partial(people.shopper_distant, look=look), {None: '', 0: '', -1: '_left', 1: '_right'}[step])
+    return figure(site, f'shopper_{look}', 'a shopper in a winter coat', partial(people.shopper, look=look, step=step), partial(people.shopper_far, look=look),
+                  FAR_FIGURE, partial(people.shopper_distant, look=look), {0: '', -1: '_left', 1: '_right'}[step])
 
 
 def child_model(site, look, hop=0):
@@ -913,12 +913,7 @@ def santas_pavilion(site):
             along -= length
         child(site, number * 5 + number // 6, at, ahead)
         if number % 2 and at[0] == LINE_X:
-            def post(model):
-                for band in range(4):
-                    model.box((-1.2, -1.2, band * 5), (1.2, 1.2, band * 5 + 5), RED if band % 2 else WHITE)
-            name = figure(site, 'candy_post', 'a striped post beside the line', post,
-                          lambda model: model.polygon(RED, [(0, -1.2, 0), (0, 1.2, 0), (0, 1.2, 20), (0, -1.2, 20)]), 300)
-            stand(site, name, (LINE_X - 1.1, at[1]), 90)
+            stand(site, figure(site, 'candy_post', 'a striped post beside the line', people.candy_post, people.candy_post_far, 300), (LINE_X - 1.1, at[1]), 90)
     # Over the roof's north edge, so that it is read coming down the long walk.
     tall = PAVILIONS['pavilion'][1]
     text, cell = 'VISIT SANTA', 4
