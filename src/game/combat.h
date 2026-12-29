@@ -169,6 +169,9 @@ public:
   unsigned int ammunition() const noexcept;
   unsigned int stored_objects() const noexcept;
   void observe_defences(quality_counts const &aaa, quality_counts const &kla);
+  weapon_supply const &supply() const noexcept {
+    return supplies[selected];
+  }
 };
 
 bool objects_overlap(world::placed_object const &a, world::placed_object const &b) noexcept;

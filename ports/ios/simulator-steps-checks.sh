@@ -3,15 +3,15 @@
 # a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
 # to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was paused, one whose app
 # crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app
-# as the receiver fails too, on made-up tries, and that the finger's places come out where they were meant on the menus, by
-# devicehubctl's arithmetic.
+# as the receiver fails too, on made-up tries, that the finger's places come out where they were meant on the menus, by
+# devicehubctl's arithmetic, and that nothing the app shows over the game clips, or has a mask, a shadow or a blur.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
 #
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches views)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -1360,6 +1360,14 @@ unanswered() {
   check "simulator-send.sh: only the step with the receiver failing takes a try with no answer" "$(grep -c '^ *await .*|0' "$send")" is 1
 }
 
+# What the app shows over the game is put together with every frame of it, so nothing there may need a picture of its own for
+# that: five labels clipped to their rounded corners made a frame wait 8 ms longer for the GPU.
+views() {
+  local costly='clipsToBounds|masksToBounds|maskView|\.mask\b|shadow(Opacity|Path|Radius)|UIVisualEffect|UIBlurEffect'
+  check "views: a view that clips is found" "$(grep -cE "$costly" <<< '  count.clipsToBounds = YES;')" is 1
+  check "views: none of the app's clips, or has a mask, a shadow or a blur" "$(grep -nE "$costly" "$(dirname "$0")"/src/*.mm)" is ""
+}
+
 # Where touches at places given to devicehubctl, for a screenshot WIDTH by HEIGHT, come out on the menu of the screen in
 # LINE: units across of its 640, and the percentage of the way down, of each. devicehubctl's part is its quarterTurns and
 # touchPoints, at the commit ios.yml names, with no turn of its own recorded; then the glass, as the iPhone stands in
@@ -1407,6 +1415,14 @@ touches() {
   check "touches: nor is one whose screenshot didn't come" "$(( $? != 0 ))" is 1
   python3 -I -c "$touch_places" "$screen" 2622 1206 > /dev/null 2>&1
   check "touches: nor is one whose menus have no known place" "$(( $? != 0 ))" is 1
+  # Flight's controls, as the app logs them on that iPhone, in points: the rudder's middle and to its right, the guns' middle,
+  # and up and down the throttle's track.
+  local controls='flight controls: of 874x402 points, throttle 70.0 60.0 60.0 313.0, idle at 309.0, full 229.0 above, rudder 146.0 203.7 180.0 52.0, guns 712.0 180.7 92.0 92.0'
+  check "touches: flight's controls are dragged and touched where the app says they are" \
+    "$(python3 -I -c "$flight_places" "$controls" | awk '{for(i = 1; i <= NF; ++i) printf "%.0f ", $i * (i % 2 ? 874 : 402)}')" \
+    is "236 230 299 230 758 227 100 194 100 265 100 309 100 172 "
+  python3 -I -c "$flight_places" "$screen" > /dev/null 2>&1
+  check "touches: and not at all by another line" "$(( $? != 0 ))" is 1
 }
 
 "$1"

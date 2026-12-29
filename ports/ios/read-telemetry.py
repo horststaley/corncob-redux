@@ -230,7 +230,28 @@ def summarise(session):
         table(rows, ["control", "presses", "mean held s", "longest s", "total s"])
     else:
         print("  no touch control pressed")
-    print("  never used: " + (", ".join(name for name in every if name not in presses) or "none"))
+    # Since GEN-262 the throttle and the rudder are sliders: each drag of them, and each pull of the throttle onto the brakes.
+    slides = collections.defaultdict(list)
+    for _, fields in session.kind("slide"):
+        slides[fields.get("control", "?")].append(fields)
+    drags = [(whole(fields.get("from")), whole(fields.get("to")), number(fields.get("held"))) for fields in slides["throttle"]]
+    if drags:
+        moved = [(was, now) for was, now, _ in drags if was != now]
+        print(f"  throttle slid {len(moved)} times, {sum(now > was for was, now in moved)} up and {sum(now < was for was, now in moved)} down, by "
+              f"{sum(abs(now - was) for was, now in moved) / 1.8 / max(len(moved), 1):.0f}% of its travel at a time; touched {len(drags)} times, "
+              f"{sum(held for _, _, held in drags):.1f} s in all")
+    pulls = slides["brakes"]
+    if pulls:
+        held = [number(fields.get("held")) for fields in pulls]
+        print(f"  brakes pulled {len(pulls)} times, {sum(held):.1f} s in all, the longest {max(held):.1f} s; steering with them "
+              f"{sum(number(fields.get('steer')) != 0 for fields in pulls)} times")
+    turns = slides["rudder"]
+    if turns:
+        furthest = [max(number(fields.get("left")), number(fields.get("right"))) for fields in turns]
+        moved = [far for far in furthest if far > 0]
+        print(f"  rudder slid {len(moved)} times, {sum(moved) / max(len(moved), 1):.0%} of the way over at a time, at full "
+              f"{sum(far >= 0.99 for far in moved)} times; touched {len(turns)} times, {sum(number(fields.get('held')) for fields in turns):.1f} s in all")
+    print("  never used: " + (", ".join(name for name in every if name not in presses and not slides[name]) or "none"))
     if popped:
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
               + (", ".join(f"{name} pressed {len(presses[name])} times" for name in popped if name in presses) or "nothing pressed"))
