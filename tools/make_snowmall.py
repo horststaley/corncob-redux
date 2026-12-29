@@ -926,10 +926,10 @@ def santas_pavilion(site):
 
 
 def christmas_tree(site):
-    """The tree in the plaza in front of Hermits, half its lights on and then the other half, with solid tiers."""
+    """The tree in the plaza in front of Hermits, half its lights on and then the other half, solid within its branches."""
     solid, _ = site.scenery.model('tree_tiers', 'what of the Christmas tree is solid')
-    for low, high, half in ((0, 80, 80), (80, 180, 62), (180, 330, 30)):
-        solid.solid((-half, -half, low), (half, half, high))
+    for low, high in people.tree_boxes():
+        solid.solid(low, high)
     stand(site, 'tree_tiers', TREE, 0)
     lit = [figure(site, f'tree_{lit}', 'the Christmas tree', partial(people.big_tree, lit=lit), partial(people.big_tree, lit=lit, sides=8, near=False), 1100)
            for lit in (0, 1)]
@@ -1013,14 +1013,14 @@ def walkers(site):
     for at in site.sat:
         assert not walled(at, 1.6), f'a table at {at} stands in a wall'
 
-    def check(points, clear=0.5):
+    def check(points):
         for a, b in zip(points, points[1:] + points[:1]):
             for step in range(int(math.dist(a, b) * 2) + 1):
                 t = step / (int(math.dist(a, b) * 2) + 1)
                 at = tuple(a[axis] + (b[axis] - a[axis]) * t for axis in (0, 1))
                 for other, room in crowded:
                     assert math.dist(at, other) >= room, f'a walker at {at} walks into what stands at {other}'
-                assert not walled(at, clear), f'a walker at {at} walks into a wall'
+                assert not walled(at, 0.5), f'a walker at {at} walks into a wall'
     number = 0
     for points, how_many in WALKS:
         check(points)
@@ -1035,7 +1035,7 @@ def walkers(site):
                 site.scenery.stroll([child_model(site, number), child_model(site, number, 2)], way, speed=pace * SCALE, start=start - 1.3, time=0.2)
             number += 1
     ring = [(TREE[0] + 7.6 * math.cos(turn * math.pi / 6), TREE[1] + 7.6 * math.sin(turn * math.pi / 6)) for turn in range(12)]
-    check(ring, 0.15)                     # Children are small, and the tree's own corners are bare air.
+    check(ring)
     for runner in range(3):
         site.scenery.stroll([child_model(site, runner * 2), child_model(site, runner * 2, 2)], [(x * SCALE, y * SCALE, 0) for x, y in ring],
                             speed=2.4 * SCALE, start=runner * 0.9, time=0.14)

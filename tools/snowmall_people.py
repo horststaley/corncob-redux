@@ -258,15 +258,35 @@ def little_tree(model, x, y, z, tall):
 TREE_TIERS = 6
 
 
-def big_tree(model, lit=0, tall=330, wide=92, sides=12, near=True):
+def tree_tier(tier):
+    """One of the big tree's tiers of branches: how high its foot and its top are, and how wide it is from the middle at each."""
+    step = 300 / (TREE_TIERS + 0.6)
+    low, half = 26 + tier * step, 92 * (1 - tier / (TREE_TIERS + 0.7))
+    return low, low + step * 1.5, half, half * 0.12
+
+
+def tree_boxes():
+    """What of the big tree is solid, as the low and high corners of boxes: the presents round its foot, and its tiers, within their branches."""
+    rounds = [(0, 26, 84)]
+    for tier in range(TREE_TIERS):
+        low, top, half, inner = tree_tier(tier)
+        for third in range(2):            # The next tier begins two thirds of the way up this one.
+            ends = [low + (top - low) * n / 3 for n in (third, third + 1)]
+            rounds.append((*ends, (half + (inner - half) * (third + 1) / 3) * math.cos(math.pi / 12)))
+    for low, high, away in rounds:
+        for turn in (math.pi / 8, math.pi / 4, math.pi * 3 / 8):
+            x, y = away * math.cos(turn), away * math.sin(turn)
+            yield (-x, -y, low), (x, y, high)
+
+
+def big_tree(model, lit=0, sides=12, near=True):
     """The plaza's tree: tiers of branches edged with snow, baubles, strings of lights, a star, and presents under it. `lit` picks which of the lights are
     on, 0 or 1."""
     block(model, (-10, -10, 0), (10, 10, 34), BRICK)
     block(model, (-60, -60, 0), (60, 60, 7), RED, top=WHITE)
-    step = (tall - 30) / (TREE_TIERS + 0.6)
     for tier in range(TREE_TIERS):
-        low, half = 26 + tier * step, wide * (1 - tier / (TREE_TIERS + 0.7))
-        top, inner = low + step * 1.5, half * 0.12
+        low, top, half, inner = tree_tier(tier)
+        step = (top - low) / 1.5
         turned = tier * math.pi / sides
         def corner(number, r, z, turned=turned):
             turn = number * 2 * math.pi / sides + turned

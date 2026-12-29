@@ -45,11 +45,13 @@ Two things are changed from the real place:
   foot, its doors many times a walker's height, as COBWORKS's shelves are.
 
 Every building is solid, with the plant and the glass house on the roofs, and so
-are Santa's stage and the lower branches of the Christmas tree. The
-pavilion and the two canopies over the walkways are solid roofs on posts: an
-aircraft can fly under them. No snow falls there, or under the shops' awnings and
-the big stores' canopies. Posts, awnings, canopies over doors, lanterns, other
-trees, tables, people and parked cars stop nothing.
+are Santa's stage, and the Christmas tree within its branches, with the presents
+round it. The thirteen shops with fronts of their own have solid windows, and what
+stands on their roofs is solid too. The pavilion and the two canopies over the
+walkways are solid roofs on posts: an aircraft can fly under them. No snow falls
+there, or under the shops' awnings and the big stores' canopies. Posts, awnings,
+canopies over doors, lanterns, other trees, tables, people and parked cars stop
+nothing.
 
 ## The shops
 

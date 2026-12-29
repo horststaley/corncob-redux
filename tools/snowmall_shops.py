@@ -61,18 +61,23 @@ class Front:
         half = text_rectangles(text, cell)[1] / 2
         self.model.text(text, colour, self.at(middle - half, top, depth), self.along, cell, one_sided=top <= self.tall)
 
-    def box(self, u0, u1, z0, z1, depth0, depth1):
-        """The low and high corners of a box in the world's axes, as solid boxes are given."""
-        corners = [self.at(u, z, depth) for u in (u0, u1) for z in (z0, z1) for depth in (depth0, depth1)]
-        return tuple(min(p[axis] for p in corners) for axis in range(3)), tuple(max(p[axis] for p in corners) for axis in range(3))
+    def solid(self, u0, u1, z0, z1, depth0, depth1):
+        """Makes a box on the wall solid. Solid boxes stand along the world's axes, so on a slanting wall it is in slices, each small enough that its own
+        box reaches no further out, nor past either end."""
+        slant = abs(self.along[0] * self.along[1])
+        slices = 1 if slant < 0.1 else math.ceil((u1 - u0) / 12)
+        wide = (u1 - u0) / slices
+        front = depth1 - wide * slant
+        side = (front - depth0) * slant
+        ends = [u0 + side + (u1 - u0 - side * 2) * number / slices for number in range(slices + 1)]
+        for a, b in zip(ends, ends[1:]):
+            corners = [self.at(u, z, depth) for u in (a, b) for z in (z0, z1) for depth in (depth0, front)]
+            self.model.solid(*(tuple(pick(p[axis] for p in corners) for axis in range(3)) for pick in (min, max)))
 
 
 def window_box(front, u0, u1):
-    """Keeps the player and the snow out of a window: in slices on a slanting wall, as boxes stand along the world's axes."""
-    slices = 1 if min(abs(front.along[0]), abs(front.along[1])) < 0.1 else math.ceil((u1 - u0) / 24)
-    for number in range(slices):
-        ends = [u0 + (u1 - u0) * n / slices for n in (number, number + 1)]
-        front.model.solid(*front.box(*ends, 0, 74, 0, 17))
+    """Keeps the player and the snow out of a window."""
+    front.solid(u0, u1, 0, 74, 0, 17)
     front.model.shelter([front.at(u, 74, depth) for u, depth in ((u0, 0), (u1, 0), (u1, 18), (u0, 18))])
 
 
@@ -188,7 +193,7 @@ def candies(front, half, shop, goods=True):
     peppermint(front, 172, 32, -6)
     for u in (-14, 14):
         front.panel(DARK_GREY, u - 2, u + 2, 134, 146, -7)
-    front.model.solid(*front.box(-60, 60, 134, 204, -10, -2))
+    front.solid(-60, 60, 134, 204, -10, -2)
     # The door, lit, with a wreath and a sign.
     front.panel(RED, *door, 0, 66, 3)
     front.panel(YELLOW, door[0] + 5, door[1] - 5, 5, 61, 3.6)
@@ -566,7 +571,7 @@ def named_front(front, half, shop, goods=True):
     if depth < 0:
         for u in (-12, 12):
             front.panel(DARK_GREY, u - 2, u + 2, 134, shop['posts'], -7)
-        front.model.solid(*front.box(-36, 36, 134, 214, -10, -2))
+        front.solid(-36, 36, 134, 214, -10, -2)
     for light in range(int(half // 10) if goods else 0):
         front.disc(SWEETS[light % 4], 5, -half + 10 + light * 20, 58.5, 34)
     front.panel(shop['door'], *door, 0, 66, 3)
