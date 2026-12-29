@@ -77,6 +77,9 @@ typedef struct {
    from the first sine of that lean on, and wholly from the second. */
 #define TILT_SWING_OVER_FROM 0.2
 #define TILT_SWING_OVER_FULL 0.4
+/* There a wheel's turn and a push to the same side lean the device to opposite sides, and only the swing tells them apart. So
+   once a tilt turns the pilot, no swing turns them the other way until the lean is back within so many degrees of its rest. */
+#define TILT_WAY_KEPT_DEGREES 2.0
 /* The fastest swing counted, in degrees a second, is about the most a gyroscope measures. */
 #define TILT_SWING_FASTEST 2000.0
 /* Turned to a side between these, how far back the device is held is taken less and less from it, and then wholly from the
@@ -100,6 +103,8 @@ typedef struct {
   double rest;      /* The roll the device rested at when it last was at that centre, in radians, */
   int rested;       /* and whether it has. */
   int turned_round; /* Whether the swing is the player turning round. */
+  int way;          /* Over the face, the way the tilt turns the pilot, 1 right and -1 left, or 0, */
+  int leant;        /* and to which side of its rest the device leaned as that began. */
 } tilt_swing;
 
 /* A tilt to a side on foot, in radians, positive to the right, and the part of it that the lean gives alone. */

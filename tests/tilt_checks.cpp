@@ -1063,6 +1063,24 @@ void two_ways_checks() {
       }
     }
   }
+  // Over the face, a side pushed away and held never turns the pilot the other way if the player then turns round, either way,
+  // though it may stop; and back at its rest, the tilt starts afresh.
+  for(double const back : {-50.0, -62.0, -75.0}) {
+    for(double const side : {1.0, -1.0}) {
+      for(double const round : {30.0, -30.0}) {
+        tilting hand{phone(TILT_LANDSCAPE_RIGHT), {0, back, 0}, geometry};
+        hold const pushed{0, back, 0, side * 25};
+        hand.follow(moving({0, back, 0}, {0, 0, 0, pushed.push}, 0.4), 1);
+        double const alone{hand.turned * side};
+        double const along{hand.follow(moving(pushed, {round, 0, 0}, 0.5), 3) * side};
+        require(alone > 10 && along >= 0, std::format("held {:.0f} back, pushed to one side the pilot turned {:+.1f} that way, and turning round by {:+.0f} then {:+.1f}", back, alone, round, along));
+        hold const turned{round, back, 0, pushed.push};
+        hand.follow(moving(turned, {0, 0, 0, -pushed.push}, 0.4), 12);
+        double const other{hand.follow(moving({round, back, 0}, {0, 0, 0, -pushed.push}, 0.4), 1) * side};
+        require(other < -10, std::format("held {:.0f} back, a push the other way after it turned the pilot {:+.1f}", back, other));
+      }
+    }
+  }
   // The owner's hold and tilt of the play this is for, made up: nearly upright, pushing one side away and then the other, with
   // a tenth as much lean. In no frame do the lean and the swing work against each other, and the pilot goes the way of the push.
   for(double const back : {4.0, 8.0, 16.0, 24.0}) {
@@ -1205,11 +1223,11 @@ void swing_checks() {
     };
     for(auto const &step : {odd_step{{odd, 0}, upright, 1, 0.01}, odd_step{{0.3, odd}, upright, 1, 0.01}, odd_step{{0.3, 0}, {odd, 0, 0}, 1, 0.01}, odd_step{{0.3, 0}, upright, odd, 0.01},
                             odd_step{{0.3, 0}, upright, 1, odd}, odd_step{{0.3, 0}, upright, 1, -0.01}, odd_step{{0.3, 0}, {0, 0, 0}, 1, 0.01}}) {
-      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .turned_round{1}};
+      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .turned_round{1}, .way{1}, .leant{1}};
       auto const none{tilt_walk_step(&swing, step.deflection, step.reference, TILT_LANDSCAPE_RIGHT, step.swung, step.seconds)};
-      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.turned_round == 0, "a tilt is made of no measurement");
+      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.turned_round == 0 && swing.way == 0 && swing.leant == 0, "a tilt is made of no measurement");
     }
-    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .turned_round{0}};
+    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .turned_round{0}, .way{0}, .leant{0}};
     require(tilt_walk_step(&broken, {0.3, 0}, upright, TILT_LANDSCAPE_RIGHT, 0, 0.01).tilt == 0 && broken.swung == 0, "a swing that is no number is kept");
   }
   require(tilt_swing_rate({0, 0, 0}, {1, 1, 1}) == 0, "a swing is made of no gravity");

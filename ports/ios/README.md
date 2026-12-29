@@ -99,9 +99,12 @@ So these do little or nothing:
 
 Turning round by 20 to 60 degrees while also leaning the phone 3 or 4 degrees to the
 side a push would is the same motion as a push, and turns you until you level it. Over
-your face, pushing a side away while also turning round that way by some 20 degrees or
-more ends as a turn of the wheel the other way does, and turns you that other way. If the
-phone rests well off level and turns you when you mean nothing, press **LEVEL**.
+your face, pushing the right side away while also turning round clockwise, as seen from
+above, by some 20 degrees or more is the same motion as a turn of the wheel to the left,
+and turns you left; so it is with the left side, the other way round. Turning round once
+the push already turns you may slow or stop that turn, but doesn't turn you the other way.
+
+If the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
 
 [aristotle-spec.md](src/aristotle-spec.md) still describes the turn as it was until
 GEN-273, by a swivel, one degree for one: all it says of `tilt_swivel_rate` and

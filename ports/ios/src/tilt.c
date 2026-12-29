@@ -192,7 +192,7 @@ static double between(double const value, double const low, double const high) {
 }
 
 static tilt_walk_tilt no_tilt(tilt_swing *const swing) {
-  tilt_swing const reset = {0.0, 0.0, 0, 0};
+  tilt_swing const reset = {0.0, 0.0, 0, 0, 0, 0};
   tilt_walk_tilt const none = {0.0, 0.0};
   *swing = reset;
   return none;
@@ -244,7 +244,16 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const most = TILT_SWING_GAIN * largest((leaned < leans ? leaned : leans) - TILT_SWING_LEAN_DEGREES, 0.0, 0.0);
   double const counted = largest(far - TILT_SWING_ZONE_DEGREES, 0.0, 0.0) * share;
   double const strength = swing->turned_round ? 0.0 : counted < most ? counted : most;
-  double const tilt = lean + side * strength;
+  double tilt = lean + side * strength;
+  double const moved = (deflection.roll - swing->rest) * to_degrees;
+  if(over == 0.0 || swing->leant * moved < TILT_WAY_KEPT_DEGREES) swing->way = swing->leant = 0;
+  if(swing->way != 0) {
+    /* No swing turns it round, as when the player turns round too: the lean that way is left, or none. */
+    if(tilt * swing->way < 0.0) tilt = lean * swing->way > 0.0 ? lean : 0.0;
+  } else if(over > 0.0 && fabs(tilt) > TILT_WALK_TURN_ZONE_DEGREES && fabs(moved) >= TILT_WAY_KEPT_DEGREES) {
+    swing->way = tilt > 0.0 ? 1 : -1;
+    swing->leant = moved > 0.0 ? 1 : -1;
+  }
   /* The centre stays while the tilt turns the pilot, or while the swing alone would, held in check by a lean the other way. */
   int const resting = share == 0.0 || (fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && strength <= TILT_WALK_TURN_ZONE_DEGREES);
   double const follow = (swing->turned_round ? TILT_SWING_ROUND_FOLLOW : resting ? TILT_SWING_FOLLOW : 0.0) * seconds;
