@@ -102,7 +102,7 @@ the phone rests well off level and turns you when you mean nothing, press **LEVE
 
 [aristotle-spec.md](src/aristotle-spec.md) still describes the turn as it was until
 GEN-273, by a swivel, one degree for one: all it says of `tilt_swivel_rate` and
-`tilt_swivel_step`, which are gone, and the zone, the curve and the saturation of
+`tilt_swivel_step`, which are gone, and the zone, its edge and the curve of
 `tilt_walk_turn`, no longer hold, as the wish changed.
 
 The arrow keys of a keyboard turn you too, at 90 degrees a second, and look up and
