@@ -681,11 +681,11 @@ pad_buttons every_pad_button(bool const sends) {
 - (corncob::ios::pad_slides)slides {
   if(CGRectIsNull(throttle_place)) steps_asked = 0;
   if(posed != corncob::ios::slides_shown::none && !throttle_view.hidden && !rudder_view.hidden && !throttle.touched()) {
-    // As fingers that went down, moved and stay there.
+    // As fingers that went down, moved and stay there; again after a new layout, which lets go, but the throttle opens once.
     NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
     bool const brakes{posed == corncob::ios::slides_shown::brakes};
     throttle.touch(0, 0, now);
-    throttle.move(0, brakes ? throttle_place.size.height : throttle_place.size.height * -0.4, now);
+    if(brakes || readings.throttle <= corncob::ios::idle_throttle) throttle.move(0, throttle_place.size.height * (brakes ? 1.0 : -0.4), now);
     if(!brakes && rudder.touch(0, now)) rudder.move(rudder_place.size.width);
   }
   auto const moved{throttle.frame(readings.throttle, readings.most, NSProcessInfo.processInfo.systemUptime)};
@@ -696,7 +696,7 @@ pad_buttons every_pad_button(bool const sends) {
   if(int const steps{std::exchange(steps_asked, 0)}; steps != 0) {
     asked.throttle = static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps * 20, static_cast<int>(corncob::ios::idle_throttle), static_cast<int>(corncob::ios::full_throttle)));
   }
-  // Felt at each tenth of the throttle, and as the brakes go on and off, unless the touch was lost.
+  // Felt at each ninth of the throttle, and as the brakes go on and off, unless the touch was lost.
   if(moved.setting && *moved.setting / 20 != readings.throttle / 20) [click selectionChanged];
   if(asked.brakes != felt_braking) [thud impactOccurred];
   felt_braking = asked.brakes;
@@ -782,6 +782,8 @@ pad_buttons every_pad_button(bool const sends) {
       if(throttle.touch(at.x, at.y, touch.timestamp)) on_throttle = touch;
       [click prepare];
     } else if([self onRudder:at]) {
+      if(rudder.value() != 0) continue;                                        // A finger that has it over keeps it; one that hasn't gives way.
+      [self dropRudder];
       if(rudder.touch(at.x, touch.timestamp)) on_rudder = touch;
     } else if(auto const *const key{[self keyAt:at]}) {
       fingers[touch] = {key->id, true, touch.timestamp, touch.timestamp};

@@ -212,7 +212,7 @@ that, and it grows again as the weapon cools. The guns and the cannon heat
 together, so they have the same number, and none with **Sustained gunfire** on,
 as nothing then limits them. At nought the button dims.
 
-On an iPhone you feel a light tap at each tenth of the throttle, as the brakes
+On an iPhone you feel a light tap at each ninth of the throttle, as the brakes
 go on and off, and as you press a weapon; iPads can't do that. VoiceOver names
 every control, and swiping up or down on the throttle moves it by a ninth.
 

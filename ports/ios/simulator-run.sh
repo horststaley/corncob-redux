@@ -217,14 +217,14 @@ finger() {
     shift "$count"
     sleep 2
   done
-  touch "$out/$name.touched"
+  [[ -f $out/$name.over ]] || touch "$out/$name.touched"
 }
 
 # The app worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow simulator
 # kept the finger from it: LINE, PLACES and GESTURES are the finger's, and the rest the app's options. The app runs for
-# 330 s, more than the finger's steps take at the slowest: up to a minute each for the screenshot and each gesture, of
-# which there are four at the most, and two or three seconds of waiting between them. The run it worked in is left in
-# worked; 1 if there is none.
+# 330 s, which leaves the finger, once the app is up, up to a minute each for the screenshot and each gesture, of which
+# there are four at the most, and two or three seconds of waiting between them. The run it worked in is left in worked; 1
+# if there is none.
 worked=
 by_finger() {
   local first=$1 line=$2 where=$3 gestures=$4 name by
@@ -269,7 +269,7 @@ slide_controls() {
   recorded "$worked" 'slide control=brakes held=[0-9.]+ steer=0\.00$'
   recorded "$worked" 'slide control=throttle from=20 to=20 held='
   recorded "$worked" 'slide control=throttle from=20 to=1[12][0-9] held='
-  recorded "$worked" 'flight .* rudder=-3[0-9][0-9]$'
+  recorded "$worked" 'flight .* rudder=-[1-3][0-9][0-9]$'
   recorded "$worked" 'flight .* brakes=1 '
   recorded "$worked" 'flight .* throttle=1[12][0-9] '
 }

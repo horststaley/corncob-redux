@@ -59,7 +59,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   UILabel *full;
   UILabel *brake;
   unsigned int shown_setting;
-  unsigned int shown_most;
+  unsigned int shown_most;                                                     // Full until told.
   double shown_pull;
   bool shown_braking;
   bool shown_held;
@@ -68,6 +68,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 - (instancetype)initWithFrame:(CGRect)frame {
   if((self = [super initWithFrame:frame])) {
     self.userInteractionEnabled = NO;
+    shown_most = corncob::ios::full_throttle;
     self.backgroundColor = shade();
     edge(self.layer);
     fill = [UIView new];
@@ -120,11 +121,12 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   CGFloat const width{self.bounds.size.width};
   CGFloat const at{[self heightOf:shown_setting]};
   CGFloat const idle{[self heightOf:corncob::ios::idle_throttle]};
-  fill.frame = CGRectMake(5, at, width - 10, std::max<CGFloat>(idle + places.knob / 2 - at, 0));
+  // Down to the mark, behind the knob; at idle there is none for a pulled knob to uncover.
+  fill.frame = CGRectMake(5, at, width - 10, at < idle ? idle + places.knob / 2 - at : 0);
   CGFloat const top{places.knob / 2 + 3};
-  CGFloat const most{shown_most == 0 ? top : [self heightOf:std::max(shown_most, corncob::ios::idle_throttle)]};
-  lost.frame = CGRectMake(5, top, width - 10, std::max<CGFloat>(most - top, 0));
-  move_knob(knob, CGPointMake(width / 2, at + shown_pull), springs);
+  lost.frame = CGRectMake(5, top, width - 10, std::max<CGFloat>([self heightOf:shown_most] - top, 0));
+  // Pulled, it is below idle even if a key has opened the throttle since.
+  move_knob(knob, CGPointMake(width / 2, shown_pull > 0 ? idle + shown_pull : at), springs);
 }
 
 - (void)showSetting:(unsigned int)setting most:(unsigned int)most pulled:(double)pulled braking:(bool)braking held:(bool)held {

@@ -57,18 +57,16 @@ void throttle_slider::lift(double const x, double const y, double const now) {
   move(x, y, now);
   brake(*held, false, now);
   held->lifted_at = now;
-  gone = std::exchange(held, std::nullopt);
+  // Of two that have lifted since the last frame, the one that dragged counts, rather than a tap after it.
+  if(!gone || !gone->dragging) gone = held;
+  held.reset();
 }
 
 std::optional<throttle_drag> throttle_slider::cancel(double const now) {
-  std::optional<throttle_drag> ended;
-  if(gone) ended = summary(*gone, gone->lifted_at);
-  if(held) {
-    brake(*held, false, now);
-    ended = summary(*held, now);
-  }
+  if(held) lift(held->x, held->y, now);
+  if(!gone) return std::nullopt;
+  auto const ended{summary(*gone, gone->lifted_at)};
   gone.reset();
-  held.reset();
   return ended;
 }
 

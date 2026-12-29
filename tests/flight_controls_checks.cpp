@@ -46,7 +46,9 @@ struct flown {
   unsigned int asked{0};                                                       // How many times the slider asked for a setting.
   std::optional<ios::throttle_drag> ended;
 
-  flown() {throttle.measure(travel);}
+  flown() {
+    throttle.measure(travel);
+  }
   void frame() {
     now += 1.0 / 60.0;
     auto const result{throttle.frame(engine, most, now)};
@@ -208,9 +210,21 @@ void check_lost() {
     check(quick.engine == 115, "the second of two fingers in a frame doesn't go on");
     quick.throttle.lift(40, 300, quick.now);
     quick.throttle.touch(40, 100, quick.now);
-    check(quick.throttle.cancel(quick.now).has_value(), "neither of two cancelled fingers is told of");
+    auto const cancelled{quick.throttle.cancel(quick.now)};
+    check(cancelled && cancelled->from == 130, "a tap cancelled after a drag is told of in its place");
     quick.frame();
     check(quick.engine == 115 && !quick.throttle.touched(), "one of two cancelled fingers moves the throttle");
+  }
+  // One that drags and lifts, and a tap after it, all before a frame: the drag counts.
+  {
+    flown quick;
+    quick.down(100);
+    quick.throttle.move(40, 100 - slider::slop - 20, quick.now);
+    quick.throttle.lift(40, 100 - slider::slop - 30, quick.now);
+    quick.throttle.touch(40, 300, quick.now);
+    quick.throttle.lift(40, 300, quick.now);
+    quick.frame();
+    check(quick.engine == 130 && quick.ended && quick.ended->to == 130, "a tap takes the place of the drag before it");
   }
   // Out past the slop and back between two frames is a drag, and counts the way back.
   {
