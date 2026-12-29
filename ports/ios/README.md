@@ -104,8 +104,8 @@ So these do little or nothing:
   **LEVEL** with it held 20 degrees or more past upright;
 - a turn of the wheel with the phone over your face, within about 10 degrees of flat,
   unless it is a wide one;
-- a tilt made very slowly where the lean alone does little: over more than 4 seconds
-  nearly upright, or more than 2 over your face, where the lean may even turn you the
+- a tilt made very slowly where the lean alone does little: over more than 3 seconds
+  nearly upright, or more than 1 or 2 over your face, where the lean may even turn you the
   other way: by a degree or two a second, or at up to some 50 for a turn of the wheel by
   90 degrees over 10 seconds;
 - both at once with the phone over your face, where they lean the phone to opposite
@@ -130,9 +130,10 @@ side pushed away may do little. Leaning about 55 to 70 degrees, looking up or do
 more than some 10 degrees turns you too.
 
 If the phone rests well off level and turns you when you mean nothing, press **LEVEL**.
-Resting only 3 or 4 degrees off, it may do so too after a push: bringing that back to such
-a lean can be the same motion as a push the other way, and turns you, at up to some 50
-degrees a second, until you level the phone.
+Resting only 3 or 4 degrees off, it may do so too after a push that hardly turned you, or
+that you bring back well past the middle: that can be the same motion as a push the other
+way, and turns you until you level the phone, mostly at up to 20 degrees a second, and at
+up to some 60 with the phone held nearly upright.
 
 [aristotle-spec.md](src/aristotle-spec.md) states what this turn should keep to, under
 `gen273/`, some of it more strictly than was meant. What it says of a swivel, one degree

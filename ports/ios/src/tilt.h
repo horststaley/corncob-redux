@@ -62,7 +62,7 @@ typedef struct {
    below is left, about 31 to 59 degrees back; beyond the first few degrees; and by no more than so many degrees for each
    degree of lean beyond the first, so that a small lean gives at most a gentle turn. */
 #define TILT_SWING_LEAST_SHARE 0.35
-#define TILT_SWING_ZONE_DEGREES 2.0
+#define TILT_SWING_ZONE_DEGREES 3.0
 #define TILT_SWING_GAIN 2.8
 #define TILT_SWING_LEAN_DEGREES 1.0
 /* The swing is kept up to so many degrees from its centre: enough for a wide push brought part of the way back to go on

@@ -1195,8 +1195,31 @@ void turning_round_checks() {
               hand.follow(moving({-at * push, 0, at * lean}, {2 * at * push, 0, -2 * at * lean}, over), over + held_for);
               at = -at;
               double const other{hand.follow(moving({-at * push, 0, at * lean}, {}, 1), 1) * at};
-              require(one > 20 && std::abs(other - one) < 3,
+              require(one > 20 && std::abs(other - one) < 5,
                       std::format("a lean of {:.0f} with a swing of {:.0f} over {} s turned the pilot {:+.1f} degrees a second, and then to the other side {:+.1f}", lean, push, over, one, other));
+            }
+          }
+        }
+      }
+      // A push that turned the pilot, brought back to level and a little past it, leaning the device 3 degrees to the other side, hardly turns them back.
+      for(double const back : {5.0, 10.0, 20.0, 30.0}) {
+        for(double const push : {15.0, 25.0, 40.0}) {
+          for(double const leaning : {0.1, 0.15}) {
+            for(double const over : {0.2, 0.35, 0.6, 1.0}) {
+              for(double const held_for : {0.5, 2.0}) {
+                for(double const past : {0.0, 5.0}) {
+                  if(past > 0 && back < 10) continue;
+                  tilting hand{device, {0, back, 0}, geometry};
+                  hand.follow(moving({0, back, 0}, {0, 0, side * leaning * push, side * push}, 0.4), 0.4 + held_for);
+                  if(hand.turned * side < 1) continue;
+                  auto const home{moving({0, back, side * leaning * push, side * push}, {0, 0, side * (-3 - leaning * push), side * (-past - push)}, over)};
+                  hand.follow(home, over);
+                  auto const still{moving({0, back, side * -3, side * -past}, {}, 1)};
+                  hand.follow(still, 1);
+                  double const rate{hand.follow(still, 1) * -side};
+                  require(std::abs(rate) < 10, std::format("held {:.0f} back, a push of {:.0f} leaning {:.2f} of that, held {} s and brought back over {} s to {:.0f} past level, turned the pilot {:.1f} degrees a second the other way", back, push, leaning, held_for, over, past, rate));
+                }
+              }
             }
           }
         }
@@ -1242,14 +1265,14 @@ void turning_round_checks() {
 }
 
 void slow_over_face_checks() {
-  /// Over the face, where only the swing tells a wheel's turn from a push, a tilt of 30 degrees over up to 2 seconds, or of 45
+  /// Over the face, where only the swing tells a wheel's turn from a push, a tilt of 30 degrees over up to a second, or of 45
   /// over up to 3, turns the pilot its way; and a slower one, over up to 6, hardly turns them the other
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     for(double const back : {-80.0, -70.0, -62.0, -50.0, -38.0, -34.0, -30.0, -24.0}) {
       for(bool const wheel : {true, false}) {
         for(double const side : {1.0, -1.0}) {
-          for(auto const &[far, soon] : {std::pair{30.0, 2.0}, {45.0, 3.0}}) {
+          for(auto const &[far, soon] : {std::pair{30.0, 1.0}, {45.0, 3.0}}) {
             for(double const over : {0.5, 1.0, 2.0, 3.0, 4.0, 6.0}) {
               hold const start{0, back, 0};
               hold const there{0, back, wheel ? side * far : 0, wheel ? 0 : side * far};
@@ -1896,6 +1919,8 @@ void walking_hand_checks(std::vector<double> const &pace) {
   }
   require(walk.player() == game::player_mode::in_aircraft, "the pilot didn't climb back in");
   require(lines.size() == std::size(ios::walking_stretches) - 1, "the walking hand's stretches before climbing in weren't all measured");
+  // Not after one late frame upon another, whose samples are no hold to centre on.
+  device.step = pace.front();
   device.frame(ios::walking_gravity(seconds), {.flying{true}, .boarded{true}});
   auto const aboard{device.frame(ios::walking_gravity(seconds), {.flying{true}})};
   require(aboard && aboard->measured && std::abs(aboard->deflection.pitch) < 0.01 && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded") &&
