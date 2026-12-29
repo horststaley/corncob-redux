@@ -4,6 +4,8 @@
 #include <cmath>
 #include <utility>
 
+using corncob::ios::full_throttle;
+using corncob::ios::idle_throttle;
 using corncob::ios::weapon_drawing;
 
 namespace {
@@ -69,7 +71,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 - (instancetype)initWithFrame:(CGRect)frame {
   if((self = [super initWithFrame:frame])) {
     self.userInteractionEnabled = NO;
-    shown_most = corncob::ios::full_throttle;
+    shown_most = full_throttle;
     self.backgroundColor = shade();
     edge(self.layer);
     fill = [UIView new];
@@ -95,7 +97,6 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 // How far down the track the knob's middle is at a setting.
 - (CGFloat)heightOf:(unsigned int)setting {
-  using namespace corncob::ios;
   double const open{std::clamp((static_cast<double>(setting) - idle_throttle) / (full_throttle - idle_throttle), 0.0, 1.0)};
   return places.idle - places.throttle.top - open * places.travel;
 }
@@ -111,7 +112,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
   knob.layer.cornerRadius = layout.knob * 0.4;
   reading.frame = CGRectInset(knob.bounds, 3, 0);
   full.frame = CGRectMake(3, 3, width - 6, layout.knob);
-  CGFloat const idle{[self heightOf:corncob::ios::idle_throttle] + layout.knob / 2 + 2};
+  CGFloat const idle{[self heightOf:idle_throttle] + layout.knob / 2 + 2};
   mark.frame = CGRectMake(6, idle, width - 12, 2);
   brake.frame = CGRectMake(3, idle + 2, width - 6, std::max<CGFloat>(height - idle - 5, 0));
   brake.layer.cornerRadius = std::max<CGFloat>(corner - 3, 0);
@@ -121,7 +122,7 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 - (void)arrange:(bool)springs {
   CGFloat const width{self.bounds.size.width};
   CGFloat const at{[self heightOf:shown_setting]};
-  CGFloat const idle{[self heightOf:corncob::ios::idle_throttle]};
+  CGFloat const idle{[self heightOf:idle_throttle]};
   // Down to the mark, behind the knob; at idle there is none for a pulled knob to uncover.
   fill.frame = CGRectMake(5, at, width - 10, at < idle ? idle + places.knob / 2 - at : 0);
   CGFloat const top{places.knob / 2 + 3};
@@ -132,7 +133,6 @@ void move_knob(UIView *const knob, CGPoint const to, bool const springs) {
 
 - (void)showSetting:(unsigned int)setting most:(unsigned int)most pulled:(double)pulled braking:(bool)braking held:(bool)held {
   if(setting == shown_setting && most == shown_most && pulled == shown_pull && braking == shown_braking && held == shown_held) return;
-  using namespace corncob::ios;
   bool const springs{shown_pull > 0 && !held};
   if(setting != shown_setting || braking != shown_braking || !reading.text.length) {
     auto const percent{static_cast<int>(std::lround((static_cast<double>(std::max(setting, idle_throttle)) - idle_throttle) * 100 / (full_throttle - idle_throttle)))};

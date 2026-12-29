@@ -283,6 +283,14 @@ void check_others() {
     for(int frame{0}; frame < 5; ++frame) hand.frame();
     check(hand.engine == key && hand.asked == asked, "a resting finger fights a key");
   }
+  {
+    flown still;
+    still.down(100);
+    still.engine = 140;
+    still.throttle.lift(40, 100, still.now);
+    still.frame();
+    check(still.engine == 140 && still.ended && still.ended->from == 100 && still.ended->to == 100, "a key's change is told of as the resting finger's");
+  }
   hand.to(64);
   check(hand.engine == 70, "a finger that moves after a key doesn't go on from what the key left");
   // So a run-up: the brakes stay on as a key opens the throttle, and a thumb coming back lets them go first.

@@ -88,7 +88,9 @@ void throttle_slider::brake(grip &finger, bool const on, double const now) {
 }
 
 throttle_drag throttle_slider::summary(grip const &finger, double const now) const {
-  return {.from{finger.from.value_or(setting)}, .to{setting}, .held{now - finger.began}, .braked{finger.braked}, .steered{finger.steered}};
+  // What a key does over a finger at rest is no drag of it.
+  unsigned int const from{finger.from.value_or(setting)};
+  return {.from{from}, .to{finger.dragging ? setting : from}, .held{now - finger.began}, .braked{finger.braked}, .steered{finger.steered}};
 }
 
 void throttle_slider::drag(grip &finger, unsigned int const engine, unsigned int const most) {

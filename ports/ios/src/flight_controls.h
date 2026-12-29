@@ -30,7 +30,7 @@ struct flight_readings {
 // A finger's whole time on a slider, for the session's record.
 struct throttle_drag {
   unsigned int from;                                                           // The engine's setting as the finger went down,
-  unsigned int to;                                                             // and as it left.
+  unsigned int to;                                                             // and as it left, the same if it only rested.
   double held;                                                                 // Seconds.
   double braked;                                                               // Of those, with the brakes on.
   double steered;                                                              // The furthest it steered while braking, -1 to 1.

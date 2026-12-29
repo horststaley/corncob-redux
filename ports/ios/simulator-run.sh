@@ -223,8 +223,8 @@ finger() {
 # The app worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow simulator
 # kept the finger from it: LINE, PLACES and GESTURES are the finger's, and the rest the app's options. The app runs for
 # 330 s, which leaves the finger, once the app is up, up to a minute each for the screenshot and each gesture, of which
-# there are four at the most, and two or three seconds of waiting between them. The run it worked in is left in worked; 1
-# if there is none.
+# there are four at the most, and two or three seconds of waiting between them. The run it worked in is left in worked;
+# without one that is empty, and this returns 1.
 worked=
 by_finger() {
   local first=$1 line=$2 where=$3 gestures=$4 name by

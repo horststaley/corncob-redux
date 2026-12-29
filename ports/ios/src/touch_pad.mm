@@ -10,6 +10,8 @@
 
 using corncob::game::control_id;
 using corncob::ios::control_set;
+using corncob::ios::full_throttle;
+using corncob::ios::idle_throttle;
 using corncob::ios::menu_place;
 using corncob::ios::pad_button;
 using corncob::ios::pad_context;
@@ -680,7 +682,6 @@ pad_buttons every_pad_button(bool const sends) {
 
 // The throttle's setting once VoiceOver's steps are taken, each of the size a key's is.
 - (unsigned int)stepped {
-  using namespace corncob::ios;
   return static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps_asked * 20, static_cast<int>(idle_throttle), static_cast<int>(std::max(readings.most, idle_throttle))));
 }
 
@@ -691,7 +692,7 @@ pad_buttons every_pad_button(bool const sends) {
     NSTimeInterval const now{NSProcessInfo.processInfo.systemUptime};
     bool const brakes{posed == corncob::ios::slides_shown::brakes};
     throttle.touch(0, 0, now);
-    if(brakes || readings.throttle <= corncob::ios::idle_throttle) throttle.move(0, throttle_place.size.height * (brakes ? 1.0 : -0.4), now);
+    if(brakes || readings.throttle <= idle_throttle) throttle.move(0, throttle_place.size.height * (brakes ? 1.0 : -0.4), now);
     if(!brakes && rudder.touch(0, now)) rudder.move(rudder_place.size.width);
   }
   auto const moved{throttle.frame(readings.throttle, readings.most, NSProcessInfo.processInfo.systemUptime)};
@@ -758,8 +759,8 @@ pad_buttons every_pad_button(bool const sends) {
     element.said = ^NSString *{
       CorncobTouchPad *const pad{weak};
       if(!pad) return nil;
-      auto const open{[pad stepped] - corncob::ios::idle_throttle};
-      return [NSString stringWithFormat:@"%u percent", open * 100 / (corncob::ios::full_throttle - corncob::ios::idle_throttle)];
+      auto const open{[pad stepped] - idle_throttle};
+      return [NSString stringWithFormat:@"%u percent", open * 100 / (full_throttle - idle_throttle)];
     };
     element.stepped = ^(int const steps) {
       if(CorncobTouchPad *const pad{weak}) pad->steps_asked += steps;

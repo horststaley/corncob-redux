@@ -1287,7 +1287,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
                                std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
                                std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
     }
-    if(!walking) {
+    if(!walking && !s.demonstration_session && !s.halted() && !s.game->in_builder()) {
       if(std::abs(input.stick.rudder) > std::abs(s.rudder_given)) s.rudder_given = input.stick.rudder;
       s.brakes_given = s.brakes_given || input.stick.brakes;
     }
