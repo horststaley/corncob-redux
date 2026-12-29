@@ -620,9 +620,10 @@ pad_buttons every_pad_button(bool const sends) {
     if(!CGRectContainsPoint(CGRectInset(key.frame, -slack, -slack), point)) continue;
     CGFloat const across{std::max({CGRectGetMinX(key.frame) - point.x, CGFloat{0}, point.x - CGRectGetMaxX(key.frame)})};
     CGFloat const down{std::max({CGRectGetMinY(key.frame) - point.y, CGFloat{0}, point.y - CGRectGetMaxY(key.frame)})};
-    // A weapon is round, and the corners of its frame are over its neighbours'.
-    CGFloat const distance{key.label.empty() ? std::max(std::hypot(point.x - CGRectGetMidX(key.frame), point.y - CGRectGetMidY(key.frame)) - key.frame.size.width / 2, CGFloat{0}) : std::hypot(across, down)};
-    if(distance > slack) continue;
+    // A weapon is round, and the corners of its frame, over its neighbours', aren't its.
+    bool const round{key.label.empty()};
+    CGFloat const distance{round ? std::max(std::hypot(point.x - CGRectGetMidX(key.frame), point.y - CGRectGetMidY(key.frame)) - key.frame.size.width / 2, CGFloat{0}) : std::hypot(across, down)};
+    if(round && distance > slack) continue;
     if(!nearest || distance < nearest_distance) {
       nearest = &key;
       nearest_distance = distance;
