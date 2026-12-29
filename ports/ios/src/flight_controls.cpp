@@ -37,6 +37,7 @@ void throttle_slider::measure(double const points) {
 
 bool throttle_slider::touch(double const x, double const y, double const now) {
   if((held && held->dragging) || !std::isfinite(x) || !std::isfinite(y)) return false;
+  if(held) lift(held->x, held->y, now);
   held = grip{.x{x}, .y{y}, .from_y{y}, .began{now}};
   return true;
 }

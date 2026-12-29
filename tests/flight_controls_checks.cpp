@@ -189,7 +189,9 @@ void check_lost() {
   check(hand.engine == 100, "a touch cancelled as it lifts moves the throttle");
   // A finger that drags keeps hold, and one that rests, as a palm may, gives way.
   hand.down(100);
+  hand.ended.reset();
   hand.down(300);
+  check(hand.ended && hand.ended->from == 100 && hand.ended->to == 100, "a palm that gives way isn't told of");
   hand.to(284);
   check(hand.engine == 110, "a palm at rest keeps a thumb from the slider");
   check(!hand.throttle.touch(40, 0, hand.now), "a second finger takes the slider from the first");

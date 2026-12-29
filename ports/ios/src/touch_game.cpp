@@ -313,6 +313,7 @@ struct touch_game::state {
   void observe(double now, hands const &held);
   void note_outcomes(game::sortie_statistics const &result);
   void forget_turns();
+  void forget_slides();
 };
 
 touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
@@ -856,8 +857,7 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d} brakes={:d} rudder={}", readings.airspeed,
              readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
              craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged(), brakes_given, rudder_given);
-    rudder_given = 0;
-    brakes_given = false;
+    forget_slides();
   } else if(here.player == game::player_mode::on_foot) {
     // Where the pilot faces, by the compass, which grows turning right.
     log.line("pilot", "heading={:.1f}", compass_degrees(static_cast<maths::angle>(-game->pilot().attitude.heading)));
@@ -868,6 +868,12 @@ void touch_game::state::forget_turns() {
   /// The sums for the record's next walk line start afresh
   swivelled = swivel_turned = 0;
   turned_by_key = turned_by_tilt = false;
+}
+
+void touch_game::state::forget_slides() {
+  /// What the record's next flight line says of the rudder and the brakes starts afresh
+  rudder_given = 0;
+  brakes_given = false;
 }
 
 void touch_game::state::note_outcomes(game::sortie_statistics const &result) {
@@ -999,6 +1005,7 @@ void touch_game::record(telemetry::recorder *const session) {
   s.last_seen.reset();
   s.sampled = -1;
   s.forget_turns();
+  s.forget_slides();
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
   auto const result{s.game->results()};
@@ -1286,6 +1293,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   }
   // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
   if(!front.in_flight() || !s.on_foot()) s.forget_turns();
+  if(!front.in_flight() || s.on_foot()) s.forget_slides();
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
   auto audio_frame{audio::observe(*s.game)};

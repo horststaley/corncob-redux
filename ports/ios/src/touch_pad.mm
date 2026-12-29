@@ -747,7 +747,7 @@ pad_buttons every_pad_button(bool const sends) {
   }};
   if(!CGRectIsNull(throttle_place)) {
     CorncobPadElement *const element{add(@"Throttle", throttle_place, UIAccessibilityTraitAdjustable)};
-    element.accessibilityHint = @"Pull down past idle and hold to brake";
+    element.accessibilityHint = @"To brake, double tap and hold, then pull down past idle";
     element.said = ^NSString *{
       CorncobTouchPad *const pad{weak};
       if(!pad) return nil;
@@ -824,7 +824,10 @@ pad_buttons every_pad_button(bool const sends) {
       throttle.lift(at.x, at.y, touch.timestamp);
       on_throttle = nil;
     }
-    if(touch == on_rudder) [self dropRudder];
+    if(touch == on_rudder) {
+      rudder.move([touch locationInView:self].x);
+      [self dropRudder];
+    }
     auto const found{fingers.find(touch)};
     if(found == fingers.end()) continue;
     // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE
