@@ -1,0 +1,189 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+#include "menu_settings.h"
+
+namespace corncob::ios {
+
+// The controls at the thumbs in flight: how a finger's movement works the throttle, the brakes and the rudder, how many
+// shots a weapon has ready, and where each control is. Places are in the pad's points, and across, down and up are the
+// screen's. Plain C++, so that it is checked on every platform.
+
+// The game's throttle, in its own units.
+unsigned int constexpr idle_throttle{20};
+unsigned int constexpr full_throttle{200};
+
+// The aircraft's engine and weapons, as the flight controls show them.
+struct flight_readings {
+  unsigned int throttle{idle_throttle};
+  unsigned int most{full_throttle};                                            // The throttle's most, which damage lowers.
+  // How many can be fired one after another, and the bombs left; none where nothing limits them.
+  std::optional<unsigned int> missiles;
+  std::optional<unsigned int> rounds;                                          // The guns' too, which heat with the cannon.
+  std::optional<unsigned int> bombs;
+};
+
+// A finger's whole time on a slider, for the session's record.
+struct throttle_drag {
+  unsigned int from;                                                           // The engine's setting as the finger went down,
+  unsigned int to;                                                             // and as it left, the same if it only rested.
+  double held;                                                                 // Seconds.
+  double braked;                                                               // Of those, with the brakes on.
+  double steered;                                                              // The furthest it steered while braking, -1 to 1.
+};
+struct rudder_drag {
+  double left;                                                                 // The furthest each way, 0 to 1.
+  double right;
+  double held;
+};
+// The record's lines of each, as its fields: the throttle's, then the brakes' if they were on; and the rudder's.
+std::vector<std::string> describe(throttle_drag const &drag);
+std::string describe(rudder_drag const &drag);
+
+// The throttle's slider. It is dragged from anywhere on it, and moves the engine's own setting by as far as the finger
+// moves: a touch alone does nothing. Whoever moved the throttle last wins: where a key, damage or a restart has changed it
+// under the finger, the drag goes on from there, and a finger at rest asks for nothing. Pulled on below idle it brakes for
+// as long as it is held there, whatever a key does to the throttle meanwhile, and the finger then steers by moving
+// sideways, as one thumb can't be on the rudder too.
+class throttle_slider {
+public:
+  static double constexpr slop{6.0};                                           // How far a finger moves before it drags.
+  static double constexpr deepest{44.0};                                       // How far below idle it can be pulled,
+  static double constexpr brakes_on{16.0};                                     // where the brakes go on,
+  static double constexpr brakes_off{10.0};                                    // and where they come off again.
+  static double constexpr steer_slack{12.0};                                   // Sideways, before the brakes' finger steers,
+  static double constexpr steer_reach{72.0};                                   // and where it steers fully.
+
+private:
+  struct grip {
+    double x;                                                                  // Where the finger is,
+    double y;
+    double from_y;                                                             // and where its movement is counted from.
+    double steer_x{0};                                                         // Where it was as the brakes went on.
+    double level{0};                                                           // The throttle it holds, between whole settings,
+    std::optional<unsigned int> asked{};                                       // and what the engine was last asked for, once it drags.
+    double pull{0};                                                            // Points below idle.
+    bool dragging{false};
+    bool braking{false};
+    double began;
+    double lifted_at{0};
+    double brakes_since{0};
+    double braked{0};
+    double steered{0};
+    std::optional<unsigned int> from{};                                        // The engine's setting at the first frame.
+  };
+  std::optional<grip> held;
+  std::optional<grip> gone;                                                    // A finger that has lifted, its last movement not yet counted.
+  double travel{1.0};
+  unsigned int setting{idle_throttle};                                         // The engine's, as last seen.
+
+  double steer_of(grip const &finger) const;
+  void brake(grip &finger, bool on, double now);
+  void drag(grip &finger, unsigned int engine, unsigned int most);
+  throttle_drag summary(grip const &finger, double now) const;
+
+public:
+  // How many points the slider moves between idle and full.
+  void measure(double points);
+  // A finger goes down, moves or lifts at a place and a time, in seconds. One finger works it at once: false for another
+  // while the first is dragging. One that only rests there, as a palm at the screen's edge may, gives way to the next.
+  bool touch(double x, double y, double now);
+  void move(double x, double y, double now);
+  void lift(double x, double y, double now);
+  // The touch is lost, as to a system gesture, or the slider has gone: its brakes come off, and nothing more comes of it.
+  std::optional<throttle_drag> cancel(double now);
+
+  // Once a frame, with the engine's setting and the most it may have now.
+  struct outcome {
+    std::optional<unsigned int> setting;                                       // What to set the engine to, if the finger has moved it.
+    std::optional<throttle_drag> ended;                                        // The drag, once its finger has gone.
+  };
+  outcome frame(unsigned int engine, unsigned int most, double now);
+
+  bool touched() const;
+  bool braking() const;
+  double pulled() const;                                                       // Points below idle.
+  double steering() const;                                                     // -1, left, to 1, right.
+};
+
+// The rudder's slider: as far over as the finger has moved sideways from where it went down, and centred without one.
+class rudder_slider {
+public:
+  static double constexpr slack{6.0};                                          // Sideways, before it moves.
+
+private:
+  struct grip {
+    double from;
+    double x;
+    double began;
+    double left{0};
+    double right{0};
+  };
+  std::optional<grip> held;
+  double reach{60.0};
+
+public:
+  // How many points from the centre it is over fully.
+  void measure(double points);
+  // As the throttle's.
+  bool touch(double x, double now);
+  void move(double x);
+  // The finger has lifted or is lost: the rudder is centred at once.
+  std::optional<rudder_drag> release(double now);
+
+  bool touched() const;
+  double value() const;                                                        // -1, left, to 1, right.
+};
+
+// How many can be fired one after another before the weapon is too hot, from the heat the game keeps of each: missiles, and
+// the cannon's rounds, whose heat is the guns' too. The game counts out bombs alone.
+unsigned int missiles_ready(unsigned int heat);
+unsigned int rounds_ready(unsigned int heat);
+
+// Buttons in rows as even as can be, in the middle of a place.
+struct button_grid {
+  double left;
+  double top;
+  double cell;                                                                 // Each button's side,
+  double gap;                                                                  // and what is between them.
+  std::size_t across;
+  std::size_t down;
+
+  menu_place place(std::size_t index) const;
+  menu_place whole() const;
+};
+// For so many buttons of a size, smaller where the rows would otherwise not fit.
+button_grid lay_out_grid(menu_place const &place, std::size_t count, double size, double gap);
+
+// What the sliders are held at, without a finger, for stills of them: the throttle about half open and the rudder fully
+// right, or the brakes on.
+enum class slides_shown {
+  none,
+  open,
+  brakes,
+};
+
+// Where the flight controls are.
+struct flight_layout {
+  menu_place throttle;                                                         // The slider's whole track, the brakes' part at its foot,
+  double knob;                                                                 // how high its knob is,
+  double idle;                                                                 // the knob's middle at idle, as far down as this,
+  double travel;                                                               // and how far above that it is at full.
+  menu_place rudder;
+  menu_place guns;                                                             // Round, as are the three round it.
+  menu_place missile;
+  menu_place cannon;
+  menu_place bomb;
+  std::array<menu_place, 7> row;                                               // Along the top: LEVEL, FLAPS, AUTO, FAST, MORE, VIEW and MENU.
+  menu_place between;                                                          // What the pop-out may fill,
+  double cell;                                                                 // and the size of its buttons.
+};
+
+// The layout on a screen whose part clear of its notch and corners is area, off the gauges, where they show.
+flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> const &gauges);
+
+} // namespace corncob::ios

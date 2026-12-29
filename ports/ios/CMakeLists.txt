@@ -15,6 +15,10 @@ endif()
 
 add_executable(corncob_ios MACOSX_BUNDLE
   src/app.mm
+  src/flight_controls.cpp
+  src/flight_controls.h
+  src/flight_views.h
+  src/flight_views.mm
   src/hid_keys.cpp
   src/hid_keys.h
   src/launch_options.cpp
@@ -47,8 +51,8 @@ add_executable(corncob_ios MACOSX_BUNDLE
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.h"
 )
 configure_first_party(corncob_ios)
-# The tilt's mapping rounds as its spec assumes: no fused multiply-adds.
-set_source_files_properties(src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+# The tilt's mapping and the flight controls round as their spec assumes: no fused multiply-adds.
+set_source_files_properties(src/tilt.c src/flight_controls.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 target_include_directories(corncob_ios PRIVATE src)
 target_compile_options(corncob_ios PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_link_libraries(corncob_ios PRIVATE

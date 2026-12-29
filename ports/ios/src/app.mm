@@ -115,7 +115,7 @@ static_assert([]{
   }
   return true;
 }(), "control_names has each control once, in order");
-std::array<std::pair<pad_button, std::string_view>, 17> constexpr button_names{{
+std::array<std::pair<pad_button, std::string_view>, 19> constexpr button_names{{
   {pad_button::view, "view"},
   {pad_button::recentre, "level"},
   {pad_button::menu, "menu"},
@@ -133,6 +133,8 @@ std::array<std::pair<pad_button, std::string_view>, 17> constexpr button_names{{
   {pad_button::sensitivity, "tilt"},
   {pad_button::telemetry, "log"},
   {pad_button::sending, "send"},
+  {pad_button::throttle, "throttle"},
+  {pad_button::rudder, "rudder"},
 }};
 
 std::string_view pad_name(corncob::ios::pad_tap const tap) {
@@ -360,9 +362,19 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   pad.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   pad.hidden = options.no_controls;
   if(options.show_more) [pad showMore:YES];
+  [pad showSlides:options.slides];
   __weak CorncobGameController *const weak{self};
   pad.pressed = ^(corncob::ios::pad_tap const tap, NSTimeInterval const held) {
     [weak notePress:tap held:held];
+  };
+  pad.slid = ^(std::string const &fields) {
+    [weak noteSlide:fields];
+  };
+  __block std::string said;
+  pad.placed = ^(std::string const &places) {
+    if(places == said) return;
+    said = places;
+    std::cout << "flight controls: " << places << std::endl;
   };
   [self.view addSubview:pad];
   typing = [[CorncobTyping alloc] initWithFrame:CGRectZero];
@@ -468,6 +480,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)notePress:(corncob::ios::pad_tap)tap held:(NSTimeInterval)held {
   if(session) session->line("touch", "control={} held={:.3f}", pad_name(tap), held);
+}
+
+- (void)noteSlide:(std::string const &)fields {
+  if(session) session->write("slide", fields);
 }
 
 - (void)noteThermal {
@@ -884,7 +900,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 }
 
 - (void)leave {
-  on_menu = nil;                                                               // Its end may never come once the app is left.
+  on_menu = nil;                                                               // Its end may never come once the app is left,
+  [pad letGo];                                                                 // nor those of the pad's fingers.
   if(!game) return;
   try {
     game->leave();
@@ -1133,10 +1150,16 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
         [self updateSending];
         break;
       case pad_button::more:
+      case pad_button::throttle:
+      case pad_button::rudder:
         break;
       }
     }
     held.touched = [pad heldControls];
+    auto const slides{[pad slides]};
+    held.throttle = slides.throttle;
+    held.brakes = slides.brakes;
+    held.slid_rudder = slides.rudder;
     // The walking hand holds the pad's buttons where a finger would.
     if(char const *const label{game->hand_button()}) {
       if(auto const under{[pad controlUnder:label]}) held.touched.set(static_cast<std::size_t>(*under));
@@ -1177,6 +1200,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       [self becomeFirstResponder];
     }
     [pad show:[self padScene:shown]];
+    [pad read:shown.readings];
     CGRect const area{[self frameArea]};
     shown_now = presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area, shown.fills);
     if(!shown_now) {

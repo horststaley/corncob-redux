@@ -169,8 +169,9 @@ which the tilt does too; so are the mission, score and help pages.
 They are laid out for flying and for walking: the buttons change when you leave
 the aircraft or climb into one, and show only the controls that work there. The
 ones used most are on the screen; **MORE** opens a pop-out of the rest, which
-takes the inner buttons' place while it is open, and closes it again, as does
-leaving the aircraft or climbing into one. Over the map the only control left
+on foot takes the place of the inner buttons while it is open, and closes it
+again, as does leaving the aircraft or climbing into one. In flight it opens
+between the controls, which all still work. Over the map the only control left
 is **MAP**, in the pop-out, which closes it, as only its key does there;
 **MENU** there is the Escape key, which closes the map too. The buttons
 stay off the gauges, standing above them where the panel is as wide as the
@@ -178,24 +179,57 @@ screen, as it is on an iPad or the unfolded iPhone Duo. A button whose control
 is on, such as the flaps when they are down, is lit amber. Each does what its
 key does, as **Keys** in the game's options lists them.
 
-In flight:
+In flight, the throttle and the rudder are sliders at the left thumb, the
+weapons round buttons at the right, and the rest a row along the top:
 
-| Button | Where | Does |
+| Control | Where | Does |
 | --- | --- | --- |
+| Throttle | left edge | a tall slider from idle to full, which stays where you leave it |
+| Brakes | the throttle's foot, marked BRAKE | on while you hold the slider pulled below idle |
+| RUDDER | beside the throttle | a sideways slider, which steers on the ground, and centres itself when let go |
+| GUNS | right, bottom, the largest | guns while held |
+| CANNON | up and left of GUNS | heavy cannon while held |
+| MISSILE | left of GUNS | missile |
+| BOMB | above GUNS | drops a bomb |
 | LEVEL | top left | recentres the tilt |
-| THR + / THR - | left | throttle up and down while held |
-| BRK | left, bottom | wheel brakes while held |
-| FLAPS | left, top | the flaps, lit while down |
-| AUTO | left, top | the autopilot, lit while on |
-| ◀RUD / RUD▶ | left and right, under AUTO and BOMB | the rudder while held, which steers on the ground |
-| FIRE | right, bottom, tall | guns while held |
-| MSL | above FIRE | missile |
-| CAN | above MSL | heavy cannon while held |
-| VIEW | top right | the cockpit or the chase camera, lit while chasing |
-| BOMB | under VIEW | drops a bomb |
-| MENU | top right | the game's menu, which pauses: the **P** key's pause and options |
+| FLAPS | top left | the flaps, lit while down |
+| AUTO | top left | the autopilot, lit while on |
 | FAST | top, middle | fast forward while held: time passes quicker |
 | MORE | top, middle | opens and closes the pop-out |
+| VIEW | top right | the cockpit or the chase camera, lit while chasing |
+| MENU | top right | the game's menu, which pauses: the **P** key's pause and options |
+
+The **throttle** shows the engine's own setting, so it moves by itself when a
+key, a controller, damage or a restart changes that; the part of the track that
+damage has taken is red. Put a thumb anywhere on it, or between it and the
+screen's edge, and drag: the throttle moves by as far as the thumb does, and
+never jumps to it. A thumb or a palm that only rests there does nothing. If
+something else moves the throttle while you hold it, that counts, and your next
+movement goes on from there.
+
+Drag on past idle and the **brakes** come on, and stay on for as long as you
+hold them there. Let go and the slider springs back to idle; push back up and
+they are off before the throttle opens. While you brake, the same thumb steers
+if you move it sideways, so on the ground one thumb does both; or use another
+finger on the rudder.
+
+The **rudder** goes as far over as your finger moves from where you put it
+down, so there is no need to find its middle.
+
+The number on a weapon is how many it has ready. For bombs that is how many are
+left. The game doesn't count out the others' shots, but a weapon fired too fast
+overheats and stops: theirs is how many you can fire one after another before
+that, and it grows again as the weapon cools. The guns and the cannon heat
+together, so they have the same number, and none with **Sustained gunfire** on,
+as nothing then limits them. At nought the button dims.
+
+On an iPhone you feel a light tap at each ninth of the throttle, as the brakes
+go on and off, and as you press a weapon; iPads can't do that. VoiceOver names
+every control, and swiping up or down on the throttle moves it by a ninth.
+
+A call, a system gesture, the menu, folding the iPhone Duo, or leaving the
+aircraft lets go of everything you were holding: the brakes, the rudder and
+the guns stop, and the throttle stays where it was.
 
 In flight's pop-out: **ROCKET** (rocket booster), **EJECT**, **CHUTE** (opens
 the parachute), **LOOK** (look around), **REAR** (the chase view's rear-view
@@ -223,7 +257,7 @@ On foot:
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
-the flight buttons, from where you stand.
+the flight controls, from where you stand.
 
 In the menus, the arrows move as the arrow keys do, **OK** is Enter and
 **BACK** is Escape. The main menu has nothing to go back to, so **BACK** isn't
@@ -303,10 +337,19 @@ sent either.
   key such as `enter`, `any` on a page any key
   leaves, or `none`; and each drag, with the rows it scrolled;
 - each on-screen button pressed, by name, and how long it was held: a game
-  control by the control's name, such as `throttle_up`, `gun` or `parachute`,
+  control by the control's name, such as `forward`, `gun` or `parachute`,
   those in MORE's pop-out too, and the rest by theirs, such as `more`,
   `level`, `view` or `ok`; the session's first lines list every button the pad
-  may show and those in the pop-out; the tilt's centre each time it is taken,
+  may show and those in the pop-out;
+- each finger on flight's sliders, as `slide`, once it has gone: the
+  `throttle`'s setting as it came and as it went and how long it was there, in
+  seconds; if it pulled the `brakes`, how long they were on, and the furthest
+  it steered with them, from -1, left, to 1, right; and the `rudder`'s furthest
+  to the left and right, 0 to 1, and how long it was held. VoiceOver's swipes
+  on the throttle are written the same way, as held for no time. Builds before
+  GEN-262 had buttons there, and recorded their presses as `throttle_up`,
+  `throttle_down`, `brakes`, `rudder_left` and `rudder_right`;
+- the tilt's centre each time it is taken,
   with the attitude, the quarter turns the screen is mounted at and why:
   `flight`, a flight's start, `level`, **LEVEL**, `stepped_out`, leaving an
   aircraft, `boarded`, climbing into one, `long_pause`, a minute or more away,
@@ -334,8 +377,10 @@ sent either.
   disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the
   dials read, heading, pitch (positive nose down) and roll in degrees, as the
-  game keeps them, throttle (0 to 200), flaps, on the ground, stalled and the
-  autopilot;
+  game keeps them, throttle (0 to 200), flaps, on the ground, stalled, the
+  autopilot; and, whatever they were worked by, whether the brakes were on and
+  the furthest the rudder went (-512, right, to 512, left) since the last such
+  line;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that
@@ -622,11 +667,13 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--seconds=N` | ends the app after N seconds |
 | `--simulate-tilt=ROLL,BACK`, `wave`, `shaky` or `walk` | a made-up tilt, sampled 60 times a second and steadied as the device's is: the screen turned ROLL degrees and tilted BACK from upright, or rolling and pitching to and fro, or a shaky hand, holding near the centre and then rolling into a bank, with a hand's tremor and the sensor's noise; free flight then starts in an aircraft 300 metres up rather than on foot, and it prints what the tilt does to the aircraft once a second, and for the shaky hand, whose hold and turn are timed from launch, as the wave is, how much the stick and the aircraft shook in its first flight and how far the steadying trails the tilt. A set hold starts at 0,40 and is made half a second into the flight. `walk` walks only a free flight, whose pilot it first seats in an aircraft on the ground: in training, a demonstration, the builder or a flight from the reserve's aircraft it holds no tilt that steers, and a controller connected flies as it does without a made-up tilt. The app reads it and a set hold as it reads the device's, on the unfolded iPhone Duo as a body a quarter turn from the screen measures them. It holds the screen 8.5 degrees left side down, tilted back 45 as the flight starts and 10, nearly upright, for half a second as the pilot steps out a second later, then level, runs by the seconds the game has walked the pilot, which a pause holds, turns left, then right, resting a few degrees to that side after each, looks up, then down, back to level after each, turns round to the right with the screen, as on a chair, then left, which turns nobody, pushes the right side of the screen away and holds it, then the left, and, held level, holds the arrow keys to turn right, then left, and presses the buttons to strafe left, then right; last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk; it prints the tilt, the turn, the heading and the view's pitch once a second, and for each stretch whether the pilot turned, looked and strafed as meant |
 | `--raw-tilt` | flies the wave's or the shaky hand's samples unsteadied, mapped to the stick as before GEN-144, to compare |
+| `--parked` | starts free flight in an aircraft on the ground, its engine idling, rather than on foot |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
+| `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on |
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
@@ -639,12 +686,16 @@ of it starting, turning left, turning right, back level and with the right side 
 the first two drawn by the CPU as well; stills of the White Sands
 landing; a short session through the menu and a crash, each read by
 read-telemetry.py; a finger, by the devicehubctl below, that taps **Options** on
-the main menu and drags their list, which the session's record must show;
+the main menu and drags their list, and another, in an aircraft on the ground,
+that drags the rudder, touches the guns, pulls the brakes and drags the throttle
+up, where the app's log says they are, all of which the session's record must
+show;
 sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in the main menu, before a flight and with one
-paused, in flight and on foot. The Duo's are taken folded,
+paused, in flight and on foot, and on the iPhone and the iPad with the flight
+sliders in use. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
 which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it
 from one pinned commit in the simulator job alone.
@@ -686,7 +737,7 @@ what to: the step that was slow, with its time, or the pause.
 stand-in for `simctl` that stalls, on any machine, as CI does each time the
 workflow runs. Its `touches` group checks, in under a second, that the finger is
 sent where the menus' Options is, whichever way up the iPhone is held and its
-screenshot saved.
+screenshot saved, and where the flight controls are.
 
 A session sent as the app is left can end with no answer, as when iOS gives the
 app no more time for it. simulator-send.sh warns of that, rather than fails,
@@ -797,6 +848,21 @@ also checks when the centre is taken and kept, in
 [src/tilt_centre.cpp](src/tilt_centre.cpp), and, on a screen turned from the
 body as the unfolded iPhone Duo's is, that tilting and strafing go the right way
 in the picture.
+
+What a finger does to the flight controls, and where each control is on each
+size of screen, are plain C++ in
+[src/flight_controls.cpp](src/flight_controls.cpp), checked on every platform by
+the `ios_flight_controls` test: the drags, the brakes, lost and cancelled
+touches, the throttle changed by something else under a finger, and that no
+control is over another or over the gauges on any iPhone or iPad that can have
+the app, with Display Zoom or without. With it, the smallest iPhones have
+smaller weapons and smaller buttons in MORE's pop-out.
+[src/flight_views.mm](src/flight_views.mm) draws them, each a view of its own
+that is moved rather than drawn again. They are plain translucent colours: the
+system's blur would be worked out again over every frame of the game. So would
+clipping to rounded corners, masks and shadows, and
+[simulator-steps-checks.sh](simulator-steps-checks.sh) checks that the app's
+views have none.
 
 On a Mac, `-DCORNCOB_METAL=ON` with Apple's Clang builds the Metal renderer
 into the capture tool too, as CI's `metal-looks` job does to hold it to the

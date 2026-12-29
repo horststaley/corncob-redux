@@ -292,6 +292,22 @@ def place(x, y):
             (top + (down - top - bottom) * y) / down)
 print(" ".join(f"{part:.4f}" for at in ((160, 0.85), (160, 0.85), (160, 0.4)) for part in place(*at)))
 '
+# Where a finger works flight's controls, x and y of each as those of menu_places are, from the line the app logs of them: a
+# drag of the rudder to the right, from its middle; a touch of the guns; a pull of the throttle down past idle, onto the
+# brakes, from halfway up its track, as it may be dragged from anywhere on it; and a drag of it up six tenths of its way.
+flight_places='
+import re, sys
+number = r"([\d.]+)"
+place = " ".join([number] * 4)
+across, down, *controls = map(float, re.match(rf"flight controls: of {number}x{number} points, throttle {place}, idle at {number}, full {number} above, "
+                                              rf"rudder {place}, guns {place}", sys.argv[1]).groups())
+left, _, width, _, idle, travel, rudder_left, rudder_top, rudder_width, rudder_height, guns_left, guns_top, guns, _ = controls
+thumb = left + width / 2
+middle = rudder_top + rudder_height / 2
+places = [(rudder_left + rudder_width / 2, middle), (rudder_left + rudder_width * 0.85, middle), (guns_left + guns / 2, guns_top + guns / 2),
+          (thumb, idle - travel / 2), (thumb, idle - travel / 2 + 70), (thumb, idle), (thumb, idle - travel * 0.6)]
+print(" ".join(f"{x / across:.4f} {y / down:.4f}" for x, y in places))
+'
 # Such places as devicehubctl is to be given them, to touch them on an iPhone that it has not turned itself: LINE, the
 # screenshot, WIDTH by HEIGHT, and x and y of each. The glass is touched as the iPhone stands in portrait. Held landscape
 # right, as the app says, its left edge is at the bottom, and held landscape left at the top. devicehubctl passes on the

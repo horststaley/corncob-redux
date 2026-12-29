@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include "flight_controls.h"
 #include "game/preferences.h"
 #include "graphics/menu_screen.h"
 #include "launch_options.h"
@@ -33,6 +34,8 @@ struct hands {
   float stick_x{0};                                                            // -1 to 1: right rolls right.
   float stick_y{0};                                                            // -1 to 1: down pulls back.
   float rudder{0};                                                             // -1 to 1: right yaws right.
+  std::optional<unsigned int> throttle;                                        // What the pad's slider has moved the engine to.
+  double slid_rudder{0};                                                       // The pad's, -1 to 1: right yaws right.
 };
 
 // A rectangle of a frame, in its pixels.
@@ -66,6 +69,7 @@ struct shown_frame {
   std::bitset<game::control_count> lit;
   bool chasing{false};
   bool pages{false};
+  flight_readings readings;                                                    // In flight, for the flight controls.
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
   render::video_size size{0, 0};                                               // The frame's, in the menus too.
