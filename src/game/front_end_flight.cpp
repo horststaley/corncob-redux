@@ -117,6 +117,14 @@ void front_end::choose_controls(touch_controls const tab) {
   selection = scroll = 0;
   list_top.reset();
 }
+bool front_end::shows_control_tabs() const noexcept {
+  /// Whether they can be chosen now, by a letter or by going left and right
+  return page == interface_page::bindings && fills_screen(page) && on_phone() && !binding_capture;
+}
+void front_end::step_controls(int const by) {
+  int const count{keyboard_found ? 3 : 2};
+  choose_controls(static_cast<touch_controls>((std::to_underlying(controls_tab) + count + by) % count));
+}
 front_end::page_list front_end::lay_out_keys() const noexcept {
   /// The list over what restores the controls and leads back, and under the tabs of a device with buttons on its screen
   int const row{page_screen.tall(38, 20) + gap};
@@ -436,7 +444,7 @@ void front_end::render_current_score(render::framebuffer &target) const {
   result.mark(sortie_status::home);
   result.mark(sortie_status::landed);
   auto const *record{campaign.active_pilot()};
-  std::string about{"Training mission"};
+  std::string about{flown ? flight_name() : training_report ? "Training mission" : ""};
   if(auto const active{campaign.active_theatre()}; !training_report && active && *active < saved_theatres.size()) {
     record = &saved_theatres[*active].pilot;
     about = saved_theatres[*active].title;

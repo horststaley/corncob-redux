@@ -964,6 +964,7 @@ void front_end::command(interface_command const command) {
         selection = 0;
       });
     }
+    if(shows_control_tabs()) step_controls(-1);
     if(page == interface_page::help && help_index != 0) --help_index;
     break;
   case interface_command::next:
@@ -977,6 +978,7 @@ void front_end::command(interface_command const command) {
         selection = 0;
       });
     }
+    if(shows_control_tabs()) step_controls(1);
     if(page == interface_page::help || page == interface_page::story || page == interface_page::title) accept();
     break;
   case interface_command::cancel:
@@ -1996,7 +1998,7 @@ void front_end::character(uint32_t const codepoint) {
     if(tab != std::string_view::npos) choose_options(static_cast<option_group>(tab));
     return;
   }
-  if(page == interface_page::bindings && fills_screen(page) && on_phone() && !binding_capture) {
+  if(shows_control_tabs()) {
     auto const tab{codepoint < 128 ? control_tabs.find(static_cast<char>(std::tolower(static_cast<int>(codepoint)))) : std::string_view::npos};
     if(tab != std::string_view::npos) choose_controls(static_cast<touch_controls>(tab));
     return;

@@ -391,6 +391,8 @@ private:
   bool roomy() const noexcept;                                                 // A screen of touch large enough for large letters on every line.
   bool shows_keys() const noexcept;                                            // The controls' page is that of the keys.
   void choose_controls(touch_controls tab);
+  bool shows_control_tabs() const noexcept;
+  void step_controls(int by);
   page_list lay_out_keys() const noexcept;
   void render_controls(render::framebuffer &target) const;
   void draw_touch_controls(graphics::page_canvas &canvas) const;

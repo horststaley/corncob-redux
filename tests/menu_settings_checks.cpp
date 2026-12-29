@@ -459,6 +459,23 @@ void check_keyboard(std::filesystem::path const &folder) {
   }
   strike('w');
   check(says("FIRE"), "a letter chooses no tab after a key was bound");
+  // A controller goes from one to the next, and round.
+  using enum game::interface_command;
+  for(auto const &[way, shown] : {std::pair{next, "Roll left"}, {next, "THROTTLE"}, {previous, "Roll left"}, {previous, "FIRE"}, {previous, "THROTTLE"}, {next, "FIRE"}}) {
+    front.command(way);
+    check(says(shown), std::format("left and right don't lead to the controls with {}", shown));
+  }
+  front.command(next);
+  front.command(accept);
+  front.command(next);
+  check(front.capturing_binding() && says("Roll left"), "right leaves a key's change for another tab");
+  front.set_keyboard_found(false);
+  check(says("THROTTLE"), "the keys stay once their keyboard has gone while one was changed");
+  for(std::string_view const shown : {"FIRE", "THROTTLE"}) {
+    front.command(next);
+    check(says(shown), "right doesn't go round the controls with no keyboard");
+  }
+  front.set_keyboard_found(true);
   // A keyboard that goes while its keys don't show leaves the controls of whoever plays.
   front.character('k');
   front.command(game::interface_command::cancel);
@@ -517,6 +534,15 @@ void check_ending_score(std::filesystem::path const &folder) {
   render::framebuffer frame;
   front.render(frame);
   check(front.page_words().contains("as you have built it") && front.page_words().contains("No score is kept."), "ending the building of a world doesn't say what is kept");
+  // A demonstration, which no world saved goes with, isn't taken for training.
+  game::front_end watched{assets, career, true};
+  for(char const letter : {'r', 'd', '1'}) watched.character(static_cast<unsigned char>(letter));
+  auto const recorded{watched.take_launch()};
+  check(recorded && !recorded->recording.empty(), "no demonstration starts");
+  watched.begin_flight();
+  watched.show_current_score({});
+  watched.render(frame);
+  check(watched.page_words().contains("Demonstration") && !watched.page_words().contains("Training mission"), "a demonstration's score is told as training's");
 }
 
 void check_ending(std::filesystem::path const &folder) {
