@@ -204,24 +204,16 @@ static double back_before(screen_gravity const down, double const lean, double c
 }
 
 static tilt_walk_tilt no_tilt(tilt_swing *const swing) {
-  tilt_swing const reset = {0.0, 0.0, 0, 0.0, 0.0, 0, 0, 0};
+  tilt_swing const reset = {0.0, 0.0, 0, 0, 0};
   tilt_walk_tilt const none = {0.0, 0.0};
   *swing = reset;
   return none;
 }
 
-/* The swing is at its centre again, or past it: no turning round goes on. What the centre followed on the way there moved it, so
-   a tilt back to the other side swings the device further from it by as much, which is no turning round either. */
-static void at_centre(tilt_swing *const swing) {
-  swing->followed = swing->turned_round ? 0.0 : -fabs(swing->followed);
-  swing->beyond = 0.0;
-  swing->turned_round = 0;
-}
-
 tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflection, tilt_vec3 const reference, tilt_orientation const orientation, double const swung,
                               double const seconds) {
   if(!landscape(orientation) || !usable(reference) || !isfinite(deflection.roll) || !isfinite(deflection.pitch) || !isfinite(swung) || !(seconds >= 0.0) ||
-     !isfinite(seconds) || !isfinite(swing->swung) || !isfinite(swing->rest) || !isfinite(swing->beyond) || !isfinite(swing->followed)) {
+     !isfinite(seconds) || !isfinite(swing->swung) || !isfinite(swing->rest)) {
     return no_tilt(swing);
   }
   double const to_degrees = 180.0 / pi;
@@ -243,9 +235,7 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const over = between((-sin(back) - TILT_SWING_OVER_FROM) / (TILT_SWING_OVER_FULL - TILT_SWING_OVER_FROM), 0.0, 1.0);
   if(!swing->rested) swing->rest = deflection.roll;
   swing->rested = 1;
-  double const was = swing->swung;
-  swing->swung = within(was + swung, TILT_SWING_FASTEST);
-  if((was < 0.0 && swing->swung > 0.0) || (was > 0.0 && swing->swung < 0.0)) at_centre(swing);
+  swing->swung = within(swing->swung + swung, TILT_SWING_MOST_DEGREES);
   double const far = fabs(swing->swung);
   double const side = (swing->swung < 0.0) == (unseen < 0.0) ? 1.0 : -1.0;
   /* How far the device leaned to that side, from its rest and from the reference. */
@@ -253,19 +243,9 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
   double const from_level = side * deflection.roll * to_degrees;
   double const leaned = largest(from_rest, -from_rest * over, 0.0);
   double const leans = largest(from_level, -from_level * over, 0.0);
-  /* What the last tilt left to the other side, by a swing measured wrongly or missed, is no part of this one: it goes at once,
-     and is no turning round. */
-  int const other_side = leaned <= 0.0 && fabs(deflection.roll - swing->rest) * to_degrees >= TILT_SWING_LEAN_DEGREES;
-  /* Followed however little it is, as it would otherwise strengthen a later lean. */
-  double const beyond = largest(far - TILT_SWING_ZONE_DEGREES - largest(leaned - TILT_SWING_ROUND_LEAN_DEGREES, 0.0, 0.0) / TILT_SWING_ROUND_SHARE, 0.0, 0.0);
-  swing->beyond = beyond > 0.0 && !other_side ? swing->beyond + seconds : 0.0;
-  double const let_go = other_side || swing->beyond > TILT_SWING_ROUND_SECONDS ? within(beyond, TILT_SWING_ROUND_FOLLOW * seconds) : 0.0;
-  if(swing->followed < 0.0) swing->followed = -largest(-swing->followed - TILT_SWING_FOLLOW * seconds, 0.0, 0.0);
-  if(!other_side) swing->followed += let_go;
-  if(swing->followed > TILT_SWING_ROUND_DEGREES) swing->turned_round = 1;
   double const most = TILT_SWING_GAIN * largest((leaned < leans ? leaned : leans) - TILT_SWING_LEAN_DEGREES, 0.0, 0.0);
   double const counted = largest(far - TILT_SWING_ZONE_DEGREES, 0.0, 0.0) * share;
-  double const strength = swing->turned_round ? 0.0 : counted < most ? counted : most;
+  double const strength = counted < most ? counted : most;
   double tilt = lean + side * strength;
   double const moved = (deflection.roll - swing->rest) * to_degrees;
   if(over == 0.0 || swing->leant * moved < TILT_WAY_KEPT_DEGREES) swing->way = swing->leant = 0;
@@ -276,15 +256,12 @@ tilt_walk_tilt tilt_walk_step(tilt_swing *const swing, tilt_angles const deflect
     swing->way = tilt > 0.0 ? 1 : -1;
     swing->leant = moved > 0.0 ? 1 : -1;
   }
-  /* The centre stays while the tilt turns the pilot, or while the swing alone would, held in check by a lean the other way. */
+  /* The swing stays while the tilt turns the pilot, or while the swing alone would, held in check by a lean the other way. */
   int const resting = fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && strength <= TILT_WALK_TURN_ZONE_DEGREES;
-  int const still = fabs(swung) <= TILT_SWING_STILL_FOLLOW * seconds;
-  double const follow = largest((swing->turned_round ? TILT_SWING_ROUND_FOLLOW : resting ? still ? TILT_SWING_STILL_FOLLOW : TILT_SWING_FOLLOW : 0.0) * seconds, let_go, 0.0);
-  double const left = far > follow ? far - follow : 0.0;
-  swing->swung = swing->swung < 0.0 ? -left : left;
-  if(left <= TILT_SWING_ZONE_DEGREES) {
-    at_centre(swing);
-    if(fabs(tilt) <= TILT_WALK_TURN_ZONE_DEGREES && still) swing->rest += within(deflection.roll - swing->rest, TILT_SWING_STILL_FOLLOW / to_degrees * seconds);
+  if(resting) {
+    double const kept = exp(-seconds / TILT_SWING_FADE_SECONDS);
+    swing->swung *= kept;
+    if(far * kept <= TILT_SWING_ZONE_DEGREES) swing->rest += (deflection.roll - swing->rest) * (1.0 - kept);
   }
   tilt_walk_tilt const result = {tilt / to_degrees, lean / to_degrees};
   return result;

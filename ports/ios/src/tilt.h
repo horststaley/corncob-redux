@@ -56,7 +56,7 @@ typedef struct {
 /* On foot, a tilt to a side is the screen turned like a wheel or one side of it pushed away. Each leans the device, which
    gravity shows and which alone decides which way the pilot turns; but nearly upright a push, and nearly flat a wheel's
    turn, is mostly a swing about the vertical, which gravity doesn't show. That swing, from a centre of its own, strengthens
-   the lean that came with it. A swing that brought no lean is the player turning round, and does nothing.
+   the lean that came with it. A swing that brings no lean is the player turning round, and does nothing.
 
    The swing counts by how much of a tilt gravity leaves out in that hold, from all of it to none where the smallest share
    below is left, about 31 to 59 degrees back; beyond the first few degrees; and by no more than so many degrees for each
@@ -65,20 +65,11 @@ typedef struct {
 #define TILT_SWING_ZONE_DEGREES 2.0
 #define TILT_SWING_GAIN 2.8
 #define TILT_SWING_LEAN_DEGREES 1.0
-/* Its centre follows the device at the first number of degrees a second while the tilt turns nothing, or at the second while the
-   device also swings no faster than that itself, and is held still while the tilt turns the pilot, so that a tilt held never
-   fades. The lean the device rests at follows its roll at the second too, while it is at that centre and still. */
-#define TILT_SWING_FOLLOW 4.0
-#define TILT_SWING_STILL_FOLLOW 15.0
-/* A tilt leans the device by at least so many degrees and this share of its swing, if a moment later. A swing beyond that for
-   longer than so many seconds, or at all with a lean to the other side, is the player turning round, or was measured wrongly,
-   and the centre follows what is beyond it, at so many degrees a second. Once it has followed more than so many degrees, the
-   swing does nothing until the centre has caught up with all of it. */
-#define TILT_SWING_ROUND_LEAN_DEGREES 0.5
-#define TILT_SWING_ROUND_SHARE 0.08
-#define TILT_SWING_ROUND_SECONDS 0.3
-#define TILT_SWING_ROUND_FOLLOW 120.0
-#define TILT_SWING_ROUND_DEGREES 25.0
+/* A swing counts up to so many degrees from its centre. While the tilt turns nothing, what is left of the swing fades, to about
+   a third in every so many seconds, so that turning round is soon forgotten; and once it is over, the lean the device rests at
+   follows its roll by as much. While the tilt turns the pilot neither moves, so that a tilt held never fades. */
+#define TILT_SWING_MOST_DEGREES 30.0
+#define TILT_SWING_FADE_SECONDS 0.5
 /* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing goes on from what it was, by
    the rates at the gap's ends, so that a tilt held or made through it still turns the pilot. */
 #define TILT_SWING_GAP_SECONDS 1.0
@@ -105,14 +96,11 @@ typedef struct {
 
 /* How the device has swung about the vertical on foot. One that is all zeros is reset. */
 typedef struct {
-  double swung;     /* From the swing's centre, in degrees, positive clockwise from above. */
-  double rest;      /* The roll the device rests at when it is at that centre, in radians, */
-  int rested;       /* and whether it has. */
-  double beyond;    /* For how many seconds the swing has been more than the lean accounts for, */
-  double followed;  /* how many degrees of that the centre has followed, negative for how many it may before they count, */
-  int turned_round; /* and whether all of the swing is the player turning round. */
-  int way;          /* Over the face, the way the tilt turns the pilot, 1 right and -1 left, or 0, */
-  int leant;        /* and to which side of its rest the device leaned as that began. */
+  double swung; /* From the swing's centre, in degrees, positive clockwise from above. */
+  double rest;  /* The roll the device rests at when it is at that centre, in radians, */
+  int rested;   /* and whether it has. */
+  int way;      /* Over the face, the way the tilt turns the pilot, 1 right and -1 left, or 0, */
+  int leant;    /* and to which side of its rest the device leaned as that began. */
 } tilt_swing;
 
 /* A tilt to a side on foot, in radians, positive to the right, and the part of it that the lean gives alone. */

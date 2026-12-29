@@ -1173,7 +1173,7 @@ void turning_round_checks() {
     }
     // A side pushed away with less and more lean, upright: 2 degrees of lean turn nothing and 3 gently, however far it is pushed.
     for(double const side : {1.0, -1.0}) {
-      for(double const push : {20.0, 32.0, 45.0, 57.0}) {
+      for(double const push : {20.0, 32.0, 45.0, 57.0, 80.0}) {
         double before{-1};
         for(auto const &[lean, slowest, fastest] : {std::array{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {3.0, 24.0, 30.0}, {4.0, 47.0, 55.0}, {5.0, 66.0, 73.0}}) {
           tilting hand{device, {0, 0, 0}, geometry};
@@ -1184,14 +1184,14 @@ void turning_round_checks() {
         }
       }
       // The same straight on to the other side, and back and forth, slowly or fast, turns the pilot there about as fast.
-      for(double const push : {20.0, 32.0, 45.0, 57.0}) {
+      for(double const push : {20.0, 32.0, 45.0, 57.0, 80.0}) {
         for(double const lean : {3.0, 4.0, 5.0}) {
           for(double const over : {0.25, 0.5, 0.8}) {
             tilting hand{device, {0, 0, 0}, geometry};
             hand.follow(moving({0, 0, 0}, {-side * push, 0, side * lean}, over), 3);
             double const one{hand.follow(moving({-side * push, 0, side * lean}, {}, 1), 1) * side};
             double at{side};
-            for(double const held_for : {2.0, 0.4, 0.2, 2.0}) {
+            for(double const held_for : {2.0, 0.4, 0.2, 0.3, 0.1, 0.3, 0.2, 0.4, 0.3, 0.2, 0.1, 0.3, 0.2, 0.4, 0.3, 2.0}) {
               hand.follow(moving({-at * push, 0, at * lean}, {2 * at * push, 0, -2 * at * lean}, over), over + held_for);
               at = -at;
               double const other{hand.follow(moving({-at * push, 0, at * lean}, {}, 1), 1) * at};
@@ -1201,11 +1201,11 @@ void turning_round_checks() {
           }
         }
       }
-      // Turned round, by little or much, either way, and a moment later held with a lean that alone turns nothing.
+      // Turned round, by little or much, either way, and a second later held with a lean that alone turns nothing.
       for(double const turn : {-90.0, -40.0, -25.0, -19.0, -15.0, -10.0, 10.0, 15.0, 19.0, 25.0, 40.0, 90.0}) {
         for(double const lean : {2.5, 3.5, 4.5}) {
           tilting hand{device, {0, 10, 0}, geometry};
-          hand.follow(moving({0, 10, 0}, {turn, 0, 0}, 0.5), 1);
+          hand.follow(moving({0, 10, 0}, {turn, 0, 0}, 0.5), 1.5);
           hand.follow(moving({turn, 10, 0}, {0, 0, side * lean}, 0.3), 4);
           require(hand.turned == 0, std::format("turned round by {:+.0f}, then leaning {:+.1f}, the pilot turned {:+.1f}", turn, side * lean, hand.turned));
         }
@@ -1213,7 +1213,7 @@ void turning_round_checks() {
         for(auto const &[back, more] : {std::pair{10.0, 2.5}, {-24.0, 6.8}, {-45.0, 6.8}, {-62.0, 6.8}}) {
           auto const leaned{[&](double const round){
             tilting hand{device, {0, back, 0}, geometry};
-            hand.follow([&](double const seconds){return hold{round * std::clamp(seconds, 0.0, 1.0), back, side * 1.2 * std::clamp(seconds * 10, 0.0, 1.0)};}, 2);
+            hand.follow([&](double const seconds){return hold{round * std::clamp(seconds, 0.0, 1.0), back, side * 1.2 * std::clamp(seconds * 10, 0.0, 1.0)};}, back > 0 ? 2 : 4);
             return hand.follow(moving({round, back, side * 1.2}, {0, 0, side * more}, 0.3), 5);
           }};
           double const still{leaned(0)};
@@ -1225,6 +1225,30 @@ void turning_round_checks() {
   }
   std::cout << std::format("a tremor of a degree with drift under it turns the pilot {:.2f} degrees at most", most_shaken) << std::endl;
   require(most_shaken < 0.5, "a tremor turned the pilot");
+}
+
+void slow_over_face_checks() {
+  /// Over the face, where only the swing tells a wheel's turn from a push, a tilt of 30 degrees over up to 2 seconds, or of 45
+  /// over up to 3, turns the pilot its way; and a slower one, however slow, hardly turns them the other
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+    for(double const back : {-80.0, -70.0, -62.0, -50.0, -38.0, -34.0, -30.0, -24.0}) {
+      for(bool const wheel : {true, false}) {
+        for(double const side : {1.0, -1.0}) {
+          for(auto const &[far, soon] : {std::pair{30.0, 2.0}, {45.0, 3.0}}) {
+            for(double const over : {0.5, 1.0, 2.0, 3.0, 4.0, 6.0}) {
+              hold const start{0, back, 0};
+              hold const there{0, back, wheel ? side * far : 0, wheel ? 0 : side * far};
+              tilting hand{phone(orientation), start, geometry};
+              hand.follow(moving(start, {0, 0, there.roll, there.push}, over), over + 1);
+              double const rate{hand.follow(moving(there, {}, 1), 1) * side};
+              require(rate > (over <= soon ? 10 : -3), std::format("held {:.0f} back, {} by {:+.0f} over {} s turned the pilot {:+.1f} degrees a second", back, wheel ? "turned" : "pushed", side * far, over, rate));
+            }
+          }
+        }
+      }
+    }
+  }
 }
 
 void swing_checks() {
@@ -1302,11 +1326,11 @@ void swing_checks() {
     };
     for(auto const &step : {odd_step{{odd, 0}, upright, 1, 0.01}, odd_step{{0.3, odd}, upright, 1, 0.01}, odd_step{{0.3, 0}, {odd, 0, 0}, 1, 0.01}, odd_step{{0.3, 0}, upright, odd, 0.01},
                             odd_step{{0.3, 0}, upright, 1, odd}, odd_step{{0.3, 0}, upright, 1, -0.01}, odd_step{{0.3, 0}, {0, 0, 0}, 1, 0.01}}) {
-      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .beyond{0.2}, .followed{9}, .turned_round{1}, .way{1}, .leant{1}};
+      tilt_swing swing{.swung{30}, .rest{0.1}, .rested{1}, .way{1}, .leant{1}};
       auto const none{tilt_walk_step(&swing, step.deflection, step.reference, TILT_LANDSCAPE_RIGHT, step.swung, step.seconds)};
-      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.beyond == 0 && swing.followed == 0 && swing.turned_round == 0 && swing.way == 0 && swing.leant == 0, "a tilt is made of no measurement");
+      require(none.tilt == 0 && none.lean == 0 && swing.swung == 0 && swing.rest == 0 && swing.rested == 0 && swing.way == 0 && swing.leant == 0, "a tilt is made of no measurement");
     }
-    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .beyond{0}, .followed{0}, .turned_round{0}, .way{0}, .leant{0}};
+    tilt_swing broken{.swung{odd}, .rest{0}, .rested{1}, .way{0}, .leant{0}};
     require(tilt_walk_step(&broken, {0.3, 0}, upright, TILT_LANDSCAPE_RIGHT, 0, 0.01).tilt == 0 && broken.swung == 0, "a swing that is no number is kept");
   }
   require(tilt_swing_rate({0, 0, 0}, {1, 1, 1}) == 0, "a swing is made of no gravity");
@@ -1332,13 +1356,12 @@ void swing_checks() {
       auto const other{tilt_walk_step(&mirror, {-to.roll, to.pitch}, mirrored, TILT_LANDSCAPE_RIGHT, -swung, 0.1)};
       require(std::isfinite(now.tilt) && std::isfinite(now.lean) && std::isfinite(swing.swung), "a tilt isn't finite");
       require(std::abs(now.tilt + other.tilt) < 1e-9 && std::abs(now.lean + other.lean) < 1e-9, std::format("{:+.3f} to the right is {:+.3f} to the left", now.tilt, other.tilt));
-      // Once the swing's centre has followed what the lean doesn't account for: only the lean alone, the swing having been the
-      // player turning round, may then turn the pilot the other way.
+      // One that turns nothing lets go of its swing, after which only the lean alone may turn the pilot.
       auto held_on{swing};
       auto settled{now};
       for(int frame{0}; frame != 50; ++frame) {
         settled = tilt_walk_step(&held_on, to, reference, TILT_LANDSCAPE_RIGHT, 0, 0.1);
-        require(tilt_walk_turn(settled.tilt, 1) * tilt_walk_turn(now.tilt, 1) >= 0 || settled.tilt == settled.lean, std::format("a tilt of {:+.3f} held became {:+.3f}", now.tilt, settled.tilt));
+        require(std::abs(now.tilt) <= radians(TILT_WALK_TURN_ZONE_DEGREES) || std::abs(settled.tilt - now.tilt) < 1e-9, std::format("a tilt of {:+.3f} held became {:+.3f}", now.tilt, settled.tilt));
       }
       if(std::abs(settled.tilt) <= radians(TILT_WALK_TURN_ZONE_DEGREES)) continue;
       auto later{settled};
@@ -1993,6 +2016,7 @@ int main() {
   key_checks();
   two_ways_checks();
   turning_round_checks();
+  slow_over_face_checks();
   swing_checks();
   unfolded_sign_checks();
   for(auto const &pace : paces) walking_hand_checks(pace);
