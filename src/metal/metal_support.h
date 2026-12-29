@@ -14,6 +14,7 @@
 #include <vector>
 #include "graphics/raster.h"
 #include "graphics/world_backend.h"
+#include "metal/chip_watch.h"
 #include "render/framebuffer.h"
 
 // The shaders' sources, embedded when the game is built: UTF-8 text, ending in a null character.
@@ -34,6 +35,12 @@ template<typename encoder> encoder checked_encoder(encoder const begun) {
   return begun;
 }
 
+// Waits for a semaphore that a completion handler signals, for as long as the watch allows, telling it by the wait's name
+// if that runs out; or for good, without a watch. Whether it was signalled: if not, nothing the chip may use is free.
+bool wait_for_chip(dispatch_semaphore_t signalled, chip_watch *watch, char const *wait);
+// Commits the commands and waits for them, in the same way. Whether they have completed, with or without an error.
+bool commit_and_wait(id<MTLCommandBuffer> commands, chip_watch *watch, char const *wait);
+
 // A texture made, or made again, at a size; private to the GPU, which draws into and reads it.
 id<MTLTexture> make_texture(id<MTLDevice> device, MTLPixelFormat format, render::video_size size, MTLTextureUsage usage);
 
@@ -43,6 +50,7 @@ class upload_arena {
 private:
   static unsigned int constexpr count{3};
   id<MTLDevice> device;
+  chip_watch *watch;
   std::array<id<MTLBuffer>, count> buffers{};
   std::size_t used{0};
   unsigned int current{0};
@@ -50,12 +58,14 @@ private:
   bool open{false};
 
 public:
-  explicit upload_arena(id<MTLDevice> device);
+  // Its waits are the watch's to limit, or have no limit without one.
+  explicit upload_arena(id<MTLDevice> device, chip_watch *watch = nullptr);
   ~upload_arena();
   upload_arena(upload_arena const &) = delete;
   upload_arena &operator=(upload_arena const &) = delete;
-  // Starts a frame's uploads, waiting for the GPU to be done with the buffer it takes.
-  void begin();
+  // Starts a frame's uploads, waiting for the GPU to be done with the buffer it takes; false, with nothing begun or taken,
+  // if that wait ran out.
+  bool begin();
   // Copies the bytes in, returning where they are; the buffer stays the frame's.
   std::pair<id<MTLBuffer>, NSUInteger> put(void const *bytes, std::size_t size);
   template<typename value_type> std::pair<id<MTLBuffer>, NSUInteger> put(std::span<value_type const> values) {return put(values.data(), values.size_bytes());}
@@ -104,8 +114,9 @@ public:
   // The last frame finished, whose first row is the frame's top, and its size.
   id<MTLTexture> texture() const noexcept {return composed;}
   render::video_size size() const noexcept {return frame;}
-  // Reads it back into the output, which takes its size, waiting for the queue.
-  void read(id<MTLCommandQueue> queue, render::framebuffer &output);
+  // Reads it back into the output, which takes its size, waiting for the queue; false, its pixels not the frame's, if that
+  // wait ran out.
+  bool read(id<MTLCommandQueue> queue, render::framebuffer &output, chip_watch *watch);
 
 private:
   enum program_kind : unsigned int {

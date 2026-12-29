@@ -56,6 +56,8 @@ struct launch_options {
   std::optional<std::filesystem::path> save_directory;
   std::optional<bool> telemetry;                                               // Whether to record the session, this run only, whatever the setting.
   double crash_at{-1};                                                         // Seconds after which the app crashes, to check the crash is recorded.
+  double stall_at{-1};                                                         // Seconds after which the graphics chip is kept from finishing anything,
+  double stall_for{0};                                                         // and for how many, to check that the game outlasts it.
 };
 
 // The options from the arguments after the program's name; throws std::invalid_argument saying what is wrong.

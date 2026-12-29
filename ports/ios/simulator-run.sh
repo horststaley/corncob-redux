@@ -144,6 +144,18 @@ recorded() {
   grep -Eq "^[0-9]+\.[0-9]{3} $2" "$out/telemetry/$1.log" 2> /dev/null || { echo "::error::The session of $1 has no line '$2'"; failed=1; }
 }
 
+# Whether the session of a run stood still while the graphics chip was behind, and flew on, on the GPU renderer, after.
+outlasted() {
+  awk '
+    $2 == "chip" && $3 == "state=late" { late = 1; next }
+    $2 == "chip" && $3 == "state=back" { late = 0; back = 1; next }
+    $2 == "flight" && late { unseen++ }
+    $2 == "flight" && back { after++ }
+    $2 == "context" && back && / drawing=cpu/ { fell++ }
+    END { exit !(back && !unseen && after >= 3 && !fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    || { echo "::error::The flight of $1 did not stand still while the graphics chip was behind and go on after"; failed=1; }
+}
+
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
 # open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
 # free flight starts without it, once Enter has put away the first radio message.
@@ -464,6 +476,15 @@ PYTHON
     recorded session 'layout screen=[0-9]+x[0-9]+ '
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
+    # The graphics chip kept from finishing anything for 6 seconds in flight: a wait runs out, and the flight goes on after.
+    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --seconds=35 \
+      --no-sound --no-music
+    grep -q '^Stalling the graphics chip, as --stall-chip asks' "$out/stalled.log" || { echo "::error::The graphics chip was not stalled"; failed=1; }
+    read_session stalled
+    recorded stalled 'chip state=late wait=(buffers|screen) waited=3\.'
+    recorded stalled 'chip state=back after=[0-9.]+$'
+    recorded stalled 'end$'
+    outlasted stalled
   fi
   if part menus; then
     tap_menus tapped-menus

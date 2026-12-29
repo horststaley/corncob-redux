@@ -27,6 +27,7 @@
 #include "hid_keys.h"
 #include "made_up_tilt.h"
 #include "menu_settings.h"
+#include "metal/chip_watch.h"
 #include "metal_presenter.h"
 #include "screen_turn.h"
 #include "session_sender.h"
@@ -274,6 +275,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 @end
 
 @implementation CorncobGameController {
+  corncob::metal::chip_watch chip;                                             // Before what waits by it, which it must outlive.
   std::unique_ptr<corncob::ios::touch_game> game;
   std::unique_ptr<corncob::ios::metal_presenter> presenter;
   corncob::ios::launch_options options;
@@ -310,6 +312,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   bool accept_held_over;
   bool back_held_over;
   corncob::ios::tilt_steps stepper;
+  bool stalled;                                                                // Whether --stall-chip has stalled the graphics chip.
   bool captured;
   bool presented;                                                              // Whether a frame has been presented, which the log says
                                                                                // once, for simulator-run.sh's screenshots.
@@ -352,8 +355,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     queue = [device newCommandQueue];
     if(!queue) throw std::runtime_error{"the Metal GPU gave no command queue"};
     auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
-    presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer);
-    game = std::make_unique<corncob::ios::touch_game>(options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device, (__bridge void *)queue);
+    presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer, &chip);
+    game = std::make_unique<corncob::ios::touch_game>(options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device, (__bridge void *)queue, &chip);
   } catch(std::exception const &error) {
     [self showProblem:error.what() heading:@"Corncob Redux cannot start"];
     return;
@@ -592,8 +595,33 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
   [sender tryNow];
 }
 
+// What the waits for the graphics chip have told, for the session: one that ran out, or the chip back from that.
+- (void)noteChip {
+  for(auto const &note : chip.take_notes()) {
+    if(session) session->write("chip", note);
+  }
+}
+
+// Work the graphics chip can't finish until --stall-chip's seconds are up, nor any of the app's after it.
+- (void)stallChip {
+  stalled = true;
+  id<MTLSharedEvent> const event{[device newSharedEvent]};
+  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
+  if(!event || !commands) {
+    std::cout << "Could not stall the graphics chip" << std::endl;
+    return;
+  }
+  [commands encodeWaitForEvent:event value:1];
+  [commands commit];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(options.stall_for * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    event.signaledValue = 1;
+  });
+  std::cout << "Stalling the graphics chip, as --stall-chip asks" << std::endl;
+}
+
 // The game is done: the session is written to its end, and sent.
 - (void)endSession {
+  [self noteChip];
   telemetry::records(nullptr);
   session.reset();
   [self updateSending];
@@ -1076,6 +1104,10 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 
 - (void)advance {
   @autoreleasepool {
+    // While the graphics chip is behind, no frame can be shown: the game's time stands still, so that nothing flies unseen.
+    bool const behind{chip.behind([self clock])};
+    [self noteChip];
+    if(behind) return;
     corncob::ios::hands held;
     for(auto const tap : [pad takeTaps]) {
       switch(tap.button) {
@@ -1175,6 +1207,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
       volatile int *const nowhere{nullptr};
       *nowhere = 1;
     }
+    if(options.stall_at >= 0 && !stalled && now - started >= options.stall_at) [self stallChip];
     CGSize const whole{self.view.bounds.size};
     game->set_menu_screen(corncob::ios::fill_screen(whole.width, whole.height, [self menuArea]));
     if(!game->frame(now, held, shown)) {
@@ -1194,6 +1227,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
     for(auto const &note : centre.take_notes()) {
       if(session) session->write("tilt", note);
     }
+    if(shown.dropped) return;
     naming = shown.naming;
     if(!shown.menu_text && typing.isFirstResponder) {
       [typing resignFirstResponder];

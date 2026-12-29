@@ -5455,7 +5455,9 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DCORNCOB_BUILD_CAPTURE=ON -DCORNCOB_METAL=ON \
             -DCMAKE_OSX_ARCHITECTURES=arm64 "-DCMAKE_PREFIX_PATH=$(brew --prefix boost);$(brew --prefix libpng)"
       - name: Build
-        run: cmake --build build --target corncob_capture
+        run: cmake --build build --target corncob_capture metal_wait_checks
+      - name: Check the waits for a graphics chip that is stuck
+        run: build/metal_wait_checks
       - name: Capture key scenes with each look and each renderer
         run: |
           capture=build/corncob_capture

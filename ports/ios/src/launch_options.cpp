@@ -165,6 +165,13 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       needs_value();
       options.crash_at = number(name, value);
       if(options.crash_at < 0) throw std::invalid_argument{"--crash-at must not be negative"};
+    } else if(name == "stall-chip") {
+      needs_value();
+      auto const at{value.find('@')};
+      if(at == std::string_view::npos) throw std::invalid_argument{"--stall-chip takes SECONDS@SECONDS, how long and when"};
+      options.stall_for = number(name, value.substr(0, at));
+      options.stall_at = number(name, value.substr(at + 1));
+      if(options.stall_for <= 0 || options.stall_for > 60 || options.stall_at < 0) throw std::invalid_argument{"--stall-chip takes up to 60 seconds, from 0 or later"};
     } else {
       throw std::invalid_argument{"no --" + std::string{name} + " option"};
     }

@@ -6,6 +6,10 @@
 #include "render/framebuffer.h"
 #include "render/video_mode.h"
 
+namespace corncob::metal {
+class chip_watch;
+} // namespace corncob::metal
+
 namespace corncob::ios {
 
 // Where a frame of this size is shown in the area: as large as fits, square pixels, centred, in the area's units.
@@ -19,6 +23,7 @@ private:
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
   CAMetalLayer *layer;
+  metal::chip_watch *watch;
   id<MTLRenderPipelineState> opaque;
   id<MTLRenderPipelineState> blended;
   id<MTLSamplerState> nearest;
@@ -33,9 +38,11 @@ private:
   id<MTLTexture> upload(std::array<id<MTLTexture>, 3> &textures, render::framebuffer const &frame);
 
 public:
-  metal_presenter(id<MTLDevice> device, id<MTLCommandQueue> queue, CAMetalLayer *layer);
+  // Its wait for the GPU is the watch's to limit, which must outlive it.
+  metal_presenter(id<MTLDevice> device, id<MTLCommandQueue> queue, CAMetalLayer *layer, metal::chip_watch *watch);
   // area is where the frame may go, in the drawable's pixels: the screen clear of its notch and rounded corners. Whether
-  // the frame was presented: one is dropped when Metal gives no command buffer, encoder or drawable.
+  // the frame was presented: one is dropped when Metal gives no command buffer, encoder or drawable, or
+  // when the wait for the GPU runs out.
   bool present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, CGRect area, bool fills);
 };
 

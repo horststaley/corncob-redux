@@ -1,0 +1,78 @@
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+#include "metal/chip_watch.h"
+
+namespace {
+
+using corncob::metal::chip_watch;
+using lines = std::vector<std::string>;
+
+void require(bool const value, char const *message) {
+  if(!value) throw std::runtime_error{message};
+}
+
+void limit_checks() {
+  for(double const wrong : {0.0, -1.0, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+    bool refused{false};
+    try {
+      chip_watch const watch{wrong};
+    } catch(std::invalid_argument const &) {
+      refused = true;
+    }
+    require(refused, "a limit that is no time was taken");
+  }
+  require(chip_watch{}.allowance() == chip_watch::default_limit, "a wait isn't allowed the default limit");
+}
+
+void late_checks() {
+  /// One stop is told of once, holds up one wait alone, and ends only with a completion since
+  chip_watch watch{2.5};
+  ++*watch.completed();
+  require(watch.allowance() == 2.5 && !watch.behind(1) && watch.take_notes().empty(), "a chip never waited for is behind");
+  watch.ran_out("buffers", 2.5004, 10);
+  require(watch.allowance() == 0 && watch.behind(10) && watch.behind(11), "a wait that ran out doesn't leave the chip behind");
+  watch.ran_out("screen", 0, 12);
+  require(watch.take_notes() == lines{"state=late wait=buffers waited=2.500"}, "a stop isn't told of once, by its first wait");
+  require(watch.take_notes().empty(), "a note is handed over twice");
+  std::thread{[count = watch.completed()]{++*count;}}.join();
+  require(watch.allowance() == 0, "the chip came back before anyone looked");
+  require(!watch.behind(13.25) && watch.allowance() == 2.5, "a completion doesn't bring the chip back");
+  require(!watch.behind(14) && watch.take_notes() == lines{"state=back after=3.250"}, "the chip's return isn't told of once");
+  // Another stop, over before the next look, at the same moment.
+  watch.ran_out("screen", 2.5, 20);
+  ++*watch.completed();
+  require(!watch.behind(20) && watch.take_notes() == lines{"state=late wait=screen waited=2.500", "state=back after=0.000"}, "a second stop isn't told of in order");
+}
+
+void counter_checks() {
+  /// The count may wrap, and outlives the watch
+  auto watch{std::make_unique<chip_watch>(1)};
+  auto const count{watch->completed()};
+  *count = std::numeric_limits<unsigned int>::max();
+  watch->ran_out("views", 1, 1);
+  ++*count;
+  require(*count == 0 && !watch->behind(2), "a count that wraps isn't seen");
+  watch.reset();
+  ++*count;
+  require(*count == 1, "the count went with the watch");
+}
+
+} // anonymous namespace
+
+int main() {
+  try {
+    limit_checks();
+    late_checks();
+    counter_checks();
+  } catch(std::exception const &error) {
+    std::cerr << error.what() << '\n';
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}

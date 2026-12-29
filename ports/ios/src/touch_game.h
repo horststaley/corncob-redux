@@ -13,6 +13,10 @@
 #include "tilt.h"
 #include "walking_tilt.h"
 
+namespace corncob::metal {
+class chip_watch;
+} // namespace corncob::metal
+
 namespace corncob::ios {
 
 namespace telemetry {
@@ -52,6 +56,7 @@ struct shown_frame {
   void *texture{nullptr};                                                      // id<MTLTexture>, the frame finished on the GPU.
   render::video_size texture_size{0, 0};
   render::framebuffer const *readout{nullptr};
+  bool dropped{false};                                                         // None of these: the GPU was too far behind to draw it.
   bool flying{false};                                                          // In flight, rather than in the menus.
   bool halted{false};                                                          // In flight, but paused or in the map, so nothing flies.
   bool flight_started{false};                                                  // This is a flight's first frame.
@@ -85,8 +90,9 @@ private:
   std::unique_ptr<state> self;
 
 public:
-  // device and queue are the Metal device and queue the screen is drawn with, for the GPU renderer to draw on.
-  touch_game(launch_options options, std::filesystem::path const &documents, void *device, void *queue);
+  // device and queue are the Metal device and queue the screen is drawn with, for the GPU renderer to draw on, and the watch
+  // limits its waits for them, and must outlive the game.
+  touch_game(launch_options options, std::filesystem::path const &documents, void *device, void *queue, metal::chip_watch *watch);
   ~touch_game();
   touch_game(touch_game const &) = delete;
   touch_game &operator=(touch_game const &) = delete;
