@@ -56,7 +56,8 @@ def shopper_far(model, look, step=0):
 
 
 def shopper_distant(model, look):
-    model.disc(COATS[look % len(COATS)], 14, (0, 0, 13))
+    model.disc(COATS[look % len(COATS)], 17, (0, 0, 8.5))
+    model.disc(SKINS[look % len(SKINS)], 9, (0, 0, 21))
 
 
 def diner(model, look, x, side):
@@ -91,11 +92,10 @@ def cafe_table(model, look, near=True):
             model.box((side * 16 - 3, -4.4, 0), (side * 16 + 3, 4.4, 20), COATS[(look * 3 + (3 + side) // 2) % len(COATS)], closed=True)
             model.disc(SKINS[(look * 3 + (3 + side) // 2) % len(SKINS)], 7, (side * 16, 0, 23))
     block(model, (-0.8, -0.8, 0), (0.8, 0.8, 46), DARK_GREY)
-    sides = 8 if near else 4
     def corner(number, away, z):
-        turn = (number + 0.5) * 2 * math.pi / sides
+        turn = (number + 0.5) * math.pi / 4
         return away * math.cos(turn), away * math.sin(turn), z
-    for number in range(sides):
+    for number in range(8):
         # Seen from under too.
         model.polygon((RED, FIR, BLUE)[look % 3] if number % 2 else WHITE, [corner(number, 24, 36), corner(number + 1, 24, 36), (0, 0, 46)])
         model.polygon(WHITE, [corner(number, 11, 42.2), corner(number + 1, 11, 42.2), (0, 0, 47.4)])
@@ -116,6 +116,7 @@ def umbrella_roofs():
 
 def cafe_table_distant(model, look):
     model.disc((RED, FIR, BLUE)[look % 3], 30, (0, 0, 38))
+    model.disc(COATS[look % len(COATS)], 24, (0, 0, 12))
 
 
 def alien_child(model, look, hop=0):
@@ -145,7 +146,8 @@ def alien_child_far(model, look, hop=0):
 
 
 def alien_child_distant(model, look):
-    model.disc(ALIENS[look % len(ALIENS)], 11, (0, 0, 12))
+    model.disc(COATS[look % 3], 10, (0, 0, 5))
+    model.disc(ALIENS[look % len(ALIENS)], 11, (0, 0, 13.5))
 
 
 def present(model, x, y, z, wide, high, colour, ribbon):
@@ -196,6 +198,7 @@ def santa_far(model, wave=0):
     block(model, (-6, -9, 11), (6, 9, 30), RED)
     model.disc(STONE, 12, (0, 0, 35))
     model.disc(WHITE, 11, (4, 0, 30))
+    model.polygon(RED, [(1, 8, 25), (1, 9, 30), (2, 15, 39), (2, 18, 36)])
     model.disc(WHITE, 5.6, (2, 17.5, 40))
     block(model, (-5, -5, 39), (5, 5, 47), RED)
 
@@ -210,6 +213,7 @@ def grotto(model, near=True):
         if not near:
             block(model, (-20, side * 63 - 20, 8), (22, side * 63 + 20, 26), LIGHT_BLUE, top=WHITE)
             block(model, (40, side * 88 - 2.5, 8), (45, side * 88 + 2.5, 74), WHITE)
+            block(model, (-28, side * 88 - 2, 8), (-24, side * 88 + 2, 16), BRICK)
             model.polygon(FIR, [(-26, side * 88 - 18, 14), (-26, side * 88 + 18, 14), (-26, side * 88, 72)])
             continue
         for number, (x, y, wide, high) in enumerate(((-14, 52, 22, 18), (8, 60, 15, 12), (-8, 74, 17, 24), (22, 48, 12, 9), (14, 80, 13, 14))):
@@ -228,6 +232,7 @@ def grotto(model, near=True):
 
 
 def little_tree(model, x, y, z, tall):
+    block(model, (x - 2.5, y - 2.5, z), (x + 2.5, y + 2.5, z + 8), BRICK)
     for tier in range(3):
         low, half = z + 6 + tier * tall * 0.25, tall * (0.3 - tier * 0.07)
         top = low + tall * 0.42
@@ -268,11 +273,12 @@ def big_tree(model, lit=0, tall=330, wide=92, sides=12, near=True):
                 model.disc(LIGHTS[(number * 3 + tier) % 4], 12, corner(number + 0.5, half * 0.86, low + step * 0.36))
             elif number % 2 == lit:
                 model.disc(LIGHTS[(number // 2 + tier) % 4], 13, corner(number, half * 0.95, low + step * 0.1))
-    star = [(r * math.cos(turn * math.pi / 5 + math.pi / 2), tall + 14 + r * math.sin(turn * math.pi / 5 + math.pi / 2)) for turn, r in
+    middle = top + 7                      # The star's, whose lower points stand round the treetop.
+    star = [(r * math.cos(turn * math.pi / 5 + math.pi / 2), middle + r * math.sin(turn * math.pi / 5 + math.pi / 2)) for turn, r in
             ((turn, 8 if turn % 2 else 21) for turn in range(10))]
     for number in range(0, 10, 2):        # Each point of the star, and its middle, on two crossed planes.
         for flat in (lambda u, z: (u, 0, z), lambda u, z: (0, u, z)):
-            model.polygon(YELLOW, [flat(*star[number - 1]), flat(*star[number]), flat(*star[number + 1]), flat(0, tall + 14)])
+            model.polygon(YELLOW, [flat(*star[number - 1]), flat(*star[number]), flat(*star[number + 1]), flat(0, middle)])
     if near:
         for number in range(10):
             turn = number * math.pi / 5 + 0.2

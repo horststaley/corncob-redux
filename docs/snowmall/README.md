@@ -59,7 +59,7 @@ in its windows, and twelve more. Forty-nine others have a sign and what they sel
 in the window. They stand along the walkways about where shops of their kind
 stand in the real mall. [tools/snowmall_shops.py](../../tools/snowmall_shops.py)
 has every name and front. From further off a shop loses its goods, then its
-sign's letters, then its awning.
+sign's letters, and a plain shopfront its awning too.
 
 ![The thirteen shops with fronts of their own](shops.jpg)
 
@@ -120,10 +120,10 @@ Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 1,830 polygons for the long-walk still and 2,560 for the
+The CPU renderer draws about 1,900 polygons for the long-walk still and 2,560 for the
 overview, and the checks hold views much like them under 2,100 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
-draws 4,650 to 6,760 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+draws 4,700 to 6,770 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
 
 - Buildings, trees, cars and the snow on the walkways have plainer models from afar.

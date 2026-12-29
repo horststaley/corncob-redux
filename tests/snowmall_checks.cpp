@@ -318,6 +318,18 @@ void world_checks() {
   for(auto const &shelter : mall.scenery->snow->shelters | std::views::filter(level)) covers.push_back({.corners{shelter.corners}, .lowest{shelter.corners[0].z}});
   auto const sides{umbrellas(mall)};
   require(sides.size() == 14 * 8, "the mall's umbrellas weren't found");
+  // from afar an umbrella is the same, as its shelters are
+  auto triangles{[](resources::scenery_model const &model){
+    std::vector<std::vector<maths::fixed_vector>> found;
+    for(auto const &shape : model.shapes) {
+      if(auto const *const side{std::get_if<resources::polygon>(&shape)}; side && side->vertices.size() == 3) found.push_back(side->vertices);
+    }
+    return found;
+  }};
+  for(auto const &model : mall.scenery->models | std::views::filter([](auto const &model){return model.name.starts_with("cafe_table_") && model.far_model;})) {
+    auto const &far{mall.scenery->models[*model.far_model]};
+    require(far.name.ends_with("_distant") || triangles(model) == triangles(far), "an umbrella changes shape over its shelters");
+  }
   covers.append_range(sides);
   auto open{*mall.scenery->snow};
   open.shelters.clear();

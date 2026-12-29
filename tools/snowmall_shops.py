@@ -230,9 +230,9 @@ def candies_far(front, half, shop):
         front.panel(WHITE, side * (half - 7) - 7, side * (half - 7) + 7, 0, 134, 5)
     front.panel(FIR, -140, 140, 89, 129, 4)
     front.panel(WHITE, -110, 110, 103, 115, 5)
-    front.slope(RED, -half, half, 86, 65, 32)
+    front.slope(RED, -half, half, 86, 70, 32)
     for stripe in range(4):
-        front.slope(WHITE, -half + 40 + stripe * 80 - 20, -half + 40 + stripe * 80, 86.6, 65.6, 32)
+        front.slope(WHITE, -half + 40 + stripe * 80 - 20, -half + 40 + stripe * 80, 86.6, 70.6, 32)
     front.panel(YELLOW, -134, 138, 13, 66, 3)
     front.panel(RED, 36, 82, 0, 66, 3.6)
     front.panel(BRICK, -73, 24, 30, 36, 3.6)
@@ -565,7 +565,7 @@ def named_front(front, half, shop, goods=True):
     shop['over'](front, 178 if depth < 0 else 166, depth)
     if depth < 0:
         for u in (-12, 12):
-            front.panel(DARK_GREY, u - 2, u + 2, 134, 156, -7)
+            front.panel(DARK_GREY, u - 2, u + 2, 134, shop['posts'], -7)
         front.model.solid(*front.box(-36, 36, 134, 214, -10, -2))
     for light in range(int(half // 10) if goods else 0):
         front.disc(SWEETS[light % 4], 5, -half + 10 + light * 20, 58.5, 34)
@@ -590,7 +590,7 @@ def named_front_far(front, half, shop):
     """One of the owner's shops from afar: its colours alone."""
     wall, stripes, colour, letters = shop['colours']
     front.panel(wall, -half, half, 0, 134, 2)
-    front.slope(stripes[0], -half, half, 86, 65, 32)
+    front.slope(stripes[0], -half, half, 86, 70, 32)
     front.panel(colour, -half + 6, half - 6, 88, 130, 4)
     front.panel(letters, -half * 0.75, half * 0.75, 104, 114, 5)
     front.panel(YELLOW, -half + 14, half - 66, 13, 66, 3)
@@ -601,15 +601,15 @@ def named_front_far(front, half, shop):
 # The shops with a front of their own: the name on the sign; where it is, in the mall's metres, on the nearest wall; how wide
 # it is, in metres; what draws it, near, with its goods or without, and from afar; and for a named_front, its
 # wall's, awning's, sign's and letters' colours, its door's, what stands over it, that thing's main colour, what its window
-# shows and the colour behind it.
-def named(name, at, width, colours, door, over, blob, goods, back=YELLOW):
+# shows, the colour behind it, and the height of the posts that hold up what stands over it, which don't show through it.
+def named(name, at, width, colours, door, over, blob, goods, back=YELLOW, posts=174):
     return {'name': name, 'at': at, 'width': width, 'front': named_front, 'far': named_front_far, 'back': back, 'colours': colours, 'door': door,
-            'over': over, 'blob': blob, 'goods': goods}
+            'over': over, 'posts': posts, 'blob': blob, 'goods': goods}
 
 
 SHOPS = {
     'candies': {'name': 'C\'S CANDIES', 'at': (-51.5, -64), 'width': 20, 'front': candies, 'far': candies_far},
-    'pizza': named('PIZZA THE MOON', (-68.7, -64), 13.5, (BLUE, (YELLOW, RED), RED, WHITE), FIR, pizza_moon, YELLOW, slice_of_moon, WHITE),
+    'pizza': named('PIZZA THE MOON', (-68.7, -64), 13.5, (BLUE, (YELLOW, RED), RED, WHITE), FIR, pizza_moon, YELLOW, slice_of_moon, WHITE, posts=152),
     'crabapple': named('CRABAPPLE', (34.5, -197.5), 16, (FIR, (RED, WHITE), WHITE, RED), RED, crab_apple, LIGHT_RED, screen),
     'hermits': named('HERMITS', (75, -190), 12.5, (LIGHT_BLUE, (WHITE, LIGHT_BLUE), BLUE, WHITE), BLUE, hermit, BRICK, bag),
     'rolling': named('ROLL-X', (84.3, -199.3), 12.5, (DARK_GREY, (RED, LIGHT_GREY), RED, WHITE), RED, rolling_clock, WHITE, clock),
@@ -621,7 +621,7 @@ SHOPS = {
     'fangs': named('P.F. FANG\'S', (166, 219), 18, (RED, (YELLOW, RED), YELLOW, RED), BRICK, fangs, RED, plate),
     'hummus': named('HUMMUS AMONG US', (-63, -140), 14, (STONE, (BLUE, WHITE), BLUE, YELLOW), BLUE, peeping_hummus, BLUE, plate),
     # Where the real one is isn't known, so this has a free stretch of the long walk.
-    'love_stack': named('LOVE STACK', (-25.5, -30), 14, (LIGHT_RED, (WHITE, RED), RED, WHITE), RED, stacked_hearts, RED, cushion),
+    'love_stack': named('LOVE STACK', (-25.5, -30), 14, (LIGHT_RED, (WHITE, RED), RED, WHITE), RED, stacked_hearts, RED, cushion, posts=164),
 }
 
 # The other shops with a name: each has a sign over the nearest free shopfront to where it is, in the mall's metres, and its
