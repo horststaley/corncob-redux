@@ -67,13 +67,17 @@ void last_completion_checks() {
   require(watch.behind(7), "a chip with work left and none done since isn't behind");
   ++*count;
   require(!watch.behind(8), "the last completion doesn't bring the chip back");
+  // A look at an earlier time tells of no time gone, never of less than none.
+  watch.take_notes();
+  watch.ran_out("screen", 1, 10);
+  require(!watch.behind(9) && watch.take_notes().back() == "state=back after=0.000", "the chip came back before it fell behind");
 }
 
 void counter_checks() {
   /// The count may wrap, and outlives the watch
   auto watch{std::make_unique<chip_watch>(1)};
   auto const count{watch->expect()};
-  watch->expect();
+  require(watch->expect() == count, "completions aren't all counted together");
   *count = std::numeric_limits<unsigned int>::max();
   watch->ran_out("views", 1, 1);
   ++*count;

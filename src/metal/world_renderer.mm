@@ -863,10 +863,11 @@ world_renderer::world_renderer(void *const device, void *const queue, chip_watch
 }
 
 world_renderer::~world_renderer() {
-  // Nothing is destroyed while the GPU may still use it: if it doesn't finish in time, all of it is left as it is, for good.
+  // Nothing is destroyed while the GPU may still use it: if it doesn't finish in time, or there is no command buffer to
+  // tell by, all of it is left as it is, for good.
   if(self && self->queue) {
     id<MTLCommandBuffer> const last{[self->queue commandBuffer]};
-    if(last && !commit_and_wait(last, self->watch, "closing")) static_cast<void>(self.release());
+    if(!last || !commit_and_wait(last, self->watch, "closing")) static_cast<void>(self.release());
   }
 }
 
