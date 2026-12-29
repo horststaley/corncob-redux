@@ -83,9 +83,10 @@ degrees held 40 back from upright. Held nearly upright, a side pushed away
 hardly leans the phone but swings it about the vertical, and nearly flat a turn
 of the wheel does. So that swing strengthens the lean, by up to 2.8 degrees for
 each degree the phone leans beyond the first, which over your face tells a turn
-of the wheel from a push: with a wide swing, 3 degrees of lean turn you at 25 to
-30 degrees a second, 4 at about 50 and 5 at about 70. You turn at the same rate for
-as long as you hold the tilt, and stop when you bring the phone back to level.
+of the wheel from a push: with a wide swing, up to some 55 degrees, 3 degrees of lean
+turn you at 25 to 30 degrees a second, 4 at about 50 and 5 at about 70. You turn at
+the same rate for as long as you hold the tilt, and stop when you bring the phone back
+to level.
 
 A swing that doesn't lean the phone is you turning round with it, and does nothing:
 on a chair, in a car's bend or walking about, you go on facing the way you faced.
@@ -95,8 +96,9 @@ So these do little or nothing:
   all, as when it is held exactly upright, or a turn of the wheel with the phone
   exactly flat: let the phone lean a few degrees with it, as a hand does by itself;
 - a side pushed away with the phone tipped 5 to 20 degrees past upright, towards you;
-  pushed 40 degrees or more there, it may even turn you the other way: turn it like a
-  wheel instead;
+  pushed 40 degrees or more there, or tipped further than you held it as the centre was
+  taken, it may even turn you the other way: turn it like a wheel instead, or press
+  **LEVEL** with it held 20 degrees or more past upright;
 - a turn of the wheel with the phone over your face, within about 10 degrees of flat,
   unless it is a wide one;
 - both at once with the phone over your face, where they lean the phone to opposite

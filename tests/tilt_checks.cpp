@@ -464,11 +464,13 @@ struct made_up_device {
   int quarters{0};
   ios::tilt_centre centre{};
   double now{100};
+  double step{1.0 / 60};                                                       // How long a frame takes, in seconds,
+  double behind{0};                                                            // and how far the samples' clock is behind the game's.
   std::vector<std::string> notes{};
 
   std::optional<ios::tilt_reading> frame(tilt_vec3 const &held, ios::tilt_moment const &moment, double const sensitivity = 1, tilt_vec3 const &rotation = {}) {
-    now += 1.0 / 60;
-    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now, ios::as_measured(rotation, screen.orientation, quarters)}, screen, sensitivity, now)};
+    now += step;
+    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now - behind, ios::as_measured(rotation, screen.orientation, quarters)}, screen, sensitivity, now)};
     centre.shown(moment, now);
     for(auto const &note : centre.take_notes()) notes.push_back(note);
     return reading;
@@ -584,7 +586,7 @@ struct tilting {
     game::input_state input;
     ios::walk_by_tilt(input, *reading, walk.pilot());
     auto const before{walk.pilot().attitude.heading};
-    walk.advance_time(input, 1.0 / 60);
+    walk.advance_time(input, std::min(device.step, 0.1));
     turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
     swung += reading->swung;
     last = reading->walk;
@@ -1171,7 +1173,7 @@ void turning_round_checks() {
     }
     // A side pushed away with less and more lean, upright: 2 degrees of lean turn nothing and 3 gently, however far it is pushed.
     for(double const side : {1.0, -1.0}) {
-      for(double const push : {20.0, 32.0, 45.0, 55.0}) {
+      for(double const push : {20.0, 32.0, 45.0, 57.0}) {
         double before{-1};
         for(auto const &[lean, slowest, fastest] : {std::array{0.0, 0.0, 0.0}, {2.0, 0.0, 0.0}, {3.0, 24.0, 30.0}, {4.0, 47.0, 55.0}, {5.0, 66.0, 73.0}}) {
           tilting hand{device, {0, 0, 0}, geometry};
@@ -1188,6 +1190,17 @@ void turning_round_checks() {
           hand.follow(moving({0, 10, 0}, {turn, 0, 0}, 0.5), 1);
           hand.follow(moving({turn, 10, 0}, {0, 0, side * lean}, 0.3), 4);
           require(hand.turned == 0, std::format("turned round by {:+.0f}, then leaning {:+.1f}, the pilot turned {:+.1f}", turn, side * lean, hand.turned));
+        }
+        // Nor does it after turning round with the phone already leaning a little, over the face or not.
+        for(auto const &[back, more] : {std::pair{10.0, 2.5}, {-24.0, 6.8}, {-45.0, 6.8}, {-62.0, 6.8}}) {
+          auto const leaned{[&](double const round){
+            tilting hand{device, {0, back, 0}, geometry};
+            hand.follow([&](double const seconds){return hold{round * std::clamp(seconds, 0.0, 1.0), back, side * 1.2 * std::clamp(seconds * 10, 0.0, 1.0)};}, 2);
+            return hand.follow(moving({round, back, side * 1.2}, {0, 0, side * more}, 0.3), 5);
+          }};
+          double const still{leaned(0)};
+          double const after{leaned(turn)};
+          require(std::abs(after - still) < 5, std::format("held {:.0f} back and leaning {:+.1f}, turning round by {:+.0f} first made {:+.1f} of a turn of {:+.1f}", back, side * (1.2 + more), turn, after, still));
         }
       }
     }
@@ -1301,12 +1314,13 @@ void swing_checks() {
       auto const other{tilt_walk_step(&mirror, {-to.roll, to.pitch}, mirrored, TILT_LANDSCAPE_RIGHT, -swung, 0.1)};
       require(std::isfinite(now.tilt) && std::isfinite(now.lean) && std::isfinite(swing.swung), "a tilt isn't finite");
       require(std::abs(now.tilt + other.tilt) < 1e-9 && std::abs(now.lean + other.lean) < 1e-9, std::format("{:+.3f} to the right is {:+.3f} to the left", now.tilt, other.tilt));
-      // Once the swing's centre has followed what the lean doesn't account for.
+      // Once the swing's centre has followed what the lean doesn't account for: only the lean alone, the swing having been the
+      // player turning round, may then turn the pilot the other way.
       auto held_on{swing};
       auto settled{now};
       for(int frame{0}; frame != 50; ++frame) {
         settled = tilt_walk_step(&held_on, to, reference, TILT_LANDSCAPE_RIGHT, 0, 0.1);
-        require(tilt_walk_turn(settled.tilt, 1) * tilt_walk_turn(now.tilt, 1) >= 0, std::format("a tilt of {:+.3f} held became {:+.3f}", now.tilt, settled.tilt));
+        require(tilt_walk_turn(settled.tilt, 1) * tilt_walk_turn(now.tilt, 1) >= 0 || settled.tilt == settled.lean, std::format("a tilt of {:+.3f} held became {:+.3f}", now.tilt, settled.tilt));
       }
       if(std::abs(settled.tilt) <= radians(TILT_WALK_TURN_ZONE_DEGREES)) continue;
       auto later{settled};
@@ -1776,7 +1790,10 @@ void unfolded_sign_checks() {
   }
 }
 
-void walking_hand_checks() {
+// How long frames take, in seconds, one after another and over again: as they should, slowly, and as slowly as a busy simulator's.
+std::vector<double> const paces[]{{1.0 / 60}, {1.0 / 30}, {0.1}, {0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.3}, {0.12, 0.15, 0.11, 0.27, 0.13, 0.2, 0.17}};
+
+void walking_hand_checks(std::vector<double> const &pace) {
   /// The walking hand, as the simulator's runs walk it: stepping out of an aircraft on the ground with the unfolded screen
   /// held left side down and tilted back less than it flew, then level, the pilot walks straight, looking level, does as
   /// each stretch means, and climbs back in, which centres on the hold then
@@ -1800,8 +1817,12 @@ void walking_hand_checks() {
   // The frame the pilot steps out in steers nothing, as in the game.
   device.frame(ios::walking_gravity(-1), {.flying{true}, .stepped_out{true}});
   double seconds{0};
-  for(int frame{0}; frame != 95 * 60 && walk.player() == game::player_mode::on_foot; ++frame) {
-    seconds = frame / 60.0;
+  for(std::size_t frame{0}; seconds < 95 && walk.player() == game::player_mode::on_foot; ++frame) {
+    // The session walks the pilot, and the hand, a tenth of a second at most in a frame.
+    device.step = pace[frame % pace.size()];
+    double const walked{std::min(device.step, 0.1)};
+    device.behind += device.step - walked;
+    seconds += walked;
     auto const tilt{device.frame(ios::walking_gravity(seconds), {.flying{true}}, 1, ios::walking_rotation(seconds))};
     game::input_state input;
     auto const *const hand{ios::walking_stretch_at(seconds)};
@@ -1812,7 +1833,7 @@ void walking_hand_checks() {
       input.strafe = ios::walking_strafe(button == "\u25C0", button == "\u25B6");
     }
     auto const before{walk.pilot()};
-    walk.advance_time(input, 1.0 / 60);
+    walk.advance_time(input, walked);
     if(walk.player() != game::player_mode::on_foot) break;
     turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before.attitude.heading));
     strafed += ios::moved_right(before.position, walk.pilot().position, walk.pilot().attitude.heading);
@@ -1842,6 +1863,77 @@ void walking_hand_checks() {
   }
 }
 
+void one_way_then_other_checks() {
+  /// A tilt to one side and straight on to the other, as fast as the walking hand's, turns the pilot one way and then the other,
+  /// in every hold it can be made in, and nobody once let go, however slowly the frames come and wherever in it a late one does
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  double constexpr over{ios::walking_push_seconds};
+  auto const ramp{[](double const seconds, double const from){return std::clamp((seconds - from) / over, 0.0, 1.0);}};
+  for(auto const &pace : paces) {
+    for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
+      for(double const back : {-70.0, -55.0, -40.0, 10.0, 20.0, 45.0, 70.0}) {
+        for(bool const wheel : {false, true}) {
+          for(double const side : {1.0, -1.0}) {
+            for(std::size_t first{0}; first != pace.size(); ++first) {
+              tilting hand{phone(orientation), {0, back, 0}, geometry};
+              double seconds{0};
+              auto const walk_to{[&](double const to){
+                double const before{hand.turned};
+                for(std::size_t frame{first}; seconds < to; ++frame) {
+                  hand.device.step = pace[frame % pace.size()];
+                  double const walked{std::min(hand.device.step, 0.1)};
+                  hand.device.behind += hand.device.step - walked;
+                  seconds += walked;
+                  hand.frame([&](double const at){
+                    double const much{side * 25 * (ramp(at, 1) - 2 * ramp(at, 4) + ramp(at, 8))};
+                    return wheel ? hold{0, back, much} : hold{0, back, 0, much};
+                  }, seconds);
+                }
+                return (hand.turned - before) * side;
+              }};
+              walk_to(2);
+              double const one{walk_to(4)};
+              walk_to(5.5);
+              double const other{-walk_to(8)};
+              walk_to(9.5);
+              double const none{walk_to(12)};
+              require(one > 20 && other > 20 && std::abs(none) < 0.5,
+                      std::format("held {:.0f} back, frames of {:.2f} s and on, {} to one side and then the other turned the pilot {:+.1f}, then {:+.1f}, and let go {:+.1f}", back,
+                                  pace[first], wheel ? "turned like a wheel" : "pushed", one, other, none));
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+void nothing_carried_over_checks() {
+  /// How the device moved before the pilot stepped out, before LEVEL and before a time away turns nobody after it, held level
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  for(std::string const what : {"stepping out", "LEVEL", "0.6 s away", "5 s away"}) {
+    for(double const back : {-45.0, 10.0, 45.0, 75.0}) {
+      for(double const side : {1.0, -1.0}) {
+        for(double const round : {-90.0, 0.0, 90.0}) {
+          tilting hand{phone(TILT_LANDSCAPE_RIGHT), {0, back, 0}, geometry};
+          // Turned like a wheel, pushed and swung round, and level again just as it happens, but for the turning round.
+          motion const before{[&](double const seconds){
+            double const tilted{1 - std::clamp((seconds - 0.7) / 0.3, 0.0, 1.0)};
+            return hold{round * seconds, back, side * 20 * tilted, side * 25 * tilted};
+          }};
+          bool const away{what.ends_with("away")};
+          hand.follow(before, away ? 0.7 : 1);
+          if(what == "stepping out") hand.frame(before, 1, {.flying{true}, .stepped_out{true}});
+          if(what == "LEVEL") hand.device.centre.level(hand.device.now);
+          if(away) hand.device.now += what.starts_with("5") ? 5 : 0.6;
+          double const turned{hand.follow([&](double const seconds){return hold{round * std::min(1 + seconds, 1.3), back, 0};}, 4)};
+          require(turned == 0, std::format("after {}, held level {:.0f} back, the pilot turned {:+.2f}, having turned round at {:+.0f} a second", what, back, turned, round));
+        }
+      }
+    }
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -1860,7 +1952,9 @@ int main() {
   turning_round_checks();
   swing_checks();
   unfolded_sign_checks();
-  walking_hand_checks();
+  for(auto const &pace : paces) walking_hand_checks(pace);
+  one_way_then_other_checks();
+  nothing_carried_over_checks();
   std::cout << "tilt maps to the stick and flies the aircraft" << std::endl;
   return EXIT_SUCCESS;
 }

@@ -68,15 +68,17 @@ typedef struct {
 /* Its centre follows the device at this many degrees a second while the tilt turns nothing, and is held still while it
    turns the pilot, so that a tilt held never fades. */
 #define TILT_SWING_FOLLOW 4.0
-/* A tilt leans the device by at least this share of its swing, if a moment later. A swing beyond that for longer than so many
-   seconds is the player turning round, and the centre follows what is beyond it, at so many degrees a second. Once it has
-   followed more than so many degrees, the swing does nothing until the centre has caught up with all of it. */
+/* A tilt leans the device by at least so many degrees and this share of its swing, if a moment later. A swing beyond that for
+   longer than so many seconds, or at all with a lean to the other side, is the player turning round, or was measured wrongly,
+   and the centre follows what is beyond it, at so many degrees a second. Once it has followed more than so many degrees, the
+   swing does nothing until the centre has caught up with all of it. */
+#define TILT_SWING_ROUND_LEAN_DEGREES 0.5
 #define TILT_SWING_ROUND_SHARE 0.08
 #define TILT_SWING_ROUND_SECONDS 0.3
 #define TILT_SWING_ROUND_FOLLOW 120.0
-#define TILT_SWING_ROUND_DEGREES 20.0
-/* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing is taken to have stayed as it was,
-   so that a tilt held through it goes on. */
+#define TILT_SWING_ROUND_DEGREES 25.0
+/* Over a gap between samples of up to so many seconds, as when a frame comes late, the swing goes on from what it was, by
+   the rates at the gap's ends, so that a tilt held or made through it still turns the pilot. */
 #define TILT_SWING_GAP_SECONDS 1.0
 /* Where the screen leans over the player's face, a side pushed away leans the device the other way, so there a swing also
    counts with a lean to its other side, and then outweighs it: more and more from the first sine of that hold on, and wholly
@@ -183,7 +185,7 @@ double tilt_swing_rate(tilt_vec3 gravity, tilt_vec3 rotation);
 
 /* On foot, the tilt to a side for a deflection from the reference, steadied, once the device has swung by swung degrees in
    the seconds since the last sample. Clockwise as the player sees the screen, and the right side pushed away, are to the
-   right in every hold. Anything not finite, a negative time, a reference that is not usable or an orientation that is
+   right, but for a push 5 to 20 degrees past upright, which may do nothing or go the other way. Anything not finite, a negative time, a reference that is not usable or an orientation that is
    neither landscape gives none and resets the swing. */
 tilt_walk_tilt tilt_walk_step(tilt_swing *swing, tilt_angles deflection, tilt_vec3 reference, tilt_orientation orientation, double swung, double seconds);
 

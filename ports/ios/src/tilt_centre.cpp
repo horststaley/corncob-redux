@@ -76,7 +76,7 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
     swing_rate.reset();
   } else if(since != 0 || !swing_rate) {
     double const rate{tilt_swing_rate(sample.gravity, sample.rotation)};
-    if(swing_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS) {
+    if(swing_rate && since > 0 && since <= TILT_SWING_GAP_SECONDS) {
       // As far as at the mean of the two samples' rates; steadied as the tilt is. The angle steadied is measured from where the
       // last left it, so it never goes round.
       reading.swung = (*swing_rate + rate) / 2 * since;
@@ -157,7 +157,8 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
-  if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
+  if(returned) tilt_steady_reset(&steady);
+  if(!screen.settled || !(sensitivity > 0)) start_afresh();
   if(!screen.settled || !(sensitivity > 0)) swing = {};
   last_read = now;
   if(!sample) {
@@ -166,7 +167,8 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   }
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from. Nor is the first after a time without readings, which may be from before it.
-  double const since{std::exchange(returned, false) ? 0 : sample->at - sampled_at};
+  double const between{sample->at - sampled_at};
+  double const since{std::exchange(returned, false) ? 0 : between};
   sampled_at = sample->at;
   // Gravity straight across the screen says nothing of fore and aft: such a sample, passed through in a turn, is none.
   auto const held{screen_gravity(sample->gravity, screen.quarters)};
@@ -183,7 +185,8 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
-  walk(reading, *sample, since, now);
+  // The swing goes on through a short such time, by the rates at its ends.
+  walk(reading, *sample, between, now);
   return reading;
 }
 
