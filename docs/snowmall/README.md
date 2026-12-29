@@ -7,7 +7,7 @@ its north car park and fly down its walkways, over its roofs, or land and walk.
 It has five big stores, some sixty shops with made-up names, a tall tree with
 twinkling lights in the plaza, Santa in a pavilion with a line of alien children
 waiting, and shoppers walking about. It has [one mission](#the-mission), and
-until you start it nothing here attacks.
+nothing here attacks until you hit one of its flying saucers.
 
 It is the world `other_worlds/snowmall`, last in the Other Worlds menu, with its
 own career files like any other world's; it is not one that completing the
@@ -48,8 +48,8 @@ mall career saved before the mission existed keeps its scores and all else it ha
 and is given the five saucers, once.
 
 [tests/saucer_posts_checks.cpp](../../tests/saucer_posts_checks.cpp) flies it by the
-player's own controls: flights that win it, flights that lose it, and one on foot and
-one in the air that only look round and are left alone. It also checks the rule below,
+player's own controls: flights that win it, flights that lose it, and one visitor on
+foot and one in the air who only look round and are left alone. It also checks the rule below,
 and that a career saved in any other world loads byte for byte as it was saved.
 
 ![The mission's saucers over the north and north-east car parks](saucers.jpg)
@@ -180,7 +180,7 @@ eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. T
 other work moves these figures from run to run by more than the snow costs.
 
 The CPU renderer draws about 1,970 polygons for the long-walk still and 2,620 for the
-overview, and the checks hold views much like them under 2,100 and 2,900.
+overview, and the checks hold views much like them under 2,200 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
 draws 4,700 to 6,770 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
@@ -218,7 +218,7 @@ their paths.
 ## The Nintendo 64
 
 The [N64 port](../../ports/n64) flies White Sands alone, so the mall can't be
-chosen chosen there. Its files are on the cartridge with the other worlds'. The saucers'
+chosen there. Its files are on the cartridge with the other worlds'. The saucers'
 setting is fixed at `none` when that port is compiled, so its program is the same
 with it as without.
 

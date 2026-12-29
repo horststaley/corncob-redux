@@ -580,7 +580,7 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'100},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'200},
     {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'900},
     {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'700},
   };

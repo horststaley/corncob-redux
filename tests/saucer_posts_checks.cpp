@@ -10,6 +10,7 @@
 #include <iostream>
 #include <iterator>
 #include <numbers>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -37,7 +38,6 @@ using world::saucer_posts;
 
 std::string_view constexpr mall_name{"other_worlds/snowmall"};
 double constexpr frame{1.0 / 60};
-size_t constexpr saved_header{671};                                             // Of a THT file, before the world.
 
 void require(bool const value, std::string const &message) {
   if(!value) throw std::runtime_error{message};
@@ -470,6 +470,28 @@ void winning_checks(resources::geometry_bank const &geometry) {
   require(shot_back, "the saucers never fight back");
 }
 
+void telling_checks(resources::geometry_bank const &geometry) {
+  // A slow frame holds many steps. A saucer hit and shot down within one is still news that the rest are awake.
+  auto mall{world::load_theatre(mall_name)};
+  mall.objects[saucer_at(mall, 0)].health = 3;
+  // In most flights: in some the frame ends between the two.
+  unsigned int together{0};
+  for(uint32_t seed{7'919}; seed != 9 * 7'919; seed += 7'919) {
+    game::session flight{geometry, mall};
+    start_mission(flight, seed);
+    std::optional<resources::radio_notice> first;
+    for(unsigned int frames{0}; frames != 200 && flight.world().saucers == saucer_posts::asleep; ++frames) {
+      for(unsigned int steps{0}; steps != 30; ++steps) flight.advance_time(pilot::fly(flight, true), frame);
+      first = flight.take_radio();
+    }
+    require(first == resources::radio_notice::saucers_awake, "other news hides that the saucers are awake");
+    if(flight.statistics().objectives_completed != 0) ++together;
+    for(unsigned int steps{0}; steps != 30; ++steps) flight.advance_time({}, frame);
+    require(flight.take_radio() != resources::radio_notice::saucers_awake, "the flight is told twice that the saucers are awake");
+  }
+  require(together != 0, "no saucer is shot down in the frame it is hit in");
+}
+
 void losing_checks(resources::geometry_bank const &geometry) {
   // The first hit wakes them all. One who then dives into the car park loses the flight, and the mission is still to be won,
   // on the next, against those left.
@@ -511,9 +533,15 @@ void peace_checks(resources::geometry_bank const &geometry) {
       require(flight.take_radio() != resources::radio_notice::saucers_awake, "sleeping saucers are said to be awake");
     }};
     if(walking) {
+      // An aircraft rolls up and is boarded as a flight begins: out of it again, and away under two of the saucers and back.
+      while(flight.player() == game::player_mode::on_foot) flight.advance_time({}, frame);
+      flight.press(game::action::eject);
+      auto const start{flight.pilot().position};
       for(double time{0}; time < 180; time += frame) {
-        flight.advance_time({}, frame);
+        flight.advance_time({.walk_forward{time < 95}, .walk_backward{time >= 95}, .accelerated_walking{true}}, frame);
         left_alone();
+        require(flight.player() == game::player_mode::on_foot, "the visitor on foot isn't on foot");
+        if(time < 95 && time + frame >= 95) require(flight.pilot().position.x - start.x > 500'000, "the visitor on foot doesn't get far");
       }
     } else {
       // round and round over the mall for three minutes, now and then with a burst at the empty sky
@@ -548,6 +576,7 @@ int main(int const argc, char const *const argv[]) try {
   if(part != "rules") {
     peace_checks(geometry);
     winning_checks(geometry);
+    telling_checks(geometry);
     losing_checks(geometry);
   }
   std::cout << "The mall's saucers sleep, wake, burst and come back as they should, and every other world's as the original's" << std::endl;

@@ -1091,14 +1091,11 @@ void session::advance_step(input_state const &requested, flight::time_step const
   });
   if(step.clock_tick) particles.advance(random);
   each_player([&](input_state const &input){
+    // The news that the saucers fly now stays until it is shown, whatever else there is to tell in this step or the next.
+    bool const woken{theatre.saucers == world::saucer_posts::awake && (saucers_slept || radio == resources::radio_notice::saucers_awake)};
     report(input, previous_objectives, step);
+    if(woken && messages && !finished()) radio = resources::radio_notice::saucers_awake;
   });
-  if(saucers_slept && theatre.saucers == world::saucer_posts::awake) {
-    // even over the news of an objective: the player must know that they fly now
-    each_player([&](input_state const &){
-      if(messages && !finished()) radio = resources::radio_notice::saucers_awake;
-    });
-  }
   judge(step);
   select(chosen);
 }
