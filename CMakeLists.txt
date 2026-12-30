@@ -741,8 +741,8 @@ if(BUILD_TESTING)
       ports/android/src/fingers.cpp ports/android/src/fingers.h tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
-    # Fingers as Android tells of them.
-    add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers)
+    # Fingers as Android tells of them, on the pages that the simulator's finger walks through as well.
+    add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers "${PROJECT_SOURCE_DIR}/ports/ios")
     # Walking by tilt, on a screen each way up and each way mounted.
     foreach(mounted IN ITEMS right left turned turned-over)
       add_test(NAME ios_phone_app_walk_${mounted} COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" ${mounted})
