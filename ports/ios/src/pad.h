@@ -313,6 +313,7 @@ public:
   std::vector<tap_target> targets() const;
 
   // What to draw.
+  pad_context context() const {return scene.context;}
   std::vector<pad_key> const &keys() const {return laid;}
   std::optional<menu_place> const &tray() const {return popped;}
   std::optional<flight_layout> const &flying() const {return flight;}          // In flight, where its controls are,
