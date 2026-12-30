@@ -683,6 +683,28 @@ if(BUILD_TESTING)
   corncob_check(flight_controls_checks ios_flight_controls)
   target_sources(flight_controls_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h)
   set_source_files_properties(ports/ios/src/flight_controls.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The buttons over the iOS game and a game controller: where each is, and what a finger or a press on it does.
+  corncob_check(pad_checks ios_pad)
+  target_sources(pad_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h
+    ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad.h ports/ios/src/touch_game.h ports/ios/src/launch_options.h
+    ports/ios/src/tilt.h ports/ios/src/walking_tilt.h ports/ios/src/weapon_outline.cpp ports/ios/src/weapon_outline.h)
+  set_source_files_properties(ports/ios/src/pad.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+  # The phones' whole app, with the real game drawn by the processor, on a phone that is made up, with
+  # tests/no_renderer/port_renderer.h in place of ports/ios/include/port_renderer.h and its Metal. Where there is POSIX, as
+  # its sessions' record needs.
+  if(NOT WIN32)
+    corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app)
+    target_sources(phone_app_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/flight_controls.cpp ports/ios/src/launch_options.cpp ports/ios/src/made_up_tilt.cpp
+      ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
+      ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp tests/no_renderer/port_renderer.h)
+    set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+    target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
+    # Walking by tilt, on a screen each way up and each way mounted.
+    foreach(mounted IN ITEMS right left turned turned-over)
+      add_test(NAME ios_phone_app_walk_${mounted} COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" ${mounted})
+    endforeach()
+    target_link_libraries(phone_app_checks PRIVATE corncob_audio corncob_pcm Threads::Threads ${CMAKE_DL_LIBS})
+  endif()
   # The iOS game's record of a play session, in C++ and POSIX, checked where there is POSIX; and its reader, on a session
   # the check leaves, where there is Python.
   if(NOT WIN32)

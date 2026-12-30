@@ -44,6 +44,8 @@ struct frame_area {
   double top;
   double width;
   double height;
+
+  bool operator==(frame_area const &) const = default;
 };
 
 // What a frame shows: the processor's frame, or the GPU's finished frame, with the frame times' readout to go over it.
@@ -85,7 +87,7 @@ private:
   std::unique_ptr<state> self;
 
 public:
-  // device and queue are the Metal device and queue the screen is drawn with, for the GPU renderer to draw on.
+  // device and queue are what the app's GPU renderer is made with: the Metal device and queue the screen is drawn with.
   touch_game(launch_options options, std::filesystem::path const &documents, void *device, void *queue);
   ~touch_game();
   touch_game(touch_game const &) = delete;
@@ -115,6 +117,9 @@ public:
   void menu_unseen();
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
+  // Closes the sound's device and keeps it closed, for a system that doesn't silence an app that is left or a call comes to;
+  // or lets the next frame open it again.
+  void hold_sound(bool held);
   // Advances to now, in seconds of a steady clock, and draws; false once the game has ended. A flight frame's timing ends
   // as the next frame begins, so as to count its presentation and the wait for the display.
   bool frame(double now, hands const &held, shown_frame &shown);

@@ -15,6 +15,8 @@ struct menu_place {
   double top;
   double width;
   double height;
+
+  bool operator==(menu_place const &) const = default;
 };
 
 // Where the menus' buttons are and where the menu is, which none of them covers.
