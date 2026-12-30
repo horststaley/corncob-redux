@@ -106,8 +106,12 @@ std::string tell_taps(std::string_view const page, double const width, double co
   return told;
 }
 
-void settings_guard::shown(double const now) {
-  shown_at = now;
+void settings_guard::hidden() {
+  shown_at.reset();
+}
+
+void settings_guard::seen(double const now) {
+  if(!shown_at) shown_at = now;
 }
 
 bool settings_guard::meant(double const began, double const lifted) const {

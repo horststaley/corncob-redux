@@ -90,7 +90,12 @@ struct held_pad {
   held_pad(screen const &on, ios::pad_scene const &scene) {
     pad.record = [this](std::string_view const kind, std::string const &fields){notes.push_back(std::string{kind} + ' ' + fields);};
     pad.resize(on.width, on.height, on.area(), now);
-    pad.show(scene, now);
+    show(scene, now);
+  }
+  // On the screen at once.
+  void show(ios::pad_scene const &scene, double const at) {
+    pad.show(scene, at);
+    pad.seen(at);
   }
   ios::pad_key const *find(pad_tap const id) const {
     auto const found{std::ranges::find(pad.keys(), id, &ios::pad_key::id)};
@@ -276,18 +281,18 @@ void check_more() {
     check(!open() && held.pad.take_taps() == std::vector{of(control_id::eject)}, "then it shuts, and the other button was tapped");
   }
   held.pad.show_more(true, held.now);
-  held.pad.show(scene_of(pad_context::menus), held.now);
+  held.show(scene_of(pad_context::menus), held.now);
   check(!open(), "the menus have no pop-out");
-  held.pad.show(scene_of(pad_context::flight), held.now);
+  held.show(scene_of(pad_context::flight), held.now);
   check(open(), "it is still open after the menus");
-  held.pad.show(scene_of(pad_context::walking), held.now);
+  held.show(scene_of(pad_context::walking), held.now);
   check(!open(), "leaving the aircraft shuts it");
   tap_more();
   check(open() && held.find(of(control_id::rescue)) && !held.find(of(control_id::strafe_right)), "on foot it takes the inner buttons' place");
   auto scene{scene_of(pad_context::walking)};
   scene.available.reset();
   scene.pages = false;
-  held.pad.show(scene, held.now);
+  held.show(scene, held.now);
   check(!held.find({pad_button::more}) && !open(), "with nothing in it there is no MORE");
   check(held.find({pad_button::menu}) && !held.find({pad_button::view}) && !held.find(of(control_id::pistol)), "only what applies is shown");
 }
@@ -303,9 +308,9 @@ void check_new_layout() {
   check(held.holds(control_id::pistol), "until it is back on it");
   unsigned int const before{held.pad.layouts()};
   held.pad.resize(screens[6].width, screens[6].height, screens[6].area(), held.now);
-  held.pad.show(scene_of(pad_context::walking), held.now);
+  held.show(scene_of(pad_context::walking), held.now);
   check(held.pad.layouts() == before, "the same screen and scene aren't laid out again");
-  held.pad.show(scene_of(pad_context::menus), held.now);
+  held.show(scene_of(pad_context::menus), held.now);
   check(held.pad.held_controls().none() && held.notes.size() == 1, "the menu lets go of a flight's buttons");
 }
 
@@ -340,14 +345,14 @@ void check_pages() {
   held_pad held{screens[2], scene};
   check(held.pad.keys().empty(), "a page's own buttons have the pad's beside them");
   auto const layouts{held.pad.layouts()};
-  held.pad.show(scene, held.now);
+  held.show(scene, held.now);
   check(held.pad.layouts() == layouts, "a page with none of the pad's buttons isn't laid out again");
   scene.settings = true;
-  held.pad.show(scene, held.now);
+  held.show(scene, held.now);
   check(held.pad.keys().size() == 1 && held.find({pad_button::sensitivity}), "the main menu keeps TILT");
   scene.settings = false;
   scene.picture = true;
-  held.pad.show(scene, held.now);
+  held.show(scene, held.now);
   check(held.pad.keys().size() == 2 && held.find({pad_button::accept})->label == "NEXT" && held.find({pad_button::back})->label == "SKIP", "a picture has NEXT and SKIP");
   scene.back = false;
   double shown{held.now += 5};
@@ -357,20 +362,23 @@ void check_pages() {
     static_cast<void>(held.pad.lift(1, x, y, shown + lifted, shown + lifted));
     return held.pad.take_taps().size();
   }};
-  held.pad.show(scene, shown);
+  held.show(scene, shown);
   check(held.pad.keys().size() == 1 && held.pad.targets().size() == 1 && held.pad.targets().front().name == "NEXT", "the last has NEXT alone");
   check(held.pad.targets().front().x == held.middle({pad_button::accept}).first && held.pad.targets().front().y == held.middle({pad_button::accept}).second, "told where it is");
   check(tap(0.5, 0.6) == 1, "which the same picture has had long enough");
   scene.message = 1;
   shown += 5;
-  held.pad.show(scene, shown);
+  held.show(scene, shown);
   check(tap(0.5, 0.6) == 0 && tap(2.0, 3.5) == 0 && tap(4.0, 4.2) == 1, "but another message must show for a second, and a tap be brief");
-  held.pad.unseen(shown + 10);
-  check(tap(10.5, 10.6) == 0 && tap(11.1, 11.2) == 1, "nor is it meant until it has shown for a second after a frame that couldn't be");
+  held.pad.unseen();
+  check(tap(10.5, 10.6) == 0 && tap(30.0, 30.1) == 0, "nor is it meant, however late, after a frame that couldn't be shown");
+  held.pad.seen(shown + 40);
+  held.pad.seen(shown + 40.9);
+  check(tap(40.5, 40.6) == 0 && tap(41.1, 41.2) == 1, "until a second after the first that could");
   scene.picture = false;
   scene.settings = true;
-  shown += 20;
-  held.pad.show(scene, shown);
+  shown += 50;
+  held.show(scene, shown);
   auto tilt{[&](double const began){
     auto const [x, y]{held.middle({pad_button::sensitivity})};
     held.pad.touch(1, x, y, shown + began, shown + began);
@@ -378,8 +386,10 @@ void check_pages() {
     return held.pad.take_taps().size();
   }};
   check(tilt(0.5) == 0 && tilt(1.5) == 1, "TILT must show for a second too");
-  held.pad.unseen(shown + 5);
-  check(tilt(5.5) == 0 && tilt(6.5) == 1, "and again after a frame that couldn't");
+  held.pad.unseen();
+  check(tilt(5.5) == 0, "and not at all after a frame that couldn't");
+  held.pad.seen(shown + 10);
+  check(tilt(10.5) == 0 && tilt(11.5) == 1, "until a second after the first that could");
 }
 
 void check_sliders() {
@@ -419,20 +429,20 @@ void check_sliders() {
   held.pad.touch(2, rudder.left + rudder.width / 2, rudder.top + 10, held.now, held.now);
   held.to(2, rudder.left + rudder.width, rudder.top + 10);
   check(held.pad.slides(held.now).rudder > 0.5, "the rudder goes over with its finger");
-  held.pad.show(scene_of(pad_context::walking), held.now);
+  held.show(scene_of(pad_context::walking), held.now);
   auto const gone{held.pad.slides(held.now)};
   check(gone.rudder == 0 && !gone.brakes && !gone.throttle, "and back as the pilot steps out");
   check(held.notes.size() == 3 && held.notes[0].starts_with("slide control=throttle") && held.notes[1].starts_with("slide control=brakes") &&
         held.notes[2].starts_with("slide control=rudder"), "each drag is recorded once");
   // A phone that unfolds under a finger on the brakes.
-  held.pad.show(scene_of(pad_context::flight), held.now);
+  held.show(scene_of(pad_context::flight), held.now);
   held.pad.touch(3, x, foot - 100, held.now, held.now);
   held.to(3, x, foot + 100);
   check(held.pad.slides(held.now).brakes, "the brakes are on again");
   held.pad.resize(screens[6].width, screens[6].height, screens[6].area(), held.now);
   check(!held.pad.throttle_held() && !held.pad.slides(held.now).brakes, "they come off as the slider moves from under the finger");
   // Off its track to the screen's edge, but not where a button is.
-  held.pad.show(scene_of(pad_context::flight), held.now);
+  held.show(scene_of(pad_context::flight), held.now);
   check(held.pad.takes(1, held.pad.flying()->throttle.top + 20), "the throttle reaches to the screen's edge");
 }
 
@@ -509,7 +519,7 @@ void check_any_fingers() {
       down.erase(which);
       break;
     case 11:
-      if(pick(0, 9) == 0) held.pad.show(scene_of(contexts[static_cast<std::size_t>(pick(0, 2))]), held.now);
+      if(pick(0, 9) == 0) held.show(scene_of(contexts[static_cast<std::size_t>(pick(0, 2))]), held.now);
       break;
     default:
       if(pick(0, 19) == 0) {

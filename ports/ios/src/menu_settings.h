@@ -69,8 +69,10 @@ public:
   static double constexpr settling{1.0};                                       // How long after the buttons show a touch must begin,
   static double constexpr longest{1.0};                                        // and the longest it may last.
 
-  // The buttons came to show.
-  void shown(double now);
+  // The buttons are to show anew, or could not be shown: nothing is meant until they have been seen.
+  void hidden();
+  // A frame with them reached the screen, the first of which starts their settling.
+  void seen(double now);
   // Whether a touch that began and lifted then was meant.
   bool meant(double began, double lifted) const;
 };

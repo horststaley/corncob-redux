@@ -223,8 +223,10 @@ public:
   void resize(double across, double down, menu_place const &clear, double now);
   // Lays out the buttons for the scene, if it changed.
   void show(pad_scene const &next, double now);
-  // The frame just drawn never reached the screen: no tap that needs its button to have shown a while is meant yet.
-  void unseen(double now);
+  // The frame just drawn reached the screen, or never did. A button that must have shown a while counts from the first that
+  // did.
+  void seen(double now);
+  void unseen();
   // Opens or closes the pop-out.
   void show_more(bool open, double now);
   void toggle_more(double now);

@@ -292,15 +292,20 @@ void pad::show(pad_scene const &next, double const now) {
     if(played != pad_context::menus && next.context != played) more = false;
     played = next.context;
   }
-  if(next.settings && !scene.settings) guard.shown(now);
-  if(next.picture && (!scene.picture || next.message != scene.message)) next_guard.shown(now);
+  if(next.settings && !scene.settings) guard.hidden();
+  if(next.picture && (!scene.picture || next.message != scene.message)) next_guard.hidden();
   scene = next;
   lay_out(now);
 }
 
-void pad::unseen(double const now) {
-  guard.shown(now);
-  next_guard.shown(now);
+void pad::seen(double const now) {
+  guard.seen(now);
+  next_guard.seen(now);
+}
+
+void pad::unseen() {
+  guard.hidden();
+  next_guard.hidden();
 }
 
 void pad::show_more(bool const open, double const now) {

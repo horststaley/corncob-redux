@@ -54,7 +54,8 @@ void check_guard() {
   /// Made-up touches: when each began and lifted, with the menu up at 100 seconds
   ios::settings_guard guard;
   check(!guard.meant(5.0, 5.1), "a touch before the buttons ever showed changes nothing");
-  guard.shown(100.0);
+  guard.seen(100.0);
+  guard.seen(100.9);
   check(!guard.meant(99.5, 100.4), "a touch held as the page opens changes nothing, however short");
   check(!guard.meant(98.5, 103.0), "nor when it lifts long after");
   check(!guard.meant(98.5, 99.0), "nor does one over before it");
@@ -65,7 +66,9 @@ void check_guard() {
   check(guard.meant(101.0, 101.1), "a tap as soon as the page has settled counts");
   check(guard.meant(130.0, 130.25), "so does a tap later");
   check(guard.meant(130.0, 131.0), "and a slow one");
-  guard.shown(200.0);
+  guard.hidden();
+  check(!guard.meant(180.0, 180.1), "nothing is meant of buttons that couldn't be seen, however long ago they were to show");
+  guard.seen(200.0);
   check(!guard.meant(200.5, 200.6), "the page opening again settles again");
   check(guard.meant(202.0, 202.1), "and then takes a tap");
 }

@@ -483,9 +483,10 @@ bool phone_app::advance() {
   if(!seen) {
     game->drop_frame_timing();
     game->menu_unseen();
-    buttons.unseen(system.time());
+    buttons.unseen();
   } else {
     game->frame_seen(system.time());
+    buttons.seen(system.time());
     shown_size = shown.size;
     shown_area = area;
     if(!presented) std::cout << "presented: the first frame" << std::endl;
