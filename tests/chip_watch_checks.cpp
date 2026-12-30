@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "metal/chip_watch.h"
 
@@ -82,6 +83,9 @@ void counter_checks() {
   watch->ran_out("views", 1, 1);
   ++*count;
   require(*count == 0 && !watch->behind(2), "a count that wraps isn't seen");
+  // A watch moved from still has it too.
+  chip_watch other{std::move(*watch)};
+  require(!watch->behind(3) && watch->expect() == count && other.expect() == count, "a watch moved from is without its count");
   watch.reset();
   ++*count;
   require(*count == 1, "the count went with the watch");

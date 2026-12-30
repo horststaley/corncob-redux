@@ -31,6 +31,9 @@ private:
 public:
   // The limit in seconds: more than 0, and finite.
   explicit chip_watch(double limit = default_limit);
+  // Copied, never moved, which would leave one without its count: a copy shares it.
+  chip_watch(chip_watch const &) = default;
+  chip_watch &operator=(chip_watch const &) = default;
   // Expects one more completion, whose handler adds one to the count returned, on any thread, even once the watch has gone.
   std::shared_ptr<counter> const &expect() noexcept {
     ++expected;
