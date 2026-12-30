@@ -124,7 +124,9 @@ you, turning round may make that turn faster. Over your face, pushing the right 
 while also turning round clockwise, as seen from above, by some 20 degrees or more is
 the same motion as a turn of the wheel to the left, and turns you left; so it is with the
 left side, the other way round. There, turning round once the push already turns you may
-slow or stop that turn, and now and then turns you the other way.
+slow or stop that turn; and with the phone 20 to 35 degrees past upright, pushed 30
+degrees or more, turning round by about as much may a second later turn you the other
+way.
 
 Pressing **LEVEL** as you lie on your side works best with the screen facing you. With
 the phone on its side but leaning back 40 degrees or more, a turn of the wheel may do

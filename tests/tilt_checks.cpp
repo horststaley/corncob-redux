@@ -1053,8 +1053,9 @@ void two_ways_checks() {
     }
   }
   std::cout << std::format("on foot, a tilt to a side held turns the pilot in every hold, {:.1f} degrees a second at the slowest\n", slowest);
-  // However far the screen is turned like a wheel, up to a quarter, and however it is held, clockwise never turns the pilot
-  // left, nor the other way round; and beyond a few degrees from flat, and as wide as 40 degrees, it turns them.
+  // Turned like a wheel within half a second, up to a quarter, however far back or over the face the screen is held, clockwise
+  // never turns the pilot left, nor the other way round; and beyond a few degrees from flat, and as wide as 40 degrees, it
+  // turns them.
   for(int back{-90}; back <= 90; back += 3) {
     for(int wheel_turn{10}; wheel_turn <= 90; wheel_turn += 10) {
       for(int const side : {1, -1}) {
@@ -1076,8 +1077,9 @@ void two_ways_checks() {
       }
     }
   }
-  // Over the face, a side pushed away and held never turns the pilot the other way if the player then turns round, either way,
-  // though it may stop; and back at its rest, the tilt starts afresh.
+  // From 50 to 75 degrees past upright, a side pushed 25 degrees away and held doesn't turn the pilot the other way if the
+  // player then turns round, either way, though it may stop; and back at its rest, the tilt starts afresh. Nearer upright a
+  // wider push may, as the README says.
   for(double const back : {-50.0, -62.0, -75.0}) {
     for(double const side : {1.0, -1.0}) {
       for(double const round : {30.0, -30.0}) {
