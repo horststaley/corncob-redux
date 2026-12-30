@@ -931,7 +931,9 @@ void front_end::command(interface_command const command) {
     }
     break;
   case interface_command::home:
-    if(reading) {
+    if(scrolls_text()) {
+      scroll_text(-whole_text);
+    } else if(reading) {
       scroll = 0;
     } else {
       selection = 0;
@@ -939,7 +941,9 @@ void front_end::command(interface_command const command) {
     }
     break;
   case interface_command::end:
-    if(reading) {
+    if(scrolls_text()) {
+      scroll_text(whole_text);
+    } else if(reading) {
       scroll_to(static_cast<unsigned int>(document_lines.size()));
     } else {
       selection = choice_count() - 1;
@@ -947,10 +951,12 @@ void front_end::command(interface_command const command) {
     }
     break;
   case interface_command::page_down:
-    if(reading) scroll_to(scroll + visible_lines - 1);
+    if(scrolls_text()) scroll_text(lay_out_text().rows - 1);
+    else if(reading) scroll_to(scroll + visible_lines - 1);
     break;
   case interface_command::page_up:
-    if(reading) scroll_to(scroll >= visible_lines - 1 ? scroll - visible_lines + 1 : 0);
+    if(scrolls_text()) scroll_text(1 - lay_out_text().rows);
+    else if(reading) scroll_to(scroll >= visible_lines - 1 ? scroll - visible_lines + 1 : 0);
     break;
   case interface_command::details:
     if(page == interface_page::records || page == interface_page::medals) detailed_records = !detailed_records;

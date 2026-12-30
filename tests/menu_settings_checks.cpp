@@ -538,6 +538,28 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.show_flight_help();
   check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
   front.command(game::interface_command::cancel);
+  // Every key that moves a text moves theirs: to its end and back, by a page and by a line.
+  for(auto const &each : screens) {
+    front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+    front.show_flight_help();
+    auto told{[&](game::interface_command const by){
+      front.command(by);
+      front.render(frame);
+      return std::string{front.page_words()};
+    }};
+    std::string const top{told(home)};
+    std::string const bottom{told(end)};
+    std::string const at{" on the " + std::string{each.name}};
+    check(top != bottom && top.contains(ios::pad_words().flying.front().name) && bottom.contains(ios::pad_words().flying.back().name), "Home and End don't show the first control and the last" + at);
+    check(told(home) == top && told(up) == top && told(page_up) == top, "Home doesn't lead back to the first control" + at);
+    std::string const line{told(down)};
+    std::string const leaf{told(page_down)};
+    check(line != top && leaf != line && told(page_up) == line && told(up) == top, "a page or a line down and up again leads elsewhere" + at);
+    int pages{0};
+    while(told(page_down) != bottom && pages != 40) ++pages;
+    check(pages < 30 && told(down) == bottom && told(page_down) == bottom, "Page Down doesn't come to the end and stay" + at);
+    front.command(cancel);
+  }
   // However they are opened, they are first those of who plays, on foot or in flight, and again once a keyboard goes as its
   // keys show, which were left open before.
   struct way_in {
