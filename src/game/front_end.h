@@ -350,6 +350,7 @@ private:
   // Does it, or says why it can't be done.
   void attempt(std::function<void()> const &act);
   void launch_combat();
+  void choose_airfield();
   void open_chosen_world();
   void launch();
   void launch_two_players();

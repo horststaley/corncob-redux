@@ -221,8 +221,7 @@ void front_end::fly_mission(std::string_view const theatre, bool const at_once, 
 void front_end::fly_straight() {
   /// The airfield's page, answered at once: it still asks where there are no planes
   straight = false;
-  if(page != interface_page::starting_airfield) navigate(interface_page::starting_airfield);
-  selection = starting_airfield;
+  choose_airfield();
   accept();
 }
 std::vector<front_end::page_row> front_end::list_rows() const {

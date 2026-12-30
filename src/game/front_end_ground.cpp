@@ -91,8 +91,8 @@ std::string front_end::page_heading() const {
 // Choices.
 
 std::string front_end::defences(bool const strengths) const {
-  /// Training's enemies in one line
-  auto each{[&](world::training_defence const &defence){return !strengths ? std::to_string(defence.count) : defence.quality < 0 ? "random" : std::to_string(defence.quality + 1);}};
+  /// Training's enemies in one line, no longer than page_choices has room for
+  auto each{[&](world::training_defence const &defence){return !strengths ? std::to_string(defence.count) : defence.quality < 0 ? "any" : std::to_string(defence.quality + 1);}};
   return std::format("Missiles {}, vehicles {}, AAA {}", each(training.kla), each(training.vehicles), each(training.aaa));
 }
 std::vector<front_end::page_choice> front_end::page_choices() const {
@@ -437,6 +437,11 @@ void front_end::draw_scores(page_canvas &canvas) const {
   int const points{width * 43 / 100};
   int const flown{width * 57 / 100};
   int const raised{width * 69 / 100};
+  // As far apart as five digits, in the page's letters.
+  int const apart{roomy() ? 72 : 52};
+  int const other{width - 16};
+  int const primary{other - apart};
+  int const goals{primary - std::max(apart, 64)};
   head(16, "Pilot", left);
   head(points, missions ? "Score" : "Total score");
   if(missions) {
@@ -448,15 +453,15 @@ void front_end::draw_scores(page_canvas &canvas) const {
   if(score_list == 2) {
     head(width - 16, "Per mission");
   } else {
-    head(width - 132, "Goals");
-    head(width - 68, "Primary");
-    head(width - 16, "Other");
+    head(goals, "Goals");
+    head(primary, "Primary");
+    head(other, "Other");
   }
   int const pitch{std::min((foot - heads - 12 - 18) / 10, 40)};
   bool gone{false};
   int count{0};
   auto const letters{roomy() ? label : small};
-  // A name too long beside its numbers is in small ones.
+  // A name too long beside its numbers is in small ones, and so is a number too long for its column.
   auto fitting{[&](std::string_view const words, int const room){return static_cast<int>(words.size()) * canvas.letter(letters) <= room ? letters : small;}};
   auto line{[&](score_name const &whose, bool const retired, int const score, sortie_statistics const &result){
     int const y{heads + 12 + count * pitch};
@@ -469,9 +474,10 @@ void front_end::draw_scores(page_canvas &canvas) const {
     canvas.text(16, halfway, name, fitting(name, points - 32 - static_cast<int>(scored.size()) * canvas.letter(letters)), page_canvas::white);
     canvas.text(points, halfway, scored, letters, page_canvas::yellow, right);
     if(score_list != 2) {
-      canvas.text(width - 132, halfway, std::to_string(maths::word(result.objectives_completed)), letters, page_canvas::white, right);
-      canvas.text(width - 68, halfway, std::to_string(primary_kills(result)), letters, page_canvas::white, right);
-      canvas.text(width - 16, halfway, std::to_string(other_kills(result)), letters, page_canvas::white, right);
+      for(auto const &[x, kills] : {std::pair{goals, static_cast<int>(maths::word(result.objectives_completed))}, {primary, primary_kills(result)}, {other, other_kills(result)}}) {
+        auto const number{std::to_string(kills)};
+        canvas.text(x, halfway, number, fitting(number, apart - 6), page_canvas::white, right);
+      }
     }
     return halfway;
   }};
@@ -480,7 +486,8 @@ void front_end::draw_scores(page_canvas &canvas) const {
       if(score_text(entry.name).empty()) break;
       int const halfway{line(entry.name, entry.retired != 0, entry.points, entry.statistics)};
       auto const world{score_text(entry.theatre)};
-      canvas.text(points + 16, halfway, world, fitting(world, width - 132 - 40 - points - 16), page_canvas::white);
+      int const number{static_cast<int>(std::to_string(maths::word(entry.statistics.objectives_completed)).size()) * canvas.letter(letters)};
+      canvas.text(points + 16, halfway, world, fitting(world, goals - number - 8 - points - 16), page_canvas::white);
     }
   } else {
     for(auto const &entry : score_list == 1 ? tables.best_careers() : tables.fastest_careers()) {

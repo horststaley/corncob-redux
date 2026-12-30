@@ -954,9 +954,9 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"the worlds saved", "mma", 0, "", 0xb0b23747be15a896, 0xdd212aa25af2cd2f, several},
     {"the question before deleting a world", "mmd\n", 0, "", 0xacb9ad825c1e46dd, 0xad9feb7d9f9439b7, several},
     {"the airfields", "moa", 0, "", 0xff9570bc3f5d94da, 0xe26f12e44f4e049d},
-    {"the training", "mtm", 0, "", 0xc4341a65531f206e, 0xf15bd26fb4affd46},
+    {"the training", "mtm", 0, "", 0x4a912014696d596b, 0xa5e64bb91a4b3592},
     {"the training's numbers", "mtmn", 0, "", 0x571c366675dfe139, 0x96ec448b2f779f04},
-    {"the training's strengths", "mtmw", 0, "", 0x36923bcf8edf89e9, 0x7e72da6d1cfc6cca},
+    {"the training's strengths", "mtmw", 0, "", 0x36923bcf8edf89e9, 0xcf7b43497ba24eee},
     {"the scores", "rss", 0, "", 0xf6b9dec9202040ea, 0x54cad71398b3f445, several},
     {"the best careers", "rsc", 0, "", 0x3f7a8817dc442cc1, 0x6fa39fe45469f519, several},
     {"a chapter of the manual", "rm3\n", 0, "", 0xa13828f644b85cdf, 0xc033a2eef1dcfdd3},
@@ -1170,6 +1170,64 @@ void check_unkept_options(std::filesystem::path const &scratch) {
         check(shown.front.current_page() == interface_page::control_setup, "the way back from an option that can't be kept leads elsewhere" + about);
       }
     }
+  }
+}
+
+void check_asked_world(std::filesystem::path const &scratch) {
+  /// A notice over the question whether to delete a world leaves it the same world's
+  for(bool const fingers : {false, true}) {
+    menus shown{fresh(scratch / "asked-world"), fingers};
+    shown.career.create_pilot("Avery");
+    for(std::string_view const each : {"morning", "dusk", "white_sands"}) shown.career.open_theatre(each, world::load_theatre(each));
+    auto const before{shown.career.theatres()};
+    shown.type("mmd");
+    shown.tap(2u);
+    if(shown.front.current_page() == interface_page::theatre_delete) shown.type("\n");
+    check(shown.front.current_page() == interface_page::completed_theatre, "deleting a world isn't asked about");
+    std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");         // A folder in the way of the settings' file.
+    shown.front.set_fullscreen(true);
+    check(shown.front.current_page() == interface_page::notice, "nothing tells of settings that can't be kept");
+    shown.type("\n");
+    shown.front.render(shown.frame);
+    check(shown.front.current_page() == interface_page::completed_theatre && shown.front.page_words().contains(before[2].title), "after a notice another world is asked about");
+    shown.type("y");
+    auto const after{shown.career.theatres()};
+    check(after.size() == 2 && after[0].title == before[0].title && after[1].title == before[1].title, "after a notice another world is deleted");
+  }
+}
+
+void check_one_airfield(std::filesystem::path const &scratch) {
+  /// The one airfield of a world is chosen as its page opens, after a question too, so that one tap on it flies
+  for(bool const asked : {false, true}) {
+    menus shown{fresh(scratch / "one-airfield"), true};
+    shown.career.create_pilot("Avery");
+    if(asked) finish(shown, "morning");
+    shown.type(asked ? "mmf\n" : "mea");
+    check(shown.front.current_page() == interface_page::starting_airfield, "the airfield isn't shown");
+    shown.front.render(shown.frame);
+    check(shown.front.page_words().contains("\x10"), "the one airfield isn't the one chosen");
+    shown.tap(0u);
+    check(shown.front.take_launch().has_value(), "a tap on the one airfield doesn't fly");
+  }
+}
+
+void check_original_ends(std::filesystem::path const &scratch) {
+  /// End goes to the end of the original's texts, as paging down to it does
+  for(std::string_view const way : {"v5\n", "r", "ci", "so\nfi"}) {
+    std::array<uint64_t, 3> pictures{};
+    for(size_t n{0}; n != pictures.size(); ++n) {
+      menus shown{fresh(scratch / "original-ends")};
+      shown.front.options().classic_menus = true;
+      shown.career.create_pilot("Avery");
+      shown.career.open_theatre("morning", world::load_theatre("morning"));
+      shown.type("c~");
+      shown.type(way);
+      if(n == 1) shown.front.command(end);
+      for(int pages{0}; n == 2 && pages != 100; ++pages) shown.front.command(page_down);
+      pictures[n] = picture_of(shown);
+    }
+    check(pictures[1] == pictures[2], std::format("End doesn't go to the end of the original's text after '{}'", way));
+    std::cout << std::format("The original's text after '{}' {}\n", way, pictures[0] == pictures[2] ? "fits its page" : "is longer than its page");
   }
 }
 
@@ -2236,6 +2294,9 @@ int main(int const argc, char const *const argv[]) {
   check_failures(scratch);
   check_notices(scratch);
   check_unkept_options(scratch);
+  check_asked_world(scratch);
+  check_one_airfield(scratch);
+  check_original_ends(scratch);
   check_original_notice(scratch);
   check_arrows(scratch);
   check_wheel(scratch);

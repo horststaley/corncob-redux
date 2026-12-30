@@ -218,11 +218,12 @@ void check_pages(std::filesystem::path const &folder) {
   }
 }
 
-// Whether a text names a key, or a mouse, which none to do with a device that has only its screen should.
-std::string named_key(std::string_view const text) {
+// The keys that a text names, or a mouse, which none to do with a device that has only its screen should.
+std::vector<std::string> named_keys(std::string_view const text) {
   static std::regex const keys{R"(\b(Enter|ENTER|Esc|ESC|Escape|[Aa]rrows?|[Kk]eys?|[Kk]eypad|[Pp]ress|Click|[Mm]ouse|[Kk]eyboard|[Jj]oystick|Delete (clears|or|and)|Insert|Space|Shift|Ctrl|[Cc]ntl)\b|\bF[1-9]\b|<[A-Za-z]+>|'[a-z0-9]')"};
-  std::cmatch found;
-  return std::regex_search(text.data(), text.data() + text.size(), found, keys) ? found.str() : std::string{};
+  std::vector<std::string> found;
+  for(std::cregex_iterator each{text.data(), text.data() + text.size(), keys}; each != std::cregex_iterator{}; ++each) found.push_back(each->str());
+  return found;
 }
 
 // A page, and how a player with one pilot comes to it.
@@ -231,6 +232,7 @@ struct opened_page {
   game::interface_page page;
   std::function<void(game::front_end &, game::campaign_store &)> open;
   bool original_words{false};                                                  // It has a text of 1992, which names keys, and says so.
+  std::vector<std::string_view> names{};                                       // Those of its chapters that do.
 };
 
 void check_each_screen(std::filesystem::path const &folder, std::span<opened_page const> const pages) {
@@ -277,10 +279,28 @@ void check_each_screen(std::filesystem::path const &folder, std::span<opened_pag
             check(&other == &spot || spot.right <= other.left || other.right <= spot.left || spot.bottom <= other.top || other.bottom <= spot.top, "two things to tap overlap" + at);
           }
         }
+        // Beside Back is the heading, in white, and at the end of its line what stands beside it, in blue, which isn't over it.
+        auto const back{std::ranges::find(spots, decltype(game::menu_spot::act){game::interface_command::cancel}, &game::menu_spot::act)};
+        if(back != spots.end() && back->top < filled.top + 8) {
+          unsigned int heading_ends{0};
+          unsigned int aside_begins{frame.width};
+          for(auto y{static_cast<unsigned int>(back->top * 2)}; y < static_cast<unsigned int>(back->bottom * 2); ++y) {
+            for(auto x{static_cast<unsigned int>(back->right * 2)}; x < frame.width; ++x) {
+              auto const &pixel{frame.pixels[y * frame.width + x]};
+              if(pixel.red == 255 && pixel.blue == 255) heading_ends = std::max(heading_ends, x);
+              if(pixel.red == 85 && pixel.green == 255) aside_begins = std::min(aside_begins, x);
+            }
+          }
+          check(heading_ends < aside_begins, "the heading runs into what stands beside it" + at);
+        }
         for(auto const line : front.page_words() | std::views::split('\n')) check(std::ranges::ssize(line) * 8 <= filled.width, "'" + std::string{line.begin(), line.end()} + "' is wider than the page" + at);
         told = told || front.page_words().contains("This was written for a computer, so it names keys.");
-        if(auto const key{named_key(front.page_words())}; !key.empty() && key != "<enter>" && !(told && shown.original_words) && !(key == "Keys" && shown.name == "the manual's chapters")) {
-          check(false, "the page names '" + key + "'" + at);                   // <enter> is on a button in one world's story, and Keys in the names of chapters.
+        std::string words{front.page_words()};
+        for(auto const name : shown.names) {
+          if(auto const found{words.find(name)}; found != std::string::npos) words.erase(found, name.size());
+        }
+        for(auto const &key : named_keys(words)) {
+          check(key == "<enter>" || (told && shown.original_words), "the page names '" + key + "'" + at); // <enter> is on a button in one world's story.
         }
         moved = front.drag(4);
       }
@@ -440,7 +460,8 @@ void check_ground_pages(std::filesystem::path const &folder) {
     {"clearing scores", score_delete_confirmation, after("rsds")},
     {"the campaigns", campaigns, after("rc")},
     {"the demonstrations", demonstrations, after("rd")},
-    {"the manual's chapters", documentation, after("rm")},
+    {"the manual's chapters", documentation, after("rm"), false, {"Inflight Keys", "Keyboard Play and How to Handle the Rudder"}},
+    {"the chapters of Other Worlds' manual", documentation, after("mo~rm"), false, {"Keyboard Controls: Inflight & Standing on the Ground", "Keyboard Play and How to Handle the Rudder"}},
     {"the registration", registration, after("rr"), true},
     {"the hints", registration, after("rh"), true},
     {"the builder's manual", registration, after("ru"), true},
@@ -449,6 +470,83 @@ void check_ground_pages(std::filesystem::path const &folder) {
   };
   for(int chapter{1}; chapter != 10; ++chapter) pages.push_back({std::format("chapter {} of the manual", chapter), documentation, after(std::format("rm{}\n", chapter)), true});
   check_each_screen(folder, pages);
+}
+
+void check_scores(std::filesystem::path const &folder) {
+  /// The largest numbers of a career, and those that have run over, stand each in its own column, clear of a long name before
+  /// them
+  resources::collection const assets{resources::front_end_asset()};
+  std::string const longest{std::ranges::max(world::theatres(world::theatre_group::earth), {}, [](auto const &each){return each.title.size();}).name};
+  for(auto const &each : screens) {
+    auto const filled{ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height})};
+    for(unsigned int const kills : {22222, 40000}) {
+      std::filesystem::remove_all(folder);
+      std::filesystem::create_directories(folder);
+      game::campaign_store career{folder};
+      career.create_pilot("Avery");
+      game::sortie_statistics result;
+      result.objectives_completed = static_cast<decltype(result.objectives_completed)>(kills);
+      result.vehicle_kills[1] = static_cast<uint16_t>(kills);
+      result.mark(game::sortie_status::home);
+      auto const world{world::load_theatre(longest)};
+      career.open_theatre(longest, world);
+      career.finish_sortie(longest, world, result);
+      auto const number{std::to_string(static_cast<int16_t>(kills))};
+      for(char const list : {'s', 'c'}) {
+        std::string const at{std::format(" for {} in list {} on the {}", number, list, each.name)};
+        game::front_end front{assets, career, true};
+        front.use_screen(filled);
+        for(char const letter : {'r', 's', list}) front.character(static_cast<unsigned char>(letter));
+        render::framebuffer frame;
+        front.render(frame);
+        std::string_view words{front.page_words()};
+        int told{0};
+        for(auto found{words.find(number)}; found != std::string_view::npos; found = words.find(number, found + 1)) ++told;
+        check(front.current_page() == game::interface_page::high_scores && told >= 3, "the scores don't tell" + at);
+        // The row's white columns from its end: three numbers, each with paper before it.
+        auto written{[&](unsigned int const x){
+          for(auto y{static_cast<unsigned int>(filled.top + 60) * 2}; y != static_cast<unsigned int>(filled.top + 100) * 2; ++y) {
+            auto const &pixel{frame.pixels[y * frame.width + x]};
+            if(pixel.red == 255 && pixel.blue == 255) return true;
+          }
+          return false;
+        }};
+        unsigned int x{static_cast<unsigned int>(filled.left + filled.width - 9) * 2};
+        for(int n{0}; n != 3; ++n) {
+          while(x != 0 && !written(x)) --x;
+          unsigned int const last{x};
+          unsigned int first{x};
+          for(; x != 0 && first - x < 6; --x) if(written(x)) first = x;
+          double const wide{(last - first) / 2.0};
+          check(wide > 8.0 * static_cast<double>(number.size()) - 6 && wide <= 12.0 * static_cast<double>(number.size()), std::format("number {} from the end is {} wide{}", n, wide, at));
+        }
+      }
+    }
+  }
+}
+
+void check_training_told(std::filesystem::path const &folder) {
+  /// The training's page tells of all its enemies, of any strength too
+  resources::collection const assets{resources::front_end_asset()};
+  std::filesystem::remove_all(folder);
+  game::campaign_store career{folder};
+  career.create_pilot("Avery");
+  auto told{[&](std::optional<graphics::menu_screen> const &screen, std::string const &on){
+    game::front_end front{assets, career, true};
+    if(screen) front.use_screen(*screen);
+    for(char const letter : {'m', 't', 'm', 'w'}) front.character(static_cast<unsigned char>(letter));
+    check(front.current_page() == game::interface_page::training_wickedness, "the enemies' strengths aren't there" + on);
+    for(int row{0}; row != 3; ++row) {
+      for(int n{0}; n != 10; ++n) front.command(game::interface_command::previous); // As far down as it goes, below 1.
+      front.command(game::interface_command::down);
+    }
+    front.command(game::interface_command::cancel);
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.page_words().contains("Missiles any, vehicles any, AAA any\n"), "the enemies of any strength are cut off" + on);
+  }};
+  told(std::nullopt, " on a desktop");
+  for(auto const &each : screens) told(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}), " on the " + std::string{each.name});
 }
 
 void check_typing(std::filesystem::path const &folder) {
@@ -540,7 +638,7 @@ void check_radio(std::filesystem::path const &folder) {
     render::framebuffer frame;
     front.render(frame);
     std::string_view const words{front.page_words()};
-    check(named_key(words).empty(), "a key is named, '" + named_key(words) + "'," + at);
+    check(named_keys(words).empty(), "a key is named, '" + (named_keys(words).empty() ? "" : named_keys(words).front()) + "'," + at);
     check(words.ends_with("Tap to continue\n"), "nothing says how to go on" + at);
     auto const box{resources::read_radio_message(notice).background};
     auto const lines{std::ranges::count(words, '\n')};
@@ -1203,6 +1301,8 @@ int main(int const count, char const *const *const arguments) {
   check_flight_pages(arguments[1]);
   check_ground_pages(arguments[1]);
   check_typing(arguments[1]);
+  check_scores(arguments[1]);
+  check_training_told(arguments[1]);
   check_ending_score(arguments[1]);
   check_no_screen();
   check_folding(arguments[1]);

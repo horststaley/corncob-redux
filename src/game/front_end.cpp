@@ -245,7 +245,12 @@ void front_end::launch_combat() {
   };
   navigate(prepared_world && resources::survey_airfield(*prepared_world, world::airfield_count).objectives == 0
     ? interface_page::no_objectives : interface_page::starting_airfield);
-  if(page == interface_page::starting_airfield) selection = starting_airfield;
+  if(page == interface_page::starting_airfield) choose_airfield();
+}
+void front_end::choose_airfield() {
+  /// The one to start from, which is the one row of a world with no other
+  if(page != interface_page::starting_airfield) navigate(interface_page::starting_airfield);
+  selection = fills_screen(page) ? std::min(starting_airfield, choice_count() - 1) : starting_airfield;
 }
 void front_end::open_chosen_world() {
   /// The worlds already open are read first, so that nothing is opened beside one that can't be
@@ -740,8 +745,7 @@ void front_end::accept() {
       if(straight) {
         fly_straight();
       } else {
-        navigate(interface_page::starting_airfield);
-        selection = starting_airfield;                                         // As without the question.
+        choose_airfield();                                                     // As without the question.
       }
       break;
     case interface_page::theatre_records:
@@ -910,9 +914,9 @@ void front_end::command(interface_command const command) {
     return;
   }
   bool const reading{reads_document()};
-  unsigned int const visible_lines{scrolls_text() ? static_cast<unsigned int>(lay_out_text().rows) : page == interface_page::airfield_information || page == interface_page::menu_information ? 15u : 22u};
+  unsigned int const visible_lines{page == interface_page::airfield_information || page == interface_page::menu_information ? 15u : 22u};
   auto scroll_to{[&](unsigned int const line){
-    unsigned int const count{scrolls_text() ? text_length() : static_cast<unsigned int>(document_lines.size())};
+    unsigned int const count{static_cast<unsigned int>(document_lines.size())};
     scroll = std::min(line, count > visible_lines ? count - visible_lines : 0u);
   }};
   switch(command) {
@@ -970,7 +974,7 @@ void front_end::command(interface_command const command) {
     if(scrolls_text()) {
       scroll_text(whole_text);
     } else if(reading) {
-      scroll_to(text_length());
+      scroll_to(static_cast<unsigned int>(document_lines.size()));
     } else if(!page_choices().empty()) {
       selection = page_choices().back().index;
     } else {
@@ -1534,6 +1538,7 @@ unsigned int front_end::choice_count() const {
     return static_cast<unsigned int>(world::theatres(group).size());
   case interface_page::open_theatre:
   case interface_page::theatre_delete:
+  case interface_page::completed_theatre:                                      // Which of them it asks about.
   case interface_page::theatre_records:
     return std::max(1u, static_cast<unsigned int>(saved_theatres.size()));
   case interface_page::high_score_menu:

@@ -249,7 +249,10 @@ void front_end::draw_heading(page_canvas &canvas, int const middle, std::string_
     left = back.right + 12;
   }
   canvas.text(left, middle, heading, page_canvas::size::title, page_canvas::white);
-  canvas.text(page_area().width - inset, middle, aside, small, page_canvas::cyan, right);
+  // What stands beside it can be missed where there is no room.
+  int const ends{left + static_cast<int>(heading.size()) * canvas.letter(page_canvas::size::title)};
+  int const edge{page_area().width - inset};
+  if(ends + 8 + static_cast<int>(aside.size()) * canvas.letter(small) <= edge) canvas.text(edge, middle, aside, small, page_canvas::cyan, right);
 }
 void front_end::draw_choice(page_canvas &canvas, page_canvas::box const &area, unsigned int const index, std::string_view const name, std::string_view const about, bool const first, menu_spot::tapped const answer) const {
   /// A box to choose, with a line on what it does; the first of its page is marked by an arrow, in larger letters
