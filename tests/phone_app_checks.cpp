@@ -149,7 +149,7 @@ struct running {
   running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false) : folder{within / name} {
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
-    if(std::ranges::find(arguments, "--renderer=gpu") == arguments.end()) arguments.emplace_back("--renderer=cpu");
+    if(std::ranges::find(arguments, std::string{"--renderer=gpu"}) == arguments.end()) arguments.emplace_back("--renderer=cpu");
     arguments.emplace_back("--save-dir=" + (folder / "saves").string());
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
