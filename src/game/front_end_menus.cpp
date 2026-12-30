@@ -807,7 +807,7 @@ void front_end::render_menus(render::framebuffer &target) const {
     result.mark(sortie_status::landed);
     auto const *record{pilot};
     std::string title{"PRELIMINARY REPORT"};
-    if(!training_report && active && *active < worlds.size()) {
+    if(practice.empty() && active && *active < worlds.size()) {
       record = &worlds[*active].pilot;
       title += ":  " + worlds[*active].title + " Theater of Operations";
     }

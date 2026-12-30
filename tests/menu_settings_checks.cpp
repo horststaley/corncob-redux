@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -21,12 +22,15 @@
 #include "game/front_end.h"
 #include "game/key_input.h"
 #include "game/menu_touch.h"
+#include "game/session.h"
 #include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
 #include "ports/ios/src/pad.h"
 #include "ports/ios/src/pad_words.h"
 #include "resources/assets.h"
+#include "resources/geometry_bank.h"
 #include "world/theatre_catalog.h"
+#include "world/training.h"
 #include "world/world.h"
 
 namespace {
@@ -515,8 +519,8 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.command(next);
   check(front.capturing_binding() && says("Roll left"), "right leaves a key's change for another tab");
   front.set_keyboard_found(false);
-  check(says("THROTTLE"), "the keys stay once their keyboard has gone while one was changed");
-  for(std::string_view const shown : {"FIRE", "THROTTLE"}) {
+  check(says("FIRE"), "the keys stay once their keyboard has gone while one was changed, or lead to other controls than before");
+  for(std::string_view const shown : {"THROTTLE", "FIRE"}) {
     front.command(next);
     check(says(shown), "right doesn't go round the controls with no keyboard");
   }
@@ -531,6 +535,59 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.command(game::interface_command::cancel);
   front.show_flight_help();
   check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
+  front.command(game::interface_command::cancel);
+  // One that goes while they do leads to those of whoever asked, on foot or in flight, though the keys were left open before.
+  for(bool const walking : {true, false, true}) {
+    front.set_keyboard_found(true);
+    front.show_flight_help(!walking);
+    front.character('k');
+    front.command(game::interface_command::cancel);
+    front.show_flight_help(walking);
+    check(says("Roll left"), "the keys don't show again");
+    front.set_keyboard_found(false);
+    check(says("FIRE") == walking && says("THROTTLE") != walking, std::format("a keyboard that goes leaves the wrong controls {}", walking ? "on foot" : "in flight"));
+    front.command(game::interface_command::cancel);
+  }
+  // The original page stays where it was as one comes and goes.
+  front.options().classic_menus = true;
+  front.show_flight_help();
+  for(int n{0}; n != 3; ++n) front.command(game::interface_command::down);
+  render::framebuffer before;
+  front.render(before);
+  for(bool const found : {true, false}) {
+    front.set_keyboard_found(found);
+    render::framebuffer after;
+    front.render(after);
+    check(std::ranges::equal(before.pixels, after.pixels, {}, std::bit_cast<uint32_t, render::rgba_pixel>, std::bit_cast<uint32_t, render::rgba_pixel>), std::format("the original controls move as a keyboard {}", found ? "comes" : "goes"));
+  }
+}
+
+void check_slalom(std::filesystem::path const &folder) {
+  /// The slalom's course has markers to pass and no objectives, and no score is kept of it nor told as training's
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  resources::geometry_bank const geometry{resources::engine_data_asset(), true};
+  game::front_end front{assets, career, true, true};
+  auto flight{std::make_unique<game::session>(geometry, world::generate_slalom(geometry))};
+  bool sound{true};
+  game::key_state keys{.game{flight}, .front{front}, .sound_enabled{sound}};
+  auto strike{[&](int const key){
+    for(auto const change : {corncob::platform::key_action::press, corncob::platform::key_action::release}) game::handle_key(keys, key, change, 0);
+  }};
+  auto says{[&](std::string_view const words){
+    render::framebuffer frame;
+    front.render(frame);
+    return front.page_words().contains(words);
+  }};
+  front.begin_flight();
+  strike(corncob::platform::key::function(3));
+  check(front.current_page() == game::interface_page::current_score && says("Slalom") && !says("Training"), "the slalom's score so far is told as another's");
+  front.command(game::interface_command::accept);
+  check(front.in_flight(), "the slalom's score doesn't lead back to the flight");
+  front.show_menu(&flight->world(), flight->results());
+  check(says("six markers") && !says("objectives"), "the slalom's pause tells of objectives");
+  front.character('e');
+  check(front.current_page() == game::interface_page::quit_confirmation && says("No score is kept.") && !says("It scores"), "ending the slalom promises a score");
 }
 
 void check_hidden_briefing(std::filesystem::path const &folder) {
@@ -854,6 +911,7 @@ int main(int const count, char const *const *const arguments) {
   check_pictures(arguments[1]);
   check_radio(arguments[1]);
   check_keyboard(arguments[1]);
+  check_slalom(arguments[1]);
   check_hidden_briefing(arguments[1]);
   check_long_words(arguments[1]);
   check_pad_words();

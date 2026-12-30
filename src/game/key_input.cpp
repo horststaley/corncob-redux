@@ -377,7 +377,8 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     return;
   }
   if(key == keys::function(3)) {
-    front.show_current_score(game->results(), game->world().training);
+    auto const &world{game->world()};
+    front.show_current_score(game->results(), world.slalom ? "Slalom" : world.training ? "Training mission" : "");
     return;
   }
   if(key == keys::function(4)) {

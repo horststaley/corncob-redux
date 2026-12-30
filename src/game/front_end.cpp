@@ -1234,7 +1234,7 @@ void front_end::show_menu(world::theatre const *const flown_over, sortie_statist
     bool const saucer{flown_over->training && std::ranges::any_of(flown_over->objects, [](auto const &object){
       return object.type == world::object_type::objective_saucer && object.has(world::object_flag::present) && !object.has(world::object_flag::objective_complete);
     })};
-    flight_aim = left == 0 ? "No objectives left. Fly home and land." : saucer ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
+    flight_aim = flown_over->slalom ? "Pass the six markers in turn, left and right." : left == 0 ? "No objectives left. Fly home and land." : saucer ? "Destroy the flying saucer." : std::format("{} objective{} left", left, left == 1 ? "" : "s");
     // The same flight brought home and landed scores up to 25 times as much, in another aircraft too, unless its pilot's end
     // has settled it.
     auto landed{so_far};
@@ -1243,7 +1243,7 @@ void front_end::show_menu(world::theatre const *const flown_over, sortie_statist
     auto const now{calculate_score(so_far, score_context::campaign)};
     auto const then{calculate_score(landed, score_context::campaign)};
     bool const over{so_far.has(sortie_status::killed) || so_far.has(sortie_status::captured) || so_far.has(sortie_status::rescued)};
-    ending_score = so_far.has(sortie_status::invincible) ? "You fly invincible, so no score is kept."
+    ending_score = flown_over->slalom ? "No score is kept." : so_far.has(sortie_status::invincible) ? "You fly invincible, so no score is kept."
       : then > now && !over ? std::format("It scores {} now. Landed at home first, it would score {}.", now, then) : std::format("It scores {}.", now);
   }
   page = menu_before = interface_page::menu;
@@ -1273,7 +1273,8 @@ void front_end::begin_flight() {
 }
 void front_end::show_flight_help(bool const walking) {
   if(page == interface_page::bindings) return;
-  if(controls_tab != touch_controls::keys) controls_tab = walking ? touch_controls::walking : touch_controls::flying;
+  touch_tab = walking ? touch_controls::walking : touch_controls::flying;
+  if(controls_tab != touch_controls::keys) controls_tab = touch_tab;
   return_page = page;
   session_running = true;
   navigate(interface_page::bindings);
@@ -1995,9 +1996,9 @@ void front_end::leave_boss() {
   write_briefing();
   scroll_text(0);
 }
-void front_end::show_current_score(sortie_statistics const &result, bool const training) {
+void front_end::show_current_score(sortie_statistics const &result, std::string_view const practised) {
   /// F3 inspects this sortie without finalizing or saving it
-  training_report = training;
+  practice = practised;
   latest_result = result;
   session_running = true;
   page = interface_page::current_score;

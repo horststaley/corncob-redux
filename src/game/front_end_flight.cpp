@@ -98,22 +98,23 @@ void front_end::set_keyboard_found(bool const found) noexcept {
   if(keyboard_found == found) return;
   keyboard_found = found;
   if(!on_phone()) return;
-  if((page == interface_page::notice ? notice_before : page) != interface_page::bindings) {
-    // Shown next, they are those of the flight or the walk.
-    if(!found && controls_tab == touch_controls::keys) controls_tab = touch_controls::flying;
-    return;
-  }
-  ++acted;                                                                     // The tabs have moved under a finger held there.
+  // The original page has no tabs, and stays as it is.
+  bool const shown{(page == interface_page::notice ? notice_before : page) == interface_page::bindings && !settings.classic_menus};
+  if(shown) ++acted;                                                           // The tabs have moved under a finger held there.
   if(found) return;
   binding_capture = false;                                                     // No key can end it.
-  choose_controls(controls_tab);
+  if(controls_tab != touch_controls::keys) return;
+  // Back to those of the flight or the walk, whichever would show without the keys.
+  if(shown) choose_controls(touch_tab);
+  else controls_tab = touch_tab;
 }
 bool front_end::shows_keys() const noexcept {
   /// A device with no keyboard has nothing to do with keys: its controls are those on its screen
   return !on_phone() || settings.classic_menus || (keyboard_found && controls_tab == touch_controls::keys);
 }
 void front_end::choose_controls(touch_controls const tab) {
-  controls_tab = tab == touch_controls::keys && !keyboard_found ? touch_controls::flying : tab;
+  controls_tab = tab == touch_controls::keys && !keyboard_found ? touch_tab : tab;
+  if(controls_tab != touch_controls::keys) touch_tab = controls_tab;
   selection = scroll = 0;
   list_top.reset();
 }
@@ -449,10 +450,10 @@ void front_end::render_current_score(render::framebuffer &target) const {
   result.mark(sortie_status::home);
   result.mark(sortie_status::landed);
   auto const *record{campaign.active_pilot()};
-  std::string about{flown ? flight_name() : training_report ? "Training mission" : ""};
+  std::string about{flown ? flight_name() : practice};
   // Only a flight for the campaign, as the command line's is too, is in the world that is active, and has its record.
   bool const campaigning{!flown || (!flown->training && !flown->editing && !flown->two_players && flown->recording.empty())};
-  if(auto const active{campaign.active_theatre()}; !training_report && campaigning && active && *active < saved_theatres.size()) {
+  if(auto const active{campaign.active_theatre()}; practice.empty() && campaigning && active && *active < saved_theatres.size()) {
     record = &saved_theatres[*active].pilot;
     about = saved_theatres[*active].title;
   }

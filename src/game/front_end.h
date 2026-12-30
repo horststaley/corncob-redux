@@ -204,7 +204,7 @@ private:
   bool renaming{false};
   bool pending_finish{false};
   bool pending_campaign_victory{false};
-  bool training_report{false};
+  std::string practice;                                                        // What the score so far is of, if no mission.
   pilot_record mission_prior;
   std::optional<pilot_record> returned_pilot;
   std::string mission_report_title;
@@ -223,6 +223,7 @@ private:
   };
   static std::string_view constexpr control_tabs{"fwk"};
   touch_controls controls_tab{touch_controls::flying};
+  touch_controls touch_tab{touch_controls::flying};                            // The last of them but the keys.
   bool keyboard_found{false};                                                  // Asked of a touch device alone.
   void adjust_setting(int direction);
   void choose_beside(int by);
@@ -538,7 +539,7 @@ public:
   void show_menu(world::theatre const *flown_over = nullptr, sortie_statistics const &so_far = {});
   // The tower's briefing of an airfield. Only from an aircraft may one start at a mission.
   void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield, bool aboard = true);
-  void show_current_score(sortie_statistics const &result, bool training = false);
+  void show_current_score(sortie_statistics const &result, std::string_view practised = {});
   void show_boss();
   std::optional<world::mission_start> take_relocation();
   void show_flight_help(bool walking = false);
