@@ -26,6 +26,7 @@
 #include "platform/audio_output.h"
 #include "platform/key_codes.h"
 #include "port_renderer.h"
+#include "ports/android/src/fingers.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
 
@@ -1101,13 +1102,78 @@ void check_pages(std::filesystem::path const &within, std::filesystem::path cons
   }
 }
 
+void check_fingers(std::filesystem::path const &within) {
+  /// Android's one stream of fingers, each the pad's or the menus' for as long as it is down
+  running run{within, "fingers", parked};
+  corncob::android::fingers fingers{run.pad, *run.app};
+  check(run.until([&]{return run.flying();}), "a flight starts, for the fingers");
+  run.steps(5);
+  auto const middle_of{[&](ios::pad_tap const on){
+    auto const *const key{run.find(on)};
+    check(key != nullptr, std::format("{} is laid out for a finger", ios::pad_name(on)));
+    return key ? std::pair{key->frame.left + key->frame.width / 2, key->frame.top + key->frame.height / 2} : std::pair{-1000.0, -1000.0};
+  }};
+  ios::pad_tap constexpr gun{pad_button::control, control_id::gun};
+  auto const [x, y]{middle_of(gun)};
+  auto const at{[&]{return run.phone.now;}};
+  fingers.down(0, x, y, at(), at());
+  fingers.down(1, 422, 150, at(), at());
+  check(run.pad.holding(gun), "a finger on a button holds it");
+  fingers.move(1, x, y, at(), at());
+  fingers.lift(1, x, y, at(), at());
+  check(run.pad.holding(gun), "one that began off the buttons is none of theirs");
+  fingers.lift(0, x, y, at(), at());
+  check(!run.pad.holding(gun), "the finger lifts");
+  // Android gives the next finger the same number, and may never have said that the last one lifted.
+  fingers.down(0, x, y, at(), at());
+  fingers.down(0, 422, 150, at(), at());
+  check(!run.pad.holding(gun), "a number used again is another finger");
+  fingers.cancel(0, at(), at());
+  fingers.down(3, x, y, at(), at());
+  auto const &throttle{run.pad.flying()->throttle};
+  fingers.down(4, throttle.left + throttle.width / 2, run.pad.flying()->idle, at(), at());
+  check(run.pad.holding(gun) && run.pad.throttle_held(), "two at once");
+  fingers.cancel(4, at(), at());
+  check(run.pad.holding(gun) && !run.pad.throttle_held(), "one taken back by itself");
+  fingers.cancel(at(), at());
+  check(!run.pad.holding(gun), "and all of them");
+  fingers.move(3, x, y, at(), at());
+  fingers.lift(3, x, y, at(), at());
+  check(!run.pad.holding(gun) && run.pad.take_taps().empty(), "one taken back is over");
+
+  // A palm on the menu button is no tap, and a finger is.
+  auto const [menu_x, menu_y]{middle_of({pad_button::menu})};
+  fingers.down(5, menu_x, menu_y, at(), at());
+  run.step();
+  fingers.cancel(5, at(), at());
+  run.steps(3);
+  check(run.flying(), "a palm opens no menu");
+  fingers.down(5, menu_x, menu_y, at(), at());
+  run.step();
+  fingers.lift(5, menu_x, menu_y, at(), at());
+  run.steps(3);
+  check(!run.flying(), "a finger does");
+  // The menu's first line goes on with the flight, wherever down the page it is.
+  auto const &[left, top, across, down]{run.phone.area};
+  double const scale{run.phone.part.scale};
+  for(double each{top}; each < top + down && !run.flying(); each += 14) {
+    double const line{(left + across / 2) / scale};
+    if(run.pad.takes(line, each / scale)) continue;
+    fingers.down(6, line, each / scale, at(), at());
+    run.step();
+    fingers.lift(6, line, each / scale, at(), at());
+    run.steps(3);
+  }
+  check(run.flying(), "a finger off the buttons works the menus");
+}
+
 } // anonymous namespace
 
 int main(int const argc, char *const argv[]) {
   std::string_view const part{argc == 3 || (argc == 4 && std::string_view{argv[2]} == "app") ? argv[2] : ""};
   auto const mounted{std::ranges::find(mountings, part, &mounting::name)};
-  if(part == "app" ? argc != 4 : mounted == mountings.end()) {
-    std::cerr << "Usage: " << argv[0] << " FOLDER app IOS_PORT\n       " << argv[0] << " FOLDER right|left|turned|turned-over\n";
+  if(part == "app" ? argc != 4 : part != "fingers" && mounted == mountings.end()) {
+    std::cerr << "Usage: " << argv[0] << " FOLDER app IOS_PORT\n       " << argv[0] << " FOLDER fingers|right|left|turned|turned-over\n";
     return EXIT_FAILURE;
   }
   std::filesystem::path const within{argv[1]};
@@ -1137,6 +1203,8 @@ int main(int const argc, char *const argv[]) {
     check_sound(within);
     check_captures(within);
     check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh");
+  } else if(part == "fingers") {
+    check_fingers(within);
   } else {
     check_walk(within, *mounted);
   }

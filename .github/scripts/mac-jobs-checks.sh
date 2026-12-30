@@ -24,6 +24,9 @@ expect skip pull_request ports/ios/src/app.mm ports/ios/README.md ports/ios/simu
 # iPhone files that the desktop tests compile.
 expect light pull_request ports/ios/src/app.mm ports/ios/src/tilt.c
 expect light pull_request ports/ios/include/libcxx_compat.h
+# Android only, but for what the desktop tests compile.
+expect skip pull_request ports/android/src/app.cpp ports/android/build-apk.sh ports/android/README.md .github/workflows/android.yml
+expect light pull_request ports/android/src/app.cpp ports/android/src/gamepad.cpp
 # Nintendo 64 only.
 expect skip pull_request ports/n64/src/main.c ports/n64/Makefile
 # The game's own sources, alone or beside a port's.
