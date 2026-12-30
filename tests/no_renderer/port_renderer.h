@@ -4,6 +4,7 @@
 #include <string>
 #include <string_view>
 #include "graphics/world_backend.h"
+#include "metal/chip_watch.h"
 #include "render/video_mode.h"
 
 // In place of an app's GPU renderer, for checks of the phones' app where there is no GPU: it can never draw, so the game
@@ -16,7 +17,8 @@ private:
   std::string const none;
 
 public:
-  port_renderer(void *, void *) {throw std::runtime_error{"checks have no GPU"};}
+  port_renderer(void *, void *, metal::chip_watch *) {throw std::runtime_error{"checks have no GPU"};}
+  bool take_dropped() noexcept {return false;}
   std::string const &device() const noexcept {return none;}
   std::string const &finishing_failure() const noexcept {return none;}
   void *finished_texture() const noexcept {return nullptr;}

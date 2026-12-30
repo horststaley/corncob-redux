@@ -18,6 +18,10 @@
 #include "tilt_centre.h"
 #include "touch_game.h"
 
+namespace corncob::metal {
+class chip_watch;
+} // namespace corncob::metal
+
 namespace corncob::ios {
 
 // Where a frame of this size is shown in the area: as large as fits, square pixels, centred, in the area's units; none
@@ -82,6 +86,8 @@ public:
 
   // Writes a frame as a PNG; false if it could not be.
   virtual bool write_still(render::framebuffer const &frame, std::filesystem::path const &file) = 0;
+  // Keeps the graphics chip from finishing anything for so long, for --stall-chip.
+  virtual void stall_gpu(double) {}
   // The game failed, and runs no more: says why.
   virtual void stopped(std::string const &reason) = 0;
   // The game has ended, and the app with it.
@@ -95,8 +101,9 @@ class phone_app {
 public:
   using finger_id = pad::finger_id;
 
-  // Throws std::exception saying why the game cannot start. device and queue are the GPU renderer's, as touch_game has it.
-  phone_app(phone_system &system, pad &buttons, launch_options options, std::filesystem::path documents, void *device, void *queue);
+  // Throws std::exception saying why the game cannot start. device, queue and chip are the GPU renderer's, as touch_game has it. While
+  // the chip is behind, told by long_time's clock, the game's time stands still and no frame is made.
+  phone_app(phone_system &system, pad &buttons, launch_options options, std::filesystem::path documents, void *device, void *queue, metal::chip_watch *chip = nullptr);
   ~phone_app();
   phone_app(phone_app const &) = delete;
   phone_app &operator=(phone_app const &) = delete;
@@ -142,6 +149,7 @@ public:
 private:
   phone_system &system;
   pad &buttons;
+  metal::chip_watch *chip;
   launch_options options;
   std::filesystem::path documents;
   std::unique_ptr<touch_game> game;
@@ -168,6 +176,7 @@ private:
   bool was_flying{false};
   bool naming{false};                                                          // The last frame asked for a name.
   bool captured{false};
+  bool stalled{false};                                                         // --stall-chip has stalled the graphics chip.
   bool presented{false};                                                       // A frame has been shown, which the log says once.
   double started{0};
   double last_shown{0};                                                        // When the frame before was shown, 0 after a pause.
@@ -191,6 +200,7 @@ private:
   void start_part();
   void stop_session();
   void end_session();
+  void note_chip();
   void label_recording();
 
   double sensitivity();

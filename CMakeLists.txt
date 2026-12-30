@@ -395,6 +395,8 @@ target_link_libraries(corncob_gpu PUBLIC corncob_core)
 # are embedded as text and compiled when the renderer is made.
 if(CORNCOB_METAL)
   add_library(corncob_metal STATIC
+    src/metal/chip_watch.cpp
+    src/metal/chip_watch.h
     src/metal/metal_support.h
     src/metal/metal_support.mm
     src/metal/frame_finisher.mm
@@ -698,7 +700,8 @@ if(BUILD_TESTING)
     corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app "${PROJECT_SOURCE_DIR}/ports/ios")
     target_sources(phone_app_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/flight_controls.cpp ports/ios/src/launch_options.cpp ports/ios/src/made_up_tilt.cpp
       ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
-      ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp tests/no_renderer/port_renderer.h)
+      ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp src/metal/chip_watch.cpp
+      tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
     # Walking by tilt, on a screen each way up and each way mounted.
@@ -735,6 +738,9 @@ if(BUILD_TESTING)
       add_test(NAME ios_session_receiver COMMAND Python3::Interpreter "${PROJECT_SOURCE_DIR}/tests/session_receiver_checks.py")
     endif()
   endif()
+  # How long the iOS game waits for the graphics chip, and what it does when that isn't enough.
+  corncob_check(chip_watch_checks ios_chip_watch)
+  target_sources(chip_watch_checks PRIVATE src/metal/chip_watch.cpp src/metal/chip_watch.h)
   corncob_check(vehicle_checks native_vehicles "${PROJECT_SOURCE_DIR}/tests/reference/vehicles.bin")
   corncob_check(sortie_clock_checks native_sortie_clock "${PROJECT_SOURCE_DIR}/tests/reference/sortie_clock.bin")
   corncob_check(portal_checks native_portals "${PROJECT_SOURCE_DIR}/tests/reference/portals.bin")
@@ -753,6 +759,16 @@ if(BUILD_TESTING)
   corncob_check(soundscape_checks native_soundscape "${PROJECT_SOURCE_DIR}/tests/reference/soundscape.bin")
   target_link_libraries(audio_checks PRIVATE corncob_audio)
   target_link_libraries(soundscape_checks PRIVATE corncob_audio)
+endif()
+
+# The Metal renderer's and the iOS screen's waits, on a Mac's graphics chip kept from finishing its work: run by hand, or by CI.
+if(CORNCOB_METAL AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  add_executable(metal_wait_checks EXCLUDE_FROM_ALL tests/metal_wait_checks.mm ports/ios/src/metal_presenter.h ports/ios/src/metal_presenter.mm)
+  configure_first_party(metal_wait_checks)
+  set_target_properties(metal_wait_checks PROPERTIES OBJCXX_STANDARD 26 OBJCXX_STANDARD_REQUIRED ON OBJCXX_EXTENSIONS OFF)
+  target_compile_options(metal_wait_checks PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+  target_include_directories(metal_wait_checks PRIVATE "${PROJECT_SOURCE_DIR}" ports/ios/src)
+  target_link_libraries(metal_wait_checks PRIVATE corncob_core corncob_metal "-framework CoreGraphics" "-framework Foundation" "-framework QuartzCore")
 endif()
 
 # Opt-in screenshot director using the real simulation and renderer; never installed.

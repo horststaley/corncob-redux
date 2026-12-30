@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 #include "game/campaign.h"
+#include "metal/chip_watch.h"
 #include "platform/audio_output.h"
 #include "platform/key_codes.h"
 #include "ports/ios/src/made_up_tilt.h"
@@ -76,6 +77,9 @@ public:
   std::optional<ios::controller_state> sticks;
   bool shows{true};                                                            // Whether a frame can be shown,
   bool breaks{false};                                                          // or showing it fails the game.
+  corncob::metal::chip_watch *stuck{nullptr};                                  // Of a graphics chip that a frame waits for in vain.
+  unsigned int asked{0};                                                       // How many frames were given to show.
+  std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time.
   std::map<std::string, double, std::less<>> settings;
   std::map<std::string, bool, std::less<>> flags;
   std::vector<std::string> announced;
@@ -96,6 +100,11 @@ public:
   std::optional<ios::controller_state> gamepad() override {return sticks;}
   bool hardware_keyboard() override {return keyboard_connected;}
   bool present(ios::shown_frame const &shown, ios::frame_area const &where) override {
+    ++asked;
+    if(stuck) {
+      stuck->ran_out("screen", 3, long_time());
+      return false;
+    }
     if(breaks) throw std::runtime_error{"the picture could not be made: a test"};
     frame = shown;
     area = where;
@@ -122,6 +131,7 @@ public:
     std::ofstream{file} << still.width << 'x' << still.height;
     return true;
   }
+  void stall_gpu(double const seconds) override {stalls.push_back(seconds);}
   void stopped(std::string const &reason) override {stopped_for = reason;}
   void leave(int const status) override {left = status;}
 };
@@ -131,6 +141,7 @@ struct running {
   std::filesystem::path folder;
   made_up_phone phone;
   ios::pad pad;
+  corncob::metal::chip_watch chip;
   std::optional<ios::phone_app> app;
 
   running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false, bool const classic = false) : folder{within / name} {
@@ -140,7 +151,7 @@ struct running {
     arguments.insert(arguments.end(), {"--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
-    app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr);
+    app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr, &chip);
     pad.resize(phone.part.width, phone.part.height, phone.part.reach, phone.now);
     app->resized();
     app->start();
@@ -728,6 +739,51 @@ void check_frames(std::filesystem::path const &within) {
   check(run.session_text().contains("stopped reason=the picture could not be made\n") || run.session_text().contains("stopped reason=the_picture"), "with the reason in it");
 }
 
+void check_chip(std::filesystem::path const &within) {
+  /// While the graphics chip is behind, the game's time stands still, and the session says so at once
+  std::vector<std::string> arguments{aloft};
+  arguments.emplace_back("--stall-chip=6@2");
+  running run{within, "chip", arguments};
+  auto const count{[&](std::string_view const what){
+    std::string const text{run.session_text()};
+    unsigned int found{0};
+    for(auto at{text.find(what)}; at != std::string::npos; at = text.find(what, at + 1)) ++found;
+    return found;
+  }};
+  check(run.until([&]{return run.flying();}), "a flight starts");
+  run.steps(130);
+  check(run.phone.stalls == std::vector{6.0}, "the chip is stalled as asked, once");
+  auto const finished{run.chip.expect()};
+  run.phone.stuck = &run.chip;
+  run.step();
+  run.phone.stuck = nullptr;
+  check(count(" chip state=late wait=screen waited=3.000\n") == 1, "a wait that ran out is in the session before the next frame");
+  auto const asked{run.phone.asked};
+  auto const flown{count(" flight ")};
+  run.steps(180);
+  check(run.app->runs() && run.phone.asked == asked && count(" flight ") == flown, "nothing flies, nor is drawn, while the chip is behind");
+  check(count(" chip ") == 1, "nor is more said of it");
+  ++*finished;
+  run.step();
+  check(run.phone.asked == asked + 1 && count(" chip state=back after=") == 1, "the next frame after the chip's return is shown");
+  run.steps(130);
+  check(run.phone.asked == asked + 131 && count(" flight ") > flown, "and the flight goes on");
+  // The paused menu, as the chip falls behind again: what it last showed may never have reached the screen.
+  run.app->press(keys::escape);
+  run.steps(120);
+  check(!run.flying() && run.phone.frame.fills, "the flight is paused");
+  auto const later{run.chip.expect()};
+  run.phone.stuck = &run.chip;
+  run.step();
+  run.phone.stuck = nullptr;
+  check(!run.tap_until([&]{return count("touch control=item") > 0;}), "no tap on the menu counts while the chip is behind");
+  ++*later;
+  run.steps(2);
+  check(!run.flying() && run.phone.frame.fills, "so the menu is still there once the chip is back");
+  run.steps(70);
+  check(run.tap_until([&]{return run.flying();}), "and a tap goes on with the flight, a second after");
+}
+
 void check_sound(std::filesystem::path const &within) {
   /// The sound's device is let go of for as long as the system has it held, and no longer
   {
@@ -910,6 +966,7 @@ int main(int const argc, char *const argv[]) {
     check_classic_report(within);
     check_unfolding(within);
     check_frames(within);
+    check_chip(within);
     check_sound(within);
     check_captures(within);
     check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh");

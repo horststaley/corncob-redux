@@ -10,6 +10,7 @@
 #include <vector>
 #include "game/preferences.h"
 #include "made_up_tilt.h"
+#include "metal/chip_watch.h"
 
 namespace corncob::ios {
 
@@ -47,12 +48,13 @@ std::optional<frame_area> place_frame(frame_area const &area, render::video_size
   return frame_area{area.left + std::floor((area.width - width) / 2), area.top + std::floor((area.height - height) / 2), width, height};
 }
 
-phone_app::phone_app(phone_system &system, pad &buttons, launch_options options, std::filesystem::path documents, void *const device, void *const queue) :
+phone_app::phone_app(phone_system &system, pad &buttons, launch_options options, std::filesystem::path documents, void *const device, void *const queue, metal::chip_watch *const chip) :
   system{system},
   buttons{buttons},
+  chip{chip},
   options{std::move(options)},
   documents{std::move(documents)},
-  game{std::make_unique<touch_game>(this->options, this->documents, device, queue)} {
+  game{std::make_unique<touch_game>(this->options, this->documents, device, queue, chip)} {
   if(this->options.show_more) buttons.show_more(true, system.time());
   buttons.pose(this->options.slides);
   // What the pad's fingers did, and where it is, as it tells them.
@@ -156,7 +158,16 @@ void phone_app::stop_session() {
   recorded.reset();
 }
 
+void phone_app::note_chip() {
+  /// What the waits for the graphics chip have told, for the session: one that ran out, or the chip back from that
+  if(!chip) return;
+  for(auto const &note : chip->take_notes()) {
+    if(recorded) recorded->write("chip", note);
+  }
+}
+
 void phone_app::end_session() {
+  note_chip();
   telemetry::records(nullptr);
   recorded.reset();
   system.recording_changed();
@@ -419,6 +430,8 @@ void phone_app::refresh(double const at, double const interval) {
   double const began{system.time()};
   bool shown{false};
   attempt([&]{shown = advance();});
+  // Told now, not with the next frame: the app may be suspended before that, and never run again.
+  note_chip();
   // A frame the screen never showed is not one: the next that is shown counts the whole wait since the last.
   if(!shown) return;
   // The time since the frame before was shown, and the time this one took the app.
@@ -428,6 +441,10 @@ void phone_app::refresh(double const at, double const interval) {
 
 bool phone_app::advance() {
   /// Whether the frame was put on the screen
+  // While the graphics chip is behind, none can be: the game's time stands still, so that nothing flies unseen.
+  bool const behind{chip && chip->behind(system.long_time())};
+  note_chip();
+  if(behind) return false;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
   held.touched = buttons.held_controls();
@@ -454,6 +471,10 @@ bool phone_app::advance() {
     volatile int *const nowhere{nullptr};
     *nowhere = 1;
   }
+  if(options.stall_at >= 0 && !stalled && now - started >= options.stall_at) {
+    stalled = true;
+    system.stall_gpu(options.stall_for);
+  }
   auto const screen{system.screen()};
   game->set_menu_screen(fill_screen(screen.width, screen.height, screen.reach));
   shown_frame shown;
@@ -474,6 +495,7 @@ bool phone_app::advance() {
   for(auto const &note : centre.take_notes()) {
     if(recorded) recorded->write("tilt", note);
   }
+  if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
   buttons.show(scene_of(shown), system.time());

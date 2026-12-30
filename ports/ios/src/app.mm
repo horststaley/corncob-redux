@@ -23,6 +23,7 @@
 #include <sys/sysctl.h>
 #include "controller.h"
 #include "hid_keys.h"
+#include "metal/chip_watch.h"
 #include "metal_presenter.h"
 #include "phone_app.h"
 #include "screen_turn.h"
@@ -166,6 +167,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)updateSending;
 - (void)describe:(telemetry::recorder &)session;
 - (void)describeState:(telemetry::recorder &)session;
+- (void)stallChip:(double)seconds;
 - (void)stoppedFor:(std::string const &)reason;
 - (void)exitWith:(int)status;
 @end
@@ -236,6 +238,7 @@ public:
   bool write_still(corncob::render::framebuffer const &frame, std::filesystem::path const &file) override {
     return write_png(frame, [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]]);
   }
+  void stall_gpu(double const seconds) override {[controller stallChip:seconds];}
   void stopped(std::string const &reason) override {[controller stoppedFor:reason];}
   void leave(int const status) override {[controller exitWith:status];}
 };
@@ -265,6 +268,7 @@ public:
 @end
 
 @implementation CorncobGameController {
+  corncob::metal::chip_watch chip;                                             // Before what waits by it, which it must outlive.
   std::unique_ptr<uikit_system> system;
   std::unique_ptr<corncob::ios::metal_presenter> presenter;
   corncob::ios::launch_options options;
@@ -311,10 +315,10 @@ public:
     queue = [device newCommandQueue];
     if(!queue) throw std::runtime_error{"the Metal GPU gave no command queue"};
     auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
-    presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer);
+    presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer, &chip);
     system = std::make_unique<uikit_system>(self);
     app = std::make_unique<corncob::ios::phone_app>(*system, [pad model], options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device,
-                                                    (__bridge void *)queue);
+                                                    (__bridge void *)queue, &chip);
   } catch(std::exception const &error) {
     [self showProblem:error.what() heading:@"Corncob Redux cannot start"];
     return;
@@ -518,6 +522,22 @@ public:
   app->rejoin();
   // The network may be another by now.
   [sender tryNow];
+}
+
+// Work the graphics chip can't finish until these seconds are up, nor any of the app's after it.
+- (void)stallChip:(double)seconds {
+  id<MTLSharedEvent> const event{[device newSharedEvent]};
+  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
+  if(!event || !commands) {
+    std::cout << "Could not stall the graphics chip" << std::endl;
+    return;
+  }
+  [commands encodeWaitForEvent:event value:1];
+  [commands commit];
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(seconds * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    event.signaledValue = 1;
+  });
+  std::cout << "Stalling the graphics chip, as --stall-chip asks" << std::endl;
 }
 
 // The game has ended, and its session with it: the app ends itself, where there is a receiver after up to 3 seconds to send
