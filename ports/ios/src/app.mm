@@ -659,6 +659,10 @@ public:
   [CATransaction begin];
   CATransaction.disableActions = YES;
   if(shown != self.view.layer) shown.frame = self.view.bounds;
+  // Those beneath too: the last picture stays in sight there until the newest layer has its first.
+  for(CALayer *each in self.view.layer.sublayers) {
+    if([each isKindOfClass:CAMetalLayer.class]) each.frame = self.view.bounds;
+  }
   shown.contentsScale = scale;
   shown.drawableSize = CGSizeMake(size.width * scale, size.height * scale);
   [CATransaction commit];
