@@ -67,9 +67,10 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
   input.look_pitch = static_cast<int16_t>(walking_pitch(look_by_tilt(tilt) + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
 }
 
-walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &tilt, unsigned int const centres,
+walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &reading, unsigned int const centres,
                                        game::person_state const &pilot, double const now, bool const looking_around, walking_drag const &asked) {
   before_drag.reset();
+  auto const tilt{reading && reading->measured ? reading : std::nullopt};
   auto const keys{looking_around ? game::walking_keys{} : held};
   auto drag{looking_around ? walking_drag{} : asked};
   if(keys.looking()) drag = {.by{.right{drag.by.right}, .up{0}}, .held{false}};  // A key before a finger.
@@ -85,11 +86,14 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   }
   looked_from.reset();
   looked_at.reset();
-  if(centres != centre) {
+  bool const centred{centres != centre};
+  if(centred) {
     centre = centres;
-    moved = false;
+    // LEVEL's, where the view has been level since the press, leaves what has moved it from there.
+    if(!std::exchange(finger.early, false)) moved = false;
     raised = 0;
     unheld = true;
+    if(tilt) finger.looked = false;                                            // It levels the view.
   }
   // With no tilt to hold it, a view that keys raised is where a stick or a swing has since moved it: the tilt goes on from
   // there, rather than raise it from its own place again. One that a finger has while a reading goes missing stays the finger's.
@@ -105,12 +109,13 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   // The session's heading grows turning left, and wraps at a whole turn: more than half of one at once, as after a frame that
   // took long, ends where the rest of it the other way does.
   input.look_yaw = static_cast<int16_t>(std::lround(std::remainder(-drag.by.right * units_per_degree, 65'536.0)));
-  // Where a tilt holds the view, the centre that LEVEL takes levels it. Looking around, LEVEL waits.
+  // Where a tilt holds the view, the centre that LEVEL takes levels it, for which it may have to wait a frame or two for a sample:
+  // the view is level from the press all the same. Looking around, LEVEL waits.
   unsigned int const levels{looking_around ? finger.levels : asked.levels};
   bool const levelled{levels != finger.levels};
-  bool const straight{levelled && finger.looked && !tilt && !thrown};
+  bool const straight{levelled && (finger.looked || reading) && !tilt && !thrown};
   if(straight) moved = false;
-  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || drag.by.up != 0)}, .levels{levels}};
+  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || drag.by.up != 0)}, .levels{levels}, .early{finger.early || (straight && !centred)}};
   // How far up the drag turns the view: no further than that goes, and not at all while the session moves it.
   double looked_up{0};
   if(!thrown && (drag.held || drag.by.up != 0 || straight)) {

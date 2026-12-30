@@ -657,6 +657,27 @@ void check_on_foot(std::filesystem::path const &within) {
     steps(1);
     check(std::abs(run.phone.frame.dragged - 87.89) < 0.1, std::format("after LEVEL a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
     static_cast<void>(run.pad.lift(1, 400, 380, run.phone.now, run.phone.now));
+    // Between two samples of the tilt too, with what a finger drags as it is pressed kept, 6.4 up; and with the tilt, a view that only a key raised.
+    if(tilting) {
+      run.tap({pad_button::recentre});
+      steps(3);
+      run.app->key(keys::up, key_action::press, 0, 0, false);
+      steps(20);
+      run.app->key(keys::up, key_action::release, 0, 0, false);
+    }
+    run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+    run.down(9, {pad_button::recentre});
+    steps(1);
+    run.pad.move(1, 400, 54, run.phone.now, run.phone.now);
+    auto const &level{run.find({pad_button::recentre})->frame};
+    static_cast<void>(run.pad.lift(9, level.left + level.width / 2, level.top + level.height / 2, run.phone.now, run.phone.now));
+    run.step();
+    steps(3);
+    run.pad.move(1, 400, 385, run.phone.now, run.phone.now);
+    steps(1);
+    check(std::abs(run.phone.frame.dragged - 87.89 - 6.4) < 0.1, std::format("after LEVEL and 6.4 up at once a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
+    static_cast<void>(run.pad.lift(1, 400, 385, run.phone.now, run.phone.now));
     run.tap({pad_button::recentre});
     steps(3);
     // The keys of a hardware keyboard, alone and with a finger.

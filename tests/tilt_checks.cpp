@@ -467,11 +467,14 @@ struct made_up_device {
   double now{100};
   double step{1.0 / 60};                                                       // How long a frame takes, in seconds,
   double behind{0};                                                            // and how far the samples' clock is behind the game's.
+  bool between{false};                                                         // No newer sample than the last has come.
+  double sampled{0};
   std::vector<std::string> notes{};
 
   std::optional<ios::tilt_reading> frame(tilt_vec3 const &held, ios::tilt_moment const &moment, double const sensitivity = 1, tilt_vec3 const &rotation = {}) {
     now += step;
-    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), now - behind, ios::as_measured(rotation, screen.orientation, quarters)}, screen, sensitivity, now)};
+    if(!between) sampled = now - behind;
+    auto const reading{centre.read(ios::motion_sample{ios::as_measured(held, screen.orientation, quarters), sampled, ios::as_measured(rotation, screen.orientation, quarters)}, screen, sensitivity, now)};
     centre.shown(moment, now);
     for(auto const &note : centre.take_notes()) notes.push_back(note);
     return reading;
@@ -636,7 +639,7 @@ struct steered_walk {
       auto const tilt{device.frame(gravity, {.flying{true}}, sensitivity, {gravity.x * rate, gravity.y * rate, gravity.z * rate})};
       game::input_state input{.view{.modifier{looking_around}}};
       drag.levels = levels;
-      auto what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around, drag)};
+      auto what{steering.steer(input, keys, tilt, device.centre.taken(), walk.pilot(), clock, looking_around, drag)};
       drag.by = {};
       auto const before{walk.pilot().attitude.heading};
       clock += 1.0 / 60;
@@ -1287,6 +1290,64 @@ void drag_checks() {
     require(std::abs(off.view() - lowered) < 0.05, "LEVEL levels the view in no time");
     hold(0.1);
     require(std::abs(off.view()) < 0.05, std::format("LEVEL that waited left the view at {:+.2f}", off.view()));
+  }
+  // Pressed between two samples, a frame or three before the centre it takes, LEVEL levels the view at once all the same, whatever
+  // moved it, and what a finger or a key does from there stays.
+  for(double const sensitivity : {0.0, 1.0}) {
+    for(int const late : {1, 3}) {
+      for(std::string const by : {"a finger", "a key", "the tilt"}) {
+        if(sensitivity == 0 && by != "a finger") continue;                     // LEVEL leaves those.
+        std::string const with{std::format("sensitivity {}, {} frames early, a view moved by {}", sensitivity, late, by)};
+        steered_walk tapped{phone(TILT_LANDSCAPE_RIGHT), geometry};
+        tapped.step_out(0, 40, sensitivity);
+        double const back{by == "the tilt" ? 25.0 : 40.0};
+        auto hold{[&](double const seconds, game::walking_keys const &keys = {}){tapped.hold_for(seconds, [&](double){return held(0, back);}, keys, false, 0, sensitivity);}};
+        if(by == "a finger") tapped.drag = {.by{.up{20}}, .held{true}};
+        hold(0.5, {.up{by == "a key"}});
+        hold(0.1);
+        require(tapped.view() > 19, std::format("{}: it is at {:+.2f}", with, tapped.view()));
+        auto const centres{tapped.device.centre.taken()};
+        tapped.device.between = true;
+        tapped.level();
+        tapped.drag = {.by{.up{6}}, .held{true}};
+        hold(late / 60.0);
+        require(tapped.device.centre.taken() == centres && std::abs(tapped.view() - 6) < 0.05, std::format("{}: LEVEL and 6 up left it at {:+.2f}", with, tapped.view()));
+        tapped.device.between = false;
+        hold(1.0 / 60);
+        require(tapped.device.centre.taken() == centres + 1 && std::abs(tapped.view() - 6) < 0.05, std::format("{}: the centre took it from 6 to {:+.2f}", with, tapped.view()));
+        tapped.drag.held = false;
+        hold(0.5);
+        require(std::abs(tapped.view() - 6) < 0.05, std::format("{}: 6 up from LEVEL went to {:+.2f}", with, tapped.view()));
+        // The next centre levels it again with the tilt, and leaves it without.
+        std::swap(tapped.device.screen.width, tapped.device.screen.height);
+        hold(0.5);
+        require(std::abs(tapped.view() - (sensitivity > 0 ? 0 : 6)) < 0.05, std::format("{}: another screen left it at {:+.2f}", with, tapped.view()));
+        if(sensitivity == 0) continue;
+        // That was the last of the finger's: with tilt off since, only a key has moved the view, and LEVEL leaves it.
+        auto still{[&](double const seconds, game::walking_keys const &keys = {}){tapped.hold_for(seconds, flat, keys, false, 0, 0);}};
+        still(0.5, {.up{true}});
+        still(0.1);
+        double const raised{tapped.view()};
+        tapped.level();
+        still(0.1);
+        require(raised > 25 && std::abs(tapped.view() - raised) < 0.05, std::format("{}: with tilt turned off LEVEL moved what a key raised from {:+.2f} to {:+.2f}", with, raised, tapped.view()));
+      }
+    }
+  }
+  // Pressed with nothing else, a view that has been level stays so.
+  {
+    steered_walk tapped{phone(TILT_LANDSCAPE_RIGHT), geometry};
+    tapped.step_out(0, 40);
+    tapped.hold_for(0.5, 0, 25);
+    tapped.device.between = true;
+    tapped.level();
+    tapped.hold_for(1.0 / 60, 0, 25);
+    require(std::abs(tapped.view()) < 0.05, std::format("LEVEL between two samples left the view at {:+.2f}", tapped.view()));
+    tapped.device.between = false;
+    tapped.hold_for(0.5, 0, 25);
+    require(std::abs(tapped.view()) < 0.05, std::format("the centre after LEVEL left the view at {:+.2f}", tapped.view()));
+    tapped.hold_for(0.5, 0, 10);
+    require(std::abs(tapped.view() - looked(15)) < 0.1, std::format("tipped 15 degrees back from there the view was {:+.2f}", tapped.view()));
   }
   steered_walk pilot{phone(TILT_LANDSCAPE_RIGHT), geometry};
   pilot.step_out(0, 40);

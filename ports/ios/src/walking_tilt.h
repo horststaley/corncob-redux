@@ -86,9 +86,9 @@ public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
   static double constexpr rest{0.5};
   // Steers a frame on foot at now, in seconds, with so many centres taken by then, whether or not the tilt walked meanwhile;
-  // without a tilt, by the keys alone. Looking around, as with Ctrl held, the session takes no turn or look from the stick:
+  // without a tilt, or by one not measured in this frame, by the keys alone. Looking around, as with Ctrl held, the session takes no turn or look from the stick:
   // the keys then do nothing, and the tilt turns nothing.
-  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now,
+  walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &reading, unsigned int centres, game::person_state const &pilot, double now,
                        bool looking_around = false, walking_drag const &drag = {});
   // After the session's frame by that input: of what steer returned, what turned the pilot in the seconds it took, walking
   // freely or captured by a vehicle throughout. In no time, as while paused, nothing did, and LEVEL is yet to level the view.
@@ -107,7 +107,8 @@ private:
   std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
   struct by_finger {
     bool looked{false};                                                        // Whether a finger has looked up or down since LEVEL,
-    unsigned int levels{0};                                                    // pressed so often by then.
+    unsigned int levels{0};                                                    // pressed so often by then;
+    bool early{false};                                                         // and whether that levelled the view before its centre was taken.
   };
   by_finger finger;
   by_finger finger_next;                                                       // The same once this frame has taken time.

@@ -1351,7 +1351,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         s.drag_waiting.up += held.drag.by.up;
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around,
+        turned = s.steering.steer(input, game::held_walking_keys(down), by_controller ? std::nullopt : tilt, held.centres, s.game->pilot(), now, looking_around,
                                   {.by{s.drag_waiting}, .held{held.drag.held}, .levels{held.drag.levels}});
         if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }
