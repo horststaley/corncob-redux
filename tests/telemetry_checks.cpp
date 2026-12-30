@@ -99,13 +99,23 @@ void recorder_checks(fs::path const &root) {
     // On foot, for the reader: as builds before GEN-203 wrote it, and since.
     session.line("walk", "source=tilt roll=-3.4 pitch=0.5 turn=-4.2 look=0.0");
     session.line("walk", "source=tilt roll=0.5 pitch=0.5 turn=0.0 look=0.0 swivel=12.5 swivel_turn=11.0");
+    // Since GEN-273, by the lean and by what the device's swing added to it.
+    session.line("walk", "source=tilt roll=4.0 pitch=0.5 tilt=12.0 lean=4.0 turn=51.9 look=0.0 swing=-20.0 lean_turn=0.0 swing_turn=48.0 by=tilt");
     // And since GEN-237, by a key while the tilt rests, and with tilt off.
     session.line("walk", "source=tilt roll=8.0 pitch=0.5 turn=18.7 look=0.0 swivel=0.0 swivel_turn=0.0 by=key");
     session.line("walk", "source=none by=key");
+    // Each time the tilt starts or stops turning the pilot, or turns them to the other side.
+    session.write("turn", "side=right rate=9.1 lean=3.0 swing=-12.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=-4.0 peak=51.9");
+    // A pause between two turns ends neither the walk nor the count.
+    session.line("context", "scene={} page=flight player=walking paused=1", session.scene());
+    session.write("turn", "side=left rate=-8.0 lean=-3.1 swing=5.5 peak=0.0");
+    session.write("turn", "side=right rate=20.0 lean=6.0 swing=0.0 peak=12.0");
     session.line("pilot", "heading=355.0");
     session.line("pilot", "heading=6.0");
     // Aboard an aircraft and back, which is no turn on foot.
     session.line("context", "scene={}", session.scene());
+    session.write("turn", "side=left rate=-9.0 lean=-6.0 swing=0.0 peak=0.0");
     session.line("pilot", "heading=96.0");
     auto const until{std::chrono::steady_clock::now() + std::chrono::milliseconds{1100}};
     while(std::chrono::steady_clock::now() < until) {
@@ -200,6 +210,11 @@ void part_checks(fs::path const &root) {
     session.line("play", "first=session-20261223-042740 part={}", part);
     session.set_scene("white_sands:flying");
     session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    // A turn on foot to one side before the absence and to the other after it, which the times alone put close together.
+    session.line("context", "scene={} page=flight player=walking", session.scene());
+    if(part == 1) session.line("walk", "source=tilt roll=3.0 pitch=0.5 tilt=6.0 lean=3.0 turn=9.1 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=9.1 by=tilt");
+    session.write("turn", part == 1 ? "side=right rate=9.1 lean=3.0 swing=0.0 peak=0.0" : "side=left rate=-9.0 lean=-3.0 swing=0.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=0.0 peak=20.0");
     if(part == 1) session.line("left", "part={}", part);
   }
   require(fs::exists(folder / "session-20261223-042740.log") && fs::exists(folder / "session-20261223-042840.log"), "the play's parts aren't there");

@@ -757,7 +757,7 @@ void check_walk(std::filesystem::path const &within, mounting const &screen) {
     if(line.contains(": as meant")) ++meant;
     else std::cerr << line << '\n';
   }
-  check(meant == 16, std::format("all 16 stretches of the walk go as meant, and not {}", meant));
+  check(meant == 18, std::format("all 18 stretches of the walk go as meant, and not {}", meant));
 }
 
 // A run of the simulator's script that a finger takes through the pages: its steps, PAGE:TARGET, and its app's options.
