@@ -285,6 +285,101 @@ void check_drawing() {
   check(canvas.shapes.empty() && !canvas.says("RUDDER") && canvas.texts.size() == pad.keys().size(), "and flight's are gone");
 }
 
+void check_walking_drawing() {
+  /// On foot the stick, the pilot's round buttons and the hint are drawn where they are, and again only when they have changed
+  ios::pad pad;
+  android::pad_drawing drawing;
+  pad.resize(width, height, {47, 0, 750, 369}, 1);
+  ios::pad_scene scene;
+  scene.context = pad_context::walking;
+  scene.sensitivity = "TILT x1";
+  scene.available.set();
+  scene.pages = true;
+  pad.show(scene, 1);
+  ios::flight_readings readings;
+  readings.charges = 1;
+  pad.read(readings);
+  check(drawing.changed(pad) && !drawing.changed(pad), "on foot the new buttons are drawn once");
+  auto canvas{drawn(pad)};
+  auto const &places{*pad.walking()};
+  for(auto const &action : ios::pad_actions) {
+    auto const &at{places.*action.place};
+    check(canvas.says(action.label) && std::ranges::any_of(canvas.boxes, [&](auto const &box){return same(box.at, at);}), std::format("{} is on its button", action.label));
+  }
+  // The five actions' drawings and the stick's four arrows, one each way: up, right, down and left.
+  check(canvas.shapes.size() == ios::pad_actions.size() + 4, "each action has its drawing, and the stick its arrows");
+  auto const &ring{places.stick};
+  double const x{ring.left + ring.width / 2};
+  double const y{ring.top + ring.height / 2};
+  auto points_to{[&](std::vector<ios::outline_step> const &arrow, double const across, double const down){
+    auto along{[&](std::size_t const step){return (arrow[step].points[0].x - x) * across + (arrow[step].points[0].y - y) * down;}};
+    return arrow.size() == 3 && along(1) > along(0) && along(1) > along(2) && along(1) < ring.width / 2 && along(0) > ring.width * 0.21;
+  }};
+  double constexpr ways[4][2]{{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+  for(std::size_t way{0}; way != 4 && canvas.shapes.size() == ios::pad_actions.size() + 4; ++way) {
+    check(points_to(canvas.shapes[ios::pad_actions.size() + way], ways[way][0], ways[way][1]), std::format("the stick's arrow {} points outwards, clear of the knob", way));
+  }
+  // The knob is drawn last, in the ring's middle.
+  auto knob_at{[](drawn_canvas const &on, double const across, double const down){
+    auto const &knob{on.boxes.back().at};
+    return std::abs(knob.left + knob.width / 2 - across) < 0.01 && std::abs(knob.top + knob.height / 2 - down) < 0.01;
+  }};
+  check(same(canvas.boxes[canvas.boxes.size() - 2].at, ring) && knob_at(canvas, x, y), "the stick is at rest in its place");
+  check(!canvas.says("RUDDER") && !canvas.says("FULL") && !canvas.says("1"), "no sliders show, nor how many charges");
+
+  // A thumb takes the ring to where it lands, and the knob as far as it is moved.
+  pad.touch(1, x + 12, y - 9, 2, 2);
+  check(drawing.changed(pad) && !drawing.changed(pad), "a stick held is drawn again");
+  pad.move(1, x + 12 + 25, y - 9, 2.1, 2.1);
+  check(drawing.changed(pad), "and one moved");
+  canvas = drawn(pad);
+  auto const moved{pad.walked_by().knob()};
+  check(moved.x > 0 && moved.y == 0 && knob_at(canvas, x + 12 + moved.x, y - 9), "the knob is where the thumb took it, to the right");
+  auto const &about{canvas.boxes[canvas.boxes.size() - 2].at};
+  check(std::abs(about.left - ring.left - 12) < 0.01 && std::abs(about.top - ring.top + 9) < 0.01, "the ring is about where the thumb landed");
+  pad.let_go(2.2);
+  check(drawing.changed(pad) && knob_at(drawn(pad), x, y), "let go, it is back in its place");
+
+  pad.touch(2, places.fire.left + places.fire.width / 2, places.fire.top + places.fire.height / 2, 3, 3);
+  check(drawing.changed(pad), "FIRE held is drawn again");
+  pad.let_go(3.1);
+  drawing.changed(pad);
+
+  // PLANT is dim without a charge, as the words on it are.
+  auto strength{[&](drawn_canvas const &on){
+    auto const found{std::ranges::find_if(on.boxes, [&](auto const &box){return same(box.at, places.plant);})};
+    return found == on.boxes.end() ? 0U : found->fill >> 24;
+  }};
+  auto const full{strength(canvas)};
+  readings.charges = 0;
+  pad.read(readings);
+  check(drawing.changed(pad), "a charge planted is drawn");
+  canvas = drawn(pad);
+  check(strength(canvas) > 0 && strength(canvas) < full && canvas.says("PLANT") && !canvas.says("0"), "PLANT is dim with none left, and says no number");
+
+  // What can't act isn't there.
+  scene.available.reset(static_cast<std::size_t>(control_id::drop_through));
+  scene.available.reset(static_cast<std::size_t>(control_id::detonate));
+  pad.show(scene, 4);
+  check(drawing.changed(pad), "buttons that go are drawn");
+  canvas = drawn(pad);
+  check(!canvas.says("DROP") && !canvas.says("BOOM") && canvas.says("JUMP"), "and have gone");
+
+  // The hint is over the rest while it shows.
+  std::string const hint{"Drag to look. Or tilt to turn."};
+  check(!canvas.says(hint), "no hint shows unless there is one");
+  pad.tell(hint);
+  check(drawing.changed(pad) && !drawing.changed(pad), "the hint is drawn once");
+  canvas = drawn(pad);
+  check(canvas.texts.back().words == hint && same(canvas.boxes.back().at, places.hint), "in its place");
+  pad.tell({});
+  check(drawing.changed(pad) && !drawn(pad).says(hint), "and goes");
+
+  scene.context = pad_context::flight;
+  pad.show(scene, 5);
+  check(drawing.changed(pad) && !drawn(pad).says("JUMP") && drawn(pad).says("GUNS"), "climbing in brings flight's");
+}
+
 void check_scene_gate() {
   /// A new scene's frames wait for its buttons, though never for longer than two seconds, and a wait that ran out is told of
   android::scene_gate gate;
@@ -559,6 +654,7 @@ int main() {
   check_keys();
   check_gamepad();
   check_drawing();
+  check_walking_drawing();
   check_scene_gate();
   check_side_thread();
   check_game_thread();

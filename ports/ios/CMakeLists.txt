@@ -40,6 +40,7 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/pad_words.h
   src/phone_app.cpp
   src/phone_app.h
+  src/round_buttons.h
   src/screen_turn.cpp
   src/screen_turn.h
   src/session_sender.h

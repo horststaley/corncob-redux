@@ -204,10 +204,26 @@ void check_places() {
           if(context != pad_context::walking || !whole) continue;
           check(held.pad.stick_shown() && inside(held.pad.walking()->stick, on.area()) && inside(held.pad.walking()->hint, on.area()), "the stick or the hint is outside " + where);
           check(!overlap(held.pad.walking()->stick, held.pad.walking()->hint), "the hint is over the stick on " + where);
+          // The view gives a touch to the pad only where it takes one: on foot everywhere, for the picture and the stick.
+          for(double const across : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+            for(double const down : {0.0, 0.25, 0.5, 0.75, 1.0}) check(held.pad.takes(across * (on.width - 1), down * (on.height - 1)), "a finger on the picture isn't the pad's on " + where);
+          }
         }
       }
     }
   }
+}
+
+void check_map_on_foot() {
+  /// In the map nobody walks: a finger is the pad's on a button alone, and the map's elsewhere
+  auto scene{scene_of(pad_context::walking)};
+  scene.available.reset();
+  scene.available.set(static_cast<std::size_t>(control_id::map));
+  held_pad held{screens[3], scene};
+  check(!held.pad.stick_shown() && !held.pad.keys().empty(), "the stick shows in the map");
+  for(auto const &key : held.pad.keys()) check(held.pad.takes(key.frame.left + key.frame.width / 2, key.frame.top + key.frame.height / 2), "a finger isn't the pad's on " + key.label);
+  auto const &places{*held.pad.walking()};
+  for(auto const &at : {places.stick, places.between}) check(!held.pad.takes(at.left + at.width / 2, at.top + at.height / 2), "a finger on the map is the pad's");
 }
 
 void check_no_size() {
@@ -939,6 +955,7 @@ void check_controller() {
 
 int main() {
   check_places();
+  check_map_on_foot();
   check_no_size();
   check_holding();
   check_same_number();

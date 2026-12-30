@@ -1,8 +1,8 @@
 #include "touch_pad.h"
 #include "flight_views.h"
+#include "round_buttons.h"
 #include <algorithm>
 #include <array>
-#include <iterator>
 #include <string>
 #include <utility>
 
@@ -12,29 +12,9 @@ using corncob::ios::idle_throttle;
 using corncob::ios::menu_place;
 using corncob::ios::pad_button;
 using corncob::ios::pad_key;
-using corncob::ios::pad_actions;
-using corncob::ios::pad_weapons;
-using corncob::ios::weapon_drawing;
+using corncob::ios::round_buttons;
 
 namespace {
-
-// The round buttons, in flight and on foot, in pad_weapons' order and then pad_actions'.
-struct round_button {
-  control_id id;
-  char const *label;
-  weapon_drawing drawing;
-};
-std::array<round_button, pad_weapons.size() + pad_actions.size()> constexpr rounds{[]{
-  using enum weapon_drawing;
-  weapon_drawing constexpr drawings[]{guns, missile, cannon, bomb, guns, jump, drop, charge, blast};
-  static_assert(std::size(drawings) == pad_weapons.size() + pad_actions.size());
-  std::array<round_button, pad_weapons.size() + pad_actions.size()> made{};
-  for(std::size_t index{0}; index < pad_weapons.size(); ++index) made[index] = {pad_weapons[index].id, pad_weapons[index].label, drawings[index]};
-  for(std::size_t index{0}; index < pad_actions.size(); ++index) {
-    made[pad_weapons.size() + index] = {pad_actions[index].id, pad_actions[index].label, drawings[pad_weapons.size() + index]};
-  }
-  return made;
-}()};
 
 // The ways the stick walks, as VoiceOver has them: each a button at its arrow.
 struct stick_way {
@@ -122,7 +102,7 @@ NSString *spoken(pad_key const &key) {
   UILabel *notice;                                                             // What announce: says, over everything.
   CorncobThrottleView *throttle_view;
   CorncobRudderView *rudder_view;
-  std::array<CorncobWeaponView *, rounds.size()> round_views;
+  std::array<CorncobWeaponView *, round_buttons.size()> round_views;
   CorncobStickView *stick_view;
   UILabel *hint;                                                               // How to turn on foot, shown and gone with a fade.
   std::string hinted;                                                          // Its words.
@@ -140,8 +120,8 @@ NSString *spoken(pad_key const &key) {
     throttle_view.hidden = rudder_view.hidden = YES;
     [self addSubview:throttle_view];
     [self addSubview:rudder_view];
-    for(std::size_t index{0}; index < rounds.size(); ++index) {
-      round_views[index] = [[CorncobWeaponView alloc] initWithDrawing:rounds[index].drawing name:[NSString stringWithUTF8String:rounds[index].label]];
+    for(std::size_t index{0}; index < round_buttons.size(); ++index) {
+      round_views[index] = [[CorncobWeaponView alloc] initWithDrawing:round_buttons[index].drawing name:[NSString stringWithUTF8String:round_buttons[index].label]];
       round_views[index].hidden = YES;
       [self addSubview:round_views[index]];
     }
@@ -222,9 +202,9 @@ NSString *spoken(pad_key const &key) {
     rudder_view.hidden = !model.rudder_shown();
     if(model.throttle_shown()) [throttle_view place:*model.flying()];
     if(model.rudder_shown()) [rudder_view place:model.flying()->rudder];
-    for(std::size_t index{0}; index < rounds.size(); ++index) {
+    for(std::size_t index{0}; index < round_buttons.size(); ++index) {
       auto const laid{std::ranges::find_if(model.keys(), [&](pad_key const &key){
-        return key.label.empty() && key.id == corncob::ios::pad_tap{pad_button::control, rounds[index].id};
+        return key.label.empty() && key.id == corncob::ios::pad_tap{pad_button::control, round_buttons[index].id};
       })};
       round_views[index].hidden = laid == model.keys().end();
       if(laid != model.keys().end()) round_views[index].frame = rectangle(laid->frame);
@@ -260,10 +240,10 @@ NSString *spoken(pad_key const &key) {
     [throttle_view showSetting:engine.throttle most:engine.most pulled:model.pulled() braking:model.braking() held:model.throttle_held()];
   }
   if(!rudder_view.hidden) [rudder_view showValue:model.steered() held:model.rudder_held()];
-  for(std::size_t index{0}; index < rounds.size(); ++index) {
+  for(std::size_t index{0}; index < round_buttons.size(); ++index) {
     if(round_views[index].hidden) continue;
-    [round_views[index] showHeld:model.holding({pad_button::control, rounds[index].id})];
-    [round_views[index] showReady:model.ready(rounds[index].id)];
+    [round_views[index] showHeld:model.holding({pad_button::control, round_buttons[index].id})];
+    [round_views[index] showReady:model.ready(round_buttons[index].id)];
   }
   if(!stick_view.hidden) [stick_view showCentre:model.walked_by().centre() knob:model.walked_by().knob()];
   [self showHint];

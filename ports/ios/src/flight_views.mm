@@ -263,8 +263,8 @@ void set_ground(UILabel *const label, UIColor *const colour) {
 
 - (void)showCentre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved {
   bool const held{centre.has_value()};
-  bool const stays{held == shown_centre.has_value() && (!held || (centre->x == shown_centre->x && centre->y == shown_centre->y))};
-  if(stays && moved.x == shown_knob.x && moved.y == shown_knob.y) return;
+  bool const stays{centre == shown_centre};
+  if(stays && moved == shown_knob) return;
   if(held != shown_centre.has_value()) knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:held ? 1.0 : 0.88];
   // The ring goes to the thumb at once, and springs back with the knob.
   if(!stays) move_knob(self, held ? CGPointMake(centre->x, centre->y) : rest, !held);

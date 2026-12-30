@@ -188,6 +188,8 @@ public:
   struct offset {
     double x{0};
     double y{0};
+
+    bool operator==(offset const &) const = default;
   };
   // How many points from its centre the knob goes at most.
   void measure(double points);
