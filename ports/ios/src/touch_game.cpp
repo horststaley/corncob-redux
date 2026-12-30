@@ -23,10 +23,10 @@
 #include "graphics/interface.h"
 #include "graphics/scene.h"
 #include "made_up_tilt.h"
-#include "metal/world_renderer.h"
 #include "pad_words.h"
 #include "platform/audio_output.h"
 #include "platform/storage.h"
+#include "port_renderer.h"
 #include "render/frame_timing.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
@@ -216,8 +216,9 @@ struct touch_game::state {
     audio::music &music;
   } mix;
   bool audio_unavailable{false};
+  bool audio_held{false};                                                      // By hold_sound().
   std::unique_ptr<platform::audio_output> audio_output;
-  std::unique_ptr<metal::world_renderer> gpu_renderer;
+  std::unique_ptr<port_renderer> gpu_renderer;
   std::string gpu_problem;
   render::video_size view_size{1280, 720};
   bool reserve_aircraft{false};
@@ -393,7 +394,7 @@ void touch_game::state::choose_renderer() {
   auto &settings{preferences()};
   if(settings.scene.renderer == graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
     try {
-      gpu_renderer = std::make_unique<metal::world_renderer>(device, queue);
+      gpu_renderer = std::make_unique<port_renderer>(device, queue);
       std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
       if(!gpu_renderer->finishing_failure().empty()) {
         std::cerr << "Frames are read back for the processor to finish, rather than shown from the GPU: " << gpu_renderer->finishing_failure() << '\n';
@@ -685,7 +686,7 @@ void touch_game::state::end_record() {
   frame_overlay.add(record);
   if(frame_log.is_open()) {
     if(frame_records.empty()) {
-      std::string description{std::format("iOS, renderer {}", settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
+      std::string description{std::format("{}, renderer {}", port_name, settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
       if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
       if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
       if(gpu_renderer && !gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + gpu_renderer->finishing_failure();
@@ -1003,6 +1004,12 @@ void touch_game::leave() {
   if(!s.front->in_flight()) s.observe(s.previous_time, hands{});
 }
 
+void touch_game::hold_sound(bool const held) {
+  auto &s{*self};
+  s.audio_held = held;
+  if(held) s.audio_output.reset();
+}
+
 bool touch_game::ready_to_capture(double const seconds) const noexcept {
   auto const &s{*self};
   // The walking hand's stills are taken by the seconds the pilot has walked, which a pause or a slow frame holds back
@@ -1089,7 +1096,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(s.clock_was_flying && !front.in_flight()) s.game->suspend_clock();
   s.clock_was_flying = front.in_flight();
   if(front.quitting()) return false;
-  if(!s.audio_unavailable && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
+  if(!s.audio_unavailable && !s.audio_held && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
     try {
       s.audio_output = std::make_unique<platform::audio_output>([](void *const userdata, std::span<float> const samples) noexcept {
         auto &mix{*static_cast<state::audio_mix *>(userdata)};

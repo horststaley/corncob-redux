@@ -288,45 +288,33 @@ void set_ground(UILabel *const label, UIColor *const colour) {
   self.alpha = ready && *ready == 0 ? 0.4 : 1.0;
 }
 
-// The weapon's outline, in the upper two thirds of a button so big.
+// The weapon's drawing in a button so big.
 - (UIBezierPath *)outline:(CGFloat)side {
-  CGPoint const middle{CGPointMake(side / 2, side * 0.4)};
-  auto at{[&](CGFloat const x, CGFloat const y){return CGPointMake(middle.x + x * side, middle.y + y * side);}};
+  auto at{[side](corncob::ios::outline_step::point const point){
+    return CGPointMake(side * corncob::ios::outline_middle.x + point.x * side, side * corncob::ios::outline_middle.y + point.y * side);
+  }};
   UIBezierPath *const shape{[UIBezierPath bezierPath]};
-  switch(drawing) {
-  case weapon_drawing::guns:
-    // A sight: a ring, and a line across it at each quarter.
-    [shape addArcWithCenter:middle radius:side * 0.15 startAngle:0 endAngle:2 * M_PI clockwise:YES];
-    for(auto const &[x, y] : {std::pair{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
-      [shape moveToPoint:at(x * 0.09, y * 0.09)];
-      [shape addLineToPoint:at(x * 0.23, y * 0.23)];
+  for(auto const &[what, points] : corncob::ios::weapon_outline(drawing)) {
+    using enum corncob::ios::outline_step::kind;
+    switch(what) {
+    case move:
+      [shape moveToPoint:at(points[0])];
+      break;
+    case line:
+      [shape addLineToPoint:at(points[0])];
+      break;
+    case quadratic:
+      [shape addQuadCurveToPoint:at(points[1]) controlPoint:at(points[0])];
+      break;
+    case cubic:
+      [shape addCurveToPoint:at(points[2]) controlPoint1:at(points[0]) controlPoint2:at(points[1])];
+      break;
+    case circle:
+      [shape addArcWithCenter:at(points[0]) radius:side * points[1].x startAngle:0 endAngle:2 * M_PI clockwise:YES];
+      break;
     }
-    return shape;
-  case weapon_drawing::missile:
-    // Pointing up to the right, with fins at its tail.
-    [shape moveToPoint:at(0.2, -0.2)];
-    for(auto const &[x, y] : {std::pair{0.17, -0.1}, {-0.07, 0.14}, {-0.07, 0.22}, {-0.13, 0.17}, {-0.2, 0.2}, {-0.17, 0.13}, {-0.22, 0.07}, {-0.14, 0.07}, {0.1, -0.17}}) {
-      [shape addLineToPoint:at(x, y)];
-    }
-    break;
-  case weapon_drawing::cannon:
-    // A shell on end.
-    [shape moveToPoint:at(-0.09, 0.2)];
-    [shape addLineToPoint:at(-0.09, -0.04)];
-    [shape addQuadCurveToPoint:at(0, -0.24) controlPoint:at(-0.08, -0.17)];
-    [shape addQuadCurveToPoint:at(0.09, -0.04) controlPoint:at(0.08, -0.17)];
-    [shape addLineToPoint:at(0.09, 0.2)];
-    break;
-  case weapon_drawing::bomb:
-    // Nose down, its fins above.
-    [shape moveToPoint:at(-0.13, -0.24)];
-    [shape addLineToPoint:at(0.13, -0.24)];
-    [shape addLineToPoint:at(0.04, -0.1)];
-    [shape addCurveToPoint:at(0, 0.22) controlPoint1:at(0.14, 0.0) controlPoint2:at(0.12, 0.17)];
-    [shape addCurveToPoint:at(-0.04, -0.1) controlPoint1:at(-0.12, 0.17) controlPoint2:at(-0.14, 0.0)];
-    break;
   }
-  [shape closePath];
+  if(drawing != weapon_drawing::guns) [shape closePath];
   return shape;
 }
 

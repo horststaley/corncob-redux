@@ -23,6 +23,7 @@
 #include "game/menu_touch.h"
 #include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
+#include "ports/ios/src/pad.h"
 #include "ports/ios/src/pad_words.h"
 #include "resources/assets.h"
 #include "world/theatre_catalog.h"
@@ -648,21 +649,28 @@ void check_long_words(std::filesystem::path const &folder) {
   }
 }
 
-void check_pad_words(std::filesystem::path const &sources) {
+void check_pad_words() {
   /// Every button that the pad has in flight or on foot is told of, by the name it bears
-  std::ifstream file{sources / "touch_pad.mm"};                                // Read here, not compiled.
-  std::string const source{std::istreambuf_iterator<char>{file}, {}};
   auto const words{ios::pad_words()};
   auto told{[&](std::string const &name){
     return std::ranges::any_of(std::array{&words.flying, &words.walking}, [&](auto const *const list){return std::ranges::find(*list, name, &game::touch_words::control::name) != list->end();});
   }};
-  unsigned int found{0};
-  static std::regex const button{R"re((?:control\(\w+|button\(pad_button::\w+|weapon_drawing::\w+), "([A-Z]+)")re"};
-  for(std::sregex_iterator each{source.begin(), source.end(), button}; each != std::sregex_iterator{}; ++each) {
-    ++found;
-    check(told((*each)[1].str()), "nothing tells of the button " + (*each)[1].str());
+  std::set<std::string> names;
+  for(auto const &weapon : ios::pad_weapons) names.insert(weapon.label);
+  for(auto const context : {ios::pad_context::flight, ios::pad_context::walking}) {
+    ios::pad pad;
+    pad.resize(1210, 834, {0, 24, 1210, 790}, 0);
+    pad.show({.context{context}, .sensitivity{}, .available{ios::control_set{}.set()}, .lit{}, .pages{true}, .gauges{}}, 0);
+    // The pop-out stands in place of some.
+    for(bool const open : {false, true}) {
+      pad.show_more(open, 0);
+      for(auto const &key : pad.keys()) {
+        if(std::ranges::all_of(key.label, [](char const letter){return letter >= 'A' && letter <= 'Z';}) && !key.label.empty()) names.insert(key.label);
+      }
+    }
   }
-  check(found >= 35, std::format("only {} buttons were found in the pad", found));
+  for(auto const &name : names) check(told(name), "nothing tells of the button " + name);
+  check(names.size() >= 30, std::format("only {} buttons were found in the pad", names.size()));
 }
 
 void check_ending_score(std::filesystem::path const &folder) {
@@ -833,8 +841,8 @@ void check_told_taps() {
 } // anonymous namespace
 
 int main(int const count, char const *const *const arguments) {
-  if(count != 3) {
-    std::cerr << "Usage: menu_settings_checks FOLDER PAD_SOURCES\n";
+  if(count != 2) {
+    std::cerr << "Usage: menu_settings_checks FOLDER\n";
     return EXIT_FAILURE;
   }
   check_guard();
@@ -848,7 +856,7 @@ int main(int const count, char const *const *const arguments) {
   check_keyboard(arguments[1]);
   check_hidden_briefing(arguments[1]);
   check_long_words(arguments[1]);
-  check_pad_words(arguments[2]);
+  check_pad_words();
   check_flight_pages(arguments[1]);
   check_ending_score(arguments[1]);
   check_no_screen();
