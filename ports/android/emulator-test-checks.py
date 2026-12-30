@@ -96,6 +96,8 @@ elif words[:2] == ["logcat", "-c"]:
     log.write_text("")
     session.write_text("")
 elif words[:2] == ["logcat", "-d"]:
+    if how == "loses the emulator at the end":
+        sys.exit("error: device offline")
     print("Skipped 40 frames!  The application may be doing too much work on its main thread.")
     if how == "keeps Android waiting" and "--pid=123" in words:
         print("Skipped 280 frames!  The application may be doing too much work on its main thread.")
@@ -149,6 +151,8 @@ elif "am start" in line:
             session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
                                "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:cpu page=none\\n" + flown + "9.000 end\\n")
 elif " ls /data/media" in line:
+    if how == "loses the emulator in flight":
+        sys.exit("error: device offline")
     print("session-20261228-000000.log" if session.exists() and session.read_text() else "")
 elif " cat /data/media" in line:
     print(session.read_text(), end="")
@@ -195,6 +199,8 @@ CASES = (
     ("takes the emulator with it", 3, "emulator"),
     ("hangs as the app is installed", 3, "adb install -r took over"),
     ("loses adb", 3, "adb can't be run"),
+    ("loses the emulator in flight", 3, "device offline"),
+    ("loses the emulator at the end", 3, "device offline"),
 )
 
 

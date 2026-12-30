@@ -202,7 +202,7 @@ class Emulator:
             raise EmulatorFailure(f"adb can't be run: {error}") from None
 
     def ask(self, *arguments, timeout=20):
-        """What adb says, or nothing if it fails."""
+        """What adb says, or nothing if it fails: for where that is no reason to judge the game."""
         try:
             return self.tell(*arguments, timeout=timeout).stdout.decode(errors="replace")
         except EmulatorFailure:
@@ -214,6 +214,10 @@ class Emulator:
         if done.returncode != 0:
             raise EmulatorFailure(f"adb {' '.join(map(str, arguments))[:120]} failed: {done.stderr.decode(errors='replace').strip()[:300]}")
         return done.stdout if binary else done.stdout.decode(errors="replace")
+
+    def look(self, command, timeout=60):
+        """What a command says on the phone, whether or not it finds anything: an emulator that can't be asked is what failed, and never the game."""
+        return self.adb("shell", f"{command} || true", timeout=timeout)
 
     def answers(self):
         return self.process and self.process.poll() is None and self.ask("shell", "getprop", "sys.boot_completed").strip() == "1"
@@ -263,6 +267,7 @@ class Run:
                        else "Android never gave it a screen" if not re.search(r"^screen: ", log, re.MULTILINE) else "it has a screen, and put no frame on it")
             warned = re.findall(r"^WARNING: .*", log, re.MULTILINE)
             raise GameFailure(f"{self.name}: the app never drew: {how_far}" + (f": {warned[-1]}" if warned else "")) from failure
+        self.check(self.process != "", "the app runs on after its first frame")
 
     def close(self):
         self.reader.terminate()
@@ -275,7 +280,7 @@ class Run:
         return self.log_path.read_text(errors="replace")
 
     def pid(self):
-        return self.phone.ask("shell", "pidof", PACKAGE).strip()
+        return self.phone.look(f"pidof {PACKAGE}").strip()
 
     def fate(self):
         """Why the app ended, as Android has it, which ends one that doesn't answer without a word in the log."""
@@ -285,7 +290,7 @@ class Run:
 
     def answered(self):
         """Android's main thread, which brings the touches, was never kept busy for long: Android ends an app that keeps it so for five seconds."""
-        said = self.phone.ask("logcat", "-d", "-v", "raw", f"--pid={self.process}", "-s", "Choreographer:I")
+        said = self.phone.adb("logcat", "-d", "-v", "raw", f"--pid={self.process}", "-s", "Choreographer:I")
         longest = max((int(count) for count in re.findall(r"Skipped (\d+) frames", said)), default=0) / 60
         self.check(longest < 4, f"the app answers Android within 4 s, not {longest:.1f}")
 
@@ -308,7 +313,7 @@ class Run:
 
     def session(self):
         """The session's record so far, as it was last written out."""
-        names = self.phone.ask("shell", *ROOT, "ls", f"{FILES}/telemetry").split()
+        names = self.phone.look(f"{shlex.join(ROOT)} ls {FILES}/telemetry").split()
         sessions = sorted(name for name in names if re.fullmatch(r"session-.*\.log", name))
         if not sessions:
             return ""
@@ -377,7 +382,7 @@ class Run:
 
     def front(self):
         """The window in front, as Android names it."""
-        found = re.search(r"mCurrentFocus=(.*)", self.phone.ask("shell", "dumpsys", "window", timeout=60))
+        found = re.search(r"mCurrentFocus=(.*)", self.phone.look("dumpsys window"))
         return found.group(1) if found else "nothing"
 
     def still(self, name, flying=None):
@@ -625,7 +630,7 @@ def away(phone, out):
         run.check(run.pid() == "", f"Android can end the app in the background, with {run.front()} in front")
         # The screen may yet turn to how the home screen has it, which is noted.
         run.check(re.search(r" app state=background\n([0-9.]+ layout .*\n)*\Z", run.session()), "all that was recorded was kept")
-        saved = phone.adb("shell", "run-as", PACKAGE, "ls", "files/saves").split()
+        saved = phone.look(f"run-as {PACKAGE} ls files/saves").split()
         run.check(bool(saved), "the careers are kept")
         return run.checks
     finally:
