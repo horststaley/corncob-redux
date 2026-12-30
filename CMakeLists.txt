@@ -708,7 +708,7 @@ if(BUILD_TESTING)
   corncob_check(android_checks android_parts)
   target_sources(android_checks PRIVATE ports/android/src/android_keys.cpp ports/android/src/android_keys.h ports/android/src/gamepad.cpp ports/android/src/gamepad.h
     ports/android/src/line_buffer.h ports/android/src/pad_drawing.cpp ports/android/src/pad_drawing.h ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp
-    ports/ios/src/pad.cpp ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
+    ports/ios/src/pad.cpp ports/ios/src/round_buttons.h ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
     ports/android/src/game_thread.cpp ports/android/src/game_thread.h ports/android/src/pad_record.cpp ports/android/src/pad_record.h
     ports/android/src/side_thread.cpp ports/android/src/side_thread.h)
   target_include_directories(android_checks PRIVATE ports/ios/src)
