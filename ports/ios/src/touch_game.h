@@ -43,6 +43,7 @@ struct hands {
   float rudder{0};                                                             // -1 to 1: right yaws right.
   std::optional<unsigned int> throttle;                                        // What the pad's slider has moved the engine to.
   double slid_rudder{0};                                                       // The pad's, -1 to 1: right yaws right.
+  walking_drag drag;                                                           // On foot, a finger's of the picture.
 };
 
 // A rectangle of a frame, in its pixels.
@@ -83,6 +84,9 @@ struct shown_frame {
   std::bitset<game::control_count> lit;
   bool chasing{false};
   bool pages{false};
+  // How far a finger's drag and the tilt turned the view on foot in this frame, each way counted, in degrees.
+  double dragged{0};
+  double tilted{0};
   flight_readings readings;                                                    // In flight, for the flight controls.
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
@@ -159,8 +163,8 @@ public:
   tilt_vec3 hand_rotation() const;
   // When, in seconds of that hand's own clock.
   double hand_time() const noexcept;
-  // The label of the pad's button the walking hand holds, or null for none.
-  char const *hand_button() const;
+  // The way the walking hand pushes the pad's stick, if it does.
+  std::optional<game::control_id> hand_push() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the
   // seconds asked have passed, the one a scene was asked to hold at, or any if no hold was asked; with the walking hand,
   // in a session it walks, once its pilot has walked those seconds.

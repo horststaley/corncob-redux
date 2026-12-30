@@ -172,6 +172,8 @@ controls() {
       --no-music ${more:+--show-more}
     take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
   done
+  # Every action's button, the hint and the stick in use.
+  take "$1-walking-slides" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --show-slides=open --seconds=1200 --no-sound --no-music
 }
 
 # Stills as PREFIX of flight's sliders in use, in an aircraft parked on the ground: the throttle about half open with the
@@ -186,7 +188,7 @@ sliders() {
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
 # level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
 # after each, turns round to the right with the screen, then left, which turns nobody, pushes the right side of the screen
-# away and holds it, then the left, turns right and left by the arrow keys and strafes by the buttons, held level, and says
+# away and holds it, then the left, turns right and left by the arrow keys and strafes by the stick, held level, and says
 # of each of its stretches whether the pilot did as meant. Then it tilts the screen from 10 degrees back to 45 and strafes
 # the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body:
 # as the flight started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
@@ -334,7 +336,7 @@ hinge() {
 duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
-  for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
+  for name in "$prefix"-{menu,paused,walking-slides} "$prefix"-{flight,walking}{,-more}; do
     on_screen "$name" "$where"
   done
 }

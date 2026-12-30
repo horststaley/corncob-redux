@@ -173,6 +173,8 @@ private:
   render::video_size shown_places{0, 0};
   std::string taps_told;                                                       // What --tell-taps last printed.
 
+  walking_hint hint{0};
+  bool hint_due{true};                                                         // The next frame on foot begins a walk.
   bool was_flying{false};
   bool naming{false};                                                          // The last frame asked for a name.
   bool captured{false};
@@ -206,6 +208,7 @@ private:
   double sensitivity();
   std::string sensitivity_label();
   std::optional<motion_sample> measured();
+  void show_hint(shown_frame const &shown, hands const &held);
   pad_scene scene_of(shown_frame const &shown);
   frame_area clear_pixels();
   frame_area frame_pixels();

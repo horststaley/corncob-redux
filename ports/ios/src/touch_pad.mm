@@ -2,6 +2,8 @@
 #include "flight_views.h"
 #include <algorithm>
 #include <array>
+#include <iterator>
+#include <string>
 #include <utility>
 
 using corncob::game::control_id;
@@ -10,13 +12,39 @@ using corncob::ios::idle_throttle;
 using corncob::ios::menu_place;
 using corncob::ios::pad_button;
 using corncob::ios::pad_key;
+using corncob::ios::pad_actions;
 using corncob::ios::pad_weapons;
 using corncob::ios::weapon_drawing;
 
 namespace {
 
-// Each weapon's drawing, in pad_weapons' order.
-std::array<weapon_drawing, pad_weapons.size()> constexpr drawings{weapon_drawing::guns, weapon_drawing::missile, weapon_drawing::cannon, weapon_drawing::bomb};
+// The round buttons, in flight and on foot, in pad_weapons' order and then pad_actions'.
+struct round_button {
+  control_id id;
+  char const *label;
+  weapon_drawing drawing;
+};
+std::array<round_button, pad_weapons.size() + pad_actions.size()> constexpr rounds{[]{
+  using enum weapon_drawing;
+  weapon_drawing constexpr drawings[]{guns, missile, cannon, bomb, guns, jump, drop, charge, blast};
+  static_assert(std::size(drawings) == pad_weapons.size() + pad_actions.size());
+  std::array<round_button, pad_weapons.size() + pad_actions.size()> made{};
+  for(std::size_t index{0}; index < pad_weapons.size(); ++index) made[index] = {pad_weapons[index].id, pad_weapons[index].label, drawings[index]};
+  for(std::size_t index{0}; index < pad_actions.size(); ++index) {
+    made[pad_weapons.size() + index] = {pad_actions[index].id, pad_actions[index].label, drawings[pad_weapons.size() + index]};
+  }
+  return made;
+}()};
+
+// The ways the stick walks, as VoiceOver has them: each a button at its arrow.
+struct stick_way {
+  control_id id;
+  NSString *said;
+  double across;                                                               // Its place, in quarters of the ring from its left
+  double down;                                                                 // and its top.
+};
+// Seconds that one of those walks for.
+NSTimeInterval constexpr step_lasts{0.6};
 
 CGRect rectangle(menu_place const &place) {
   return CGRectMake(place.left, place.top, place.width, place.height);
@@ -52,10 +80,9 @@ NSString *spoken(pad_key const &key) {
   case control_id::messages: return @"Radio messages";
   case control_id::ground: return @"Ground detail";
   case control_id::remote: return @"Remote control";
-  case control_id::forward: return @"Walk forward";
-  case control_id::backward: return @"Walk back";
-  case control_id::strafe_left: return @"Step left";
-  case control_id::strafe_right: return @"Step right";
+  case control_id::pistol: return @"Fire";
+  case control_id::jump: return @"Jump";
+  case control_id::drop_through: return @"Drop through";
   case control_id::charge: return @"Plant a charge";
   case control_id::detonate: return @"Detonate the charges";
   default: return [NSString stringWithUTF8String:key.label.c_str()].localizedCapitalizedString;
@@ -64,15 +91,22 @@ NSString *spoken(pad_key const &key) {
 
 } // anonymous namespace
 
-// What VoiceOver finds of the pad, which draws its buttons itself: what it says, and for the throttle, what steps it.
+// What VoiceOver finds of the pad, which draws its buttons itself: what it says, for the throttle what steps it, and for the stick what
+// a double tap does in place of a finger.
 @interface CorncobPadElement : UIAccessibilityElement
 @property(nonatomic, copy) NSString *(^said)(void);
 @property(nonatomic, copy) void (^stepped)(int steps);
+@property(nonatomic, copy) void (^pressed)(void);
 @end
 
 @implementation CorncobPadElement
 - (NSString *)accessibilityValue {
   return self.said ? self.said() : nil;
+}
+- (BOOL)accessibilityActivate {
+  if(!self.pressed) return [super accessibilityActivate];
+  self.pressed();
+  return YES;
 }
 - (void)accessibilityIncrement {
   if(self.stepped) self.stepped(1);
@@ -88,7 +122,11 @@ NSString *spoken(pad_key const &key) {
   UILabel *notice;                                                             // What announce: says, over everything.
   CorncobThrottleView *throttle_view;
   CorncobRudderView *rudder_view;
-  std::array<CorncobWeaponView *, pad_weapons.size()> weapon_views;
+  std::array<CorncobWeaponView *, rounds.size()> round_views;
+  CorncobStickView *stick_view;
+  UILabel *hint;                                                               // How to turn on foot, shown and gone with a fade.
+  std::string hinted;                                                          // Its words.
+  bool hinting;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -102,11 +140,22 @@ NSString *spoken(pad_key const &key) {
     throttle_view.hidden = rudder_view.hidden = YES;
     [self addSubview:throttle_view];
     [self addSubview:rudder_view];
-    for(std::size_t index{0}; index < pad_weapons.size(); ++index) {
-      weapon_views[index] = [[CorncobWeaponView alloc] initWithDrawing:drawings[index] name:[NSString stringWithUTF8String:pad_weapons[index].label]];
-      weapon_views[index].hidden = YES;
-      [self addSubview:weapon_views[index]];
+    for(std::size_t index{0}; index < rounds.size(); ++index) {
+      round_views[index] = [[CorncobWeaponView alloc] initWithDrawing:rounds[index].drawing name:[NSString stringWithUTF8String:rounds[index].label]];
+      round_views[index].hidden = YES;
+      [self addSubview:round_views[index]];
     }
+    stick_view = [[CorncobStickView alloc] initWithFrame:CGRectZero];
+    stick_view.hidden = YES;
+    [self addSubview:stick_view];
+    hint = [UILabel new];
+    hint.textAlignment = NSTextAlignmentCenter;
+    hint.textColor = UIColor.whiteColor;
+    hint.adjustsFontSizeToFitWidth = YES;
+    hint.minimumScaleFactor = 0.6;
+    set_ground(hint, [UIColor colorWithWhite:0.1 alpha:0.6]);
+    hint.alpha = 0;
+    [self addSubview:hint];
     if(UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
       // Taps are felt on an iPhone; an iPad has none.
       UIImpactFeedbackGenerator *const thud{[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight]};
@@ -173,12 +222,19 @@ NSString *spoken(pad_key const &key) {
     rudder_view.hidden = !model.rudder_shown();
     if(model.throttle_shown()) [throttle_view place:*model.flying()];
     if(model.rudder_shown()) [rudder_view place:model.flying()->rudder];
-    for(std::size_t index{0}; index < pad_weapons.size(); ++index) {
+    for(std::size_t index{0}; index < rounds.size(); ++index) {
       auto const laid{std::ranges::find_if(model.keys(), [&](pad_key const &key){
-        return key.label.empty() && key.id == corncob::ios::pad_tap{pad_button::control, pad_weapons[index].id};
+        return key.label.empty() && key.id == corncob::ios::pad_tap{pad_button::control, rounds[index].id};
       })};
-      weapon_views[index].hidden = laid == model.keys().end();
-      if(laid != model.keys().end()) weapon_views[index].frame = rectangle(laid->frame);
+      round_views[index].hidden = laid == model.keys().end();
+      if(laid != model.keys().end()) round_views[index].frame = rectangle(laid->frame);
+    }
+    stick_view.hidden = !model.stick_shown();
+    if(model.stick_shown()) [stick_view place:model.walking()->stick];
+    if(auto const &walk{model.walking()}) {
+      hint.frame = rectangle(walk->hint);
+      hint.font = [UIFont systemFontOfSize:walk->hint.height * 0.5 weight:UIFontWeightSemibold];
+      hint.layer.cornerRadius = walk->hint.height / 2;
     }
     [self showFlight];
     [self listElements];
@@ -204,10 +260,35 @@ NSString *spoken(pad_key const &key) {
     [throttle_view showSetting:engine.throttle most:engine.most pulled:model.pulled() braking:model.braking() held:model.throttle_held()];
   }
   if(!rudder_view.hidden) [rudder_view showValue:model.steered() held:model.rudder_held()];
-  for(std::size_t index{0}; index < pad_weapons.size(); ++index) {
-    if(weapon_views[index].hidden) continue;
-    [weapon_views[index] showHeld:model.holding({pad_button::control, pad_weapons[index].id})];
-    [weapon_views[index] showReady:model.ready(pad_weapons[index].id)];
+  for(std::size_t index{0}; index < rounds.size(); ++index) {
+    if(round_views[index].hidden) continue;
+    [round_views[index] showHeld:model.holding({pad_button::control, rounds[index].id})];
+    [round_views[index] showReady:model.ready(rounds[index].id)];
+  }
+  if(!stick_view.hidden) [stick_view showCentre:model.walked_by().centre() knob:model.walked_by().knob()];
+  [self showHint];
+}
+
+- (void)showHint {
+  /// What it says changes only as it shows, or as the tilt is turned on or off
+  auto const words{model.hinted()};
+  bool const shows{!words.empty()};
+  if(shows && words != hinted) {
+    hinted = words;
+    hint.text = [NSString stringWithUTF8String:hinted.c_str()];
+    if(hinting) [self listElements];
+  }
+  if(shows == hinting) return;
+  hinting = shows;
+  [self listElements];
+  CGFloat const alpha{shows ? 1.0 : 0.0};
+  // Off foot it is gone at once, as the controls it was among are.
+  if(UIAccessibilityIsReduceMotionEnabled() || !model.walking()) {
+    [hint.layer removeAllAnimations];
+    hint.alpha = alpha;
+  } else {
+    UILabel *const label{hint};
+    [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{label.alpha = alpha;} completion:nil];
   }
 }
 
@@ -240,6 +321,20 @@ NSString *spoken(pad_key const &key) {
     CorncobPadElement *const element{add(@"Rudder", rectangle(model.flying()->rudder), UIAccessibilityTraitAllowsDirectInteraction)};
     element.accessibilityHint = @"Slide left or right and hold";
   }
+  if(model.stick_shown()) {
+    stick_way const ways[]{{control_id::forward, @"Walk forward", 1, 0}, {control_id::backward, @"Walk back", 1, 2.4}, {control_id::strafe_left, @"Step left", 0, 1.2},
+                           {control_id::strafe_right, @"Step right", 2, 1.2}};
+    auto const &ring{model.walking()->stick};
+    double const quarter{ring.width / 4};
+    for(auto const &way : ways) {
+      CGRect const place{CGRectMake(ring.left + way.across * quarter, ring.top + way.down * quarter, 2 * quarter, 1.6 * quarter)};
+      control_id const id{way.id};
+      add(way.said, place, UIAccessibilityTraitButton).pressed = ^{
+        if(CorncobTouchPad *const pad{weak}) pad->model.push_stick(id, uptime() + step_lasts, uptime());
+      };
+    }
+  }
+  if(hinting) add(hint.text, hint.frame, UIAccessibilityTraitStaticText);
   for(auto const &key : model.keys()) {
     CorncobPadElement *const element{add(spoken(key), rectangle(key.frame), UIAccessibilityTraitButton | (key.lit ? UIAccessibilityTraitSelected : UIAccessibilityTraitNone))};
     if(!key.label.empty()) continue;
@@ -293,7 +388,7 @@ NSString *spoken(pad_key const &key) {
     [[UIBezierPath bezierPathWithRoundedRect:rectangle(*model.tray()) cornerRadius:12.0] fill];
   }
   for(auto const &key : model.keys()) {
-    if(key.label.empty()) continue;                                            // A weapon's, whose view draws it.
+    if(key.label.empty()) continue;                                            // A round one's, whose view draws it.
     CGRect const frame{rectangle(key.frame)};
     BOOL const down{model.holding(key.id)};
     UIBezierPath *const shape{[UIBezierPath bezierPathWithRoundedRect:frame cornerRadius:std::min(frame.size.width, frame.size.height) * (key.quiet ? 0.5 : 0.25)]};

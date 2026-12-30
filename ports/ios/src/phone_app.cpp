@@ -6,6 +6,7 @@
 #include <exception>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <utility>
 #include <vector>
 #include "game/preferences.h"
@@ -24,6 +25,9 @@ using platform::key_action;
 std::string_view constexpr sensitivity_setting{"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 std::string_view constexpr telemetry_setting{"telemetry"};
+
+// How many walks the hint on foot has shown on.
+std::string_view constexpr hint_setting{"walkingHints"};
 
 std::string names_of(std::vector<pad_tap> const &taps) {
   std::string names;
@@ -57,6 +61,9 @@ phone_app::phone_app(phone_system &system, pad &buttons, launch_options options,
   game{std::make_unique<touch_game>(this->options, this->documents, device, queue, chip)} {
   if(this->options.show_more) buttons.show_more(true, system.time());
   buttons.pose(this->options.slides);
+  if(auto const seen{system.setting(hint_setting)}; seen && *seen >= 0) {
+    hint = walking_hint{static_cast<unsigned int>(std::min<double>(*seen, walking_hint::walks))};
+  }
   // What the pad's fingers did, and where it is, as it tells them.
   buttons.record = [this](std::string_view const kind, std::string const &fields){
     if(recorded) recorded->write(kind, fields);
@@ -448,15 +455,14 @@ bool phone_app::advance() {
   if(behind) return false;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
+  // The walking hand pushes the pad's stick as a finger would.
+  if(options.tilt_walk) buttons.push_stick(game->hand_push(), std::numeric_limits<double>::infinity(), system.time());
   held.touched = buttons.held_controls();
   auto const slid{buttons.slides(system.time())};
   held.throttle = slid.throttle;
   held.brakes = slid.brakes;
   held.slid_rudder = slid.rudder;
-  // The walking hand holds the pad's buttons where a finger would.
-  if(char const *const label{game->hand_button()}) {
-    if(auto const under{buttons.control_under(label)}) held.touched.set(static_cast<std::size_t>(*under));
-  }
+  held.drag = {.by{slid.view}, .held{slid.dragging}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
   held.centres = centre.taken();
@@ -499,6 +505,7 @@ bool phone_app::advance() {
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
+  show_hint(shown, held);
   buttons.show(scene_of(shown), system.time());
   buttons.read(shown.readings);
   system.draw_pad();
@@ -525,6 +532,17 @@ bool phone_app::advance() {
     if(options.seconds <= 0 || !written) finish(written ? EXIT_SUCCESS : EXIT_FAILURE);
   }
   return seen;
+}
+
+void phone_app::show_hint(shown_frame const &shown, hands const &held) {
+  /// Each time on foot counts as a walk, however often it is paused. A still of the controls shows it always
+  if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
+  if(shown.flying && shown.walking && shown.pages && hint.frame(std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
+    system.keep(hint_setting, hint.walks_seen());
+    if(recorded) recorded->line("hint", "walks={} shown={:d}", hint.walks_seen(), hint.shows());
+  }
+  bool const tilts{held.tilt && !held.controller};
+  buttons.tell(!hint.shows() && options.slides == slides_shown::none ? "" : tilts ? "Drag to look. Or tilt to turn." : "Drag to look.");
 }
 
 bool phone_app::write_capture() {

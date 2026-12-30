@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include "flight_controls.h"
 #include "tilt.h"
 
 namespace corncob::game {
@@ -25,7 +27,16 @@ struct tilt_reading {
   double swung{0};                                                             // How far the device swung about the vertical since
                                                                                // the last reading, in degrees, positive clockwise from above,
   double kept{0};                                                              // and how much of its swings strengthens a lean still.
+  // On foot the view's own middle: the pitch from the centre at which it is level, once the hold has settled after a new
+  // centre. Until then the tilt holds the view level, whatever the pitch.
+  double middle{0};
+  bool looks{true};
 };
+
+// The degrees the device is held forward or back of the view's middle that look nowhere, on foot.
+double constexpr look_zone{5.0};
+// Where the tilt holds the view, in degrees, positive up: no further than the session lets the pilot look.
+double look_by_tilt(tilt_reading const &tilt);
 
 // The furthest the session lets the pilot look up or down, in its angle's units.
 int constexpr walking_look_limit{16'000};
@@ -47,16 +58,25 @@ int16_t walking_strafe(bool left, bool right);
 // tilt moves the stick. Keys that looked up or down leave the view raised by so many degrees from where the tilt holds it.
 void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double raised = 0);
 
-// What turned the pilot in a frame on foot: a key, the tilt, or both; and how fast the tilt did by the device's lean alone, and
-// by what its swing about the vertical added, in degrees a second, positive right.
+// What turned the pilot in a frame on foot: a key, a finger's drag, the tilt, or several; and how fast the tilt did by the
+// device's lean alone, and by what its swing about the vertical added, in degrees a second, positive right.
 struct walking_turned {
   bool by_key{false};
   bool by_tilt{false};
   double by_lean{0};
   double by_swing{0};
+  view_drag dragged{};                                                         // How far a finger turned the view, in degrees.
 };
 
-// On foot, the keys held and the tilt together. While a key turns the pilot, and for a moment after, the tilt
+// What a finger on the picture asks of the view in a frame: how far to turn it, and whether it drags still.
+struct walking_drag {
+  view_drag by{};
+  bool held{false};
+};
+
+// On foot, the keys held, a finger's drag and the tilt together. The drag turns the pilot by as much as it asks, besides what the
+// tilt turns them. Up and down it moves the view on from where it is; the tilt holds still for as long as the finger drags,
+// and from then on adds only its change since. While a key turns the pilot, and for a moment after, the tilt
 // doesn't. A key that looks up or down moves the view on from where it is, and the tilt then holds it from there,
 // until the next centre, which LEVEL takes too, levels it again.
 class walking_steering {
@@ -67,7 +87,7 @@ public:
   // without a tilt, by the keys alone. Looking around, as with Ctrl held, the session takes no turn or look from the stick:
   // the keys then do nothing, and the tilt turns nothing.
   walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &tilt, unsigned int centres, game::person_state const &pilot, double now,
-                       bool looking_around = false);
+                       bool looking_around = false, walking_drag const &drag = {});
   // After the session's frame by that input: of what steer returned, what turned the pilot in the seconds it took, walking
   // freely or captured by a vehicle throughout. In no time, as while paused, nothing did, and LEVEL is yet to level the view.
   walking_turned took(walking_turned const &asked, double seconds, bool freely) noexcept;
@@ -82,6 +102,29 @@ private:
   bool moved{false};                                                           // Whether keys have moved the view while no tilt held it,
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.
+  std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
+};
+
+// When to show the line that says how to turn on foot: on the first few walks, until the player has turned or looked about by
+// either of its ways.
+class walking_hint {
+public:
+  static unsigned int constexpr walks{5};                                      // How many walks it shows on at most,
+  static double constexpr enough{15.0};                                        // and the degrees, by a finger or the tilt, that end it.
+
+private:
+  unsigned int seen;                                                           // The walks it has shown on, all of them once it was learnt.
+  bool walking{false};
+  double dragged{0};
+  double tilted{0};
+
+public:
+  explicit walking_hint(unsigned int walks_seen) : seen{walks_seen} {}
+  // A frame on foot, a walk's first or a later one, and the degrees a finger and the tilt turned the view in it. Whether the
+  // number of walks to keep changed.
+  bool frame(bool begins, double by_drag, double by_tilt);
+  bool shows() const {return walking;}
+  unsigned int walks_seen() const {return seen;}
 };
 
 // The session's turn lines: one each time the tilt starts or stops turning the pilot, or turns them to the other side, so that

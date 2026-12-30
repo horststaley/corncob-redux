@@ -639,6 +639,86 @@ void check_session() {
         "a weapon too hot is ready");
 }
 
+void check_stick() {
+  /// The thumb stick: nothing until the thumb has moved, one of eight ways then, firm between two, and nothing near the middle
+  auto const ways{[](ios::stick_push const &push){
+    return std::format("{}{}{}{}", push.forward ? "f" : "", push.backward ? "b" : "", push.left ? "l" : "", push.right ? "r" : "");
+  }};
+  ios::thumb_stick stick;
+  stick.measure(40);
+  check(ways(stick.push()).empty() && !stick.centre() && !stick.release(0), "a stick nobody touches is pushed");
+  check(stick.touch(100, 200, 1), "the stick takes no thumb");
+  double now{1};
+  auto to{[&](double const degrees, double const far){
+    double const turn{degrees * std::acos(-1.0) / 180};
+    stick.move(100 + far * std::cos(turn), 200 - far * std::sin(turn), now += 0.1);
+    return ways(stick.push());
+  }};
+  for(int around{0}; around < 360; around += 15) check(to(around, 9.9).empty(), "a thumb that rests pushes the stick");
+  check(to(90, 10.1) == "f" && to(90, 7.1) == "f" && to(90, 6.9).empty() && to(90, 9.9).empty(), "the stick isn't firm at its middle");
+  // Up in the middle of its eighth, and past the next one's edge by more than a thumb trembles.
+  check(to(90, 60) == "f" && to(90 - 22.5 - 5, 60) == "f" && to(90 - 22.5 - 7, 60) == "fr" && to(90 - 22.5 + 5, 60) == "fr" && to(90 - 22.5 + 7, 60) == "f", "the stick flickers between two ways");
+  std::string_view constexpr meant[]{"r", "fr", "f", "fl", "l", "bl", "b", "br"};
+  for(int eighth{0}; eighth < 17; ++eighth) check(to(eighth * 45, 25) == meant[eighth % 8], std::format("at {} degrees the stick is pushed {}", eighth * 45, ways(stick.push())));
+  // The knob goes with the thumb, to the ring's edge.
+  to(0, 25);
+  check(std::abs(stick.knob().x - 25) < 1e-9 && std::abs(stick.knob().y) < 1e-9, "the knob isn't under the thumb");
+  to(90, 400);
+  check(std::abs(stick.knob().x) < 1e-6 && std::abs(stick.knob().y + 40) < 1e-6, "the knob leaves its ring");
+  check(!stick.touch(5, 5, now) && ways(stick.push()) == "f", "a second thumb takes a stick that is pushed");
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  stick.move(nan, 3, now);
+  check(ways(stick.push()) == "f", "a place that is none moves the stick");
+  check(stick.release(now).has_value() && ways(stick.push()).empty() && stick.knob().y == 0, "let go of, it is pushed still");
+  check(!stick.touch(nan, 3, now) && !stick.touched(), "a place that is none is on the stick");
+  // What the session is told.
+  stick.touch(0, 0, 10);
+  stick.move(0, -30, 10.5);
+  stick.move(30, -30, 12);
+  stick.move(30, 0, 13);
+  stick.move(0, 1, 13.25);
+  check(ios::describe(*stick.release(14)) == "control=stick forward=2.50 back=0.00 left=0.00 right=1.25 held=4.000", "the push is told wrongly");
+  check(stick.touch(0, 0, 20) && stick.touch(50, 50, 21) && stick.centre()->x == 50, "a thumb that only rests keeps the next off");
+}
+
+void check_look() {
+  /// The picture under a finger: as many degrees as points, the same both ways, and the first finger to move alone
+  ios::look_slider look;
+  look.measure(900);                                                           // 0.3 degrees a point.
+  look.touch(1, 100, 100, 0);
+  look.move(1, 106, 100);
+  check(!look.dragging() && look.take().right == 0, "a finger that rests drags");
+  look.move(1, 116, 100);
+  check(look.dragging() && std::abs(look.take().right - 3) < 1e-9 && look.take().right == 0, "ten points past the slop aren't three degrees, once");
+  look.move(1, 116, 80);
+  look.move(1, 106, 90);
+  auto const both{look.take()};
+  check(std::abs(both.up - 3) < 1e-9 && std::abs(both.right + 3) < 1e-9, "up isn't up, or left isn't left");
+  look.move(1, std::numeric_limits<double>::quiet_NaN(), 0);
+  check(look.take().right == 0, "a place that is none turns the view");
+  look.touch(2, 500, 100, 1);
+  look.move(2, 700, 100);
+  check(look.take().right == 0, "a second finger turns the view");
+  auto const ended{look.release(1, 2)};
+  check(ended && ios::describe(*ended) == "control=drag left=3 right=3 up=6 down=3 held=2.000", "the drag is told wrongly: " + (ended ? ios::describe(*ended) : ""));
+  look.move(2, 700, 104);
+  check(!look.dragging(), "the second finger drags without having moved since");
+  look.move(2, 700, 116);
+  check(std::abs(look.take().up + 3) < 1e-9, "the second finger doesn't go on from where it was");
+  look.move(2, 700, 126);
+  check(look.release_all(3).size() == 1 && !look.dragging() && std::abs(look.take().up + 3) < 1e-9, "what a lifted finger had moved by then is lost");
+  look.touch(3, 0, 0, 3);
+  check(!look.release(3, 4) && !look.release(9, 4), "a finger that never dragged is told of");
+  // A screen of no size, or of none that is known.
+  for(double const width : {0.0, -5.0, std::numeric_limits<double>::infinity()}) {
+    look.measure(width);
+    look.touch(1, 0, 0, 5);
+    look.move(1, 100, 0);
+    check(std::isfinite(look.take().right), "a drag on no screen turns the view by no number");
+    look.release(1, 6);
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -654,6 +734,8 @@ int main() {
   check_fuzz();
   check_layouts();
   check_session();
+  check_stick();
+  check_look();
   if(failures == 0) std::cout << "the flight controls: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -314,14 +314,15 @@ void walking_checks() {
   require(back.pitch > 0 && pulled.pitch < level.pitch && std::abs(back.turned) < 0.01, std::format("tilting back looked {:+.1f} degrees up", back.pitch));
   auto const up{walk_for(walk, {0, radians(10)}, 60)};
   auto const held_up{walk_for(walk, {0, radians(10)}, 300)};
-  require(std::abs(up.pitch - 16) < 0.05 && held_up.most_pitch - held_up.least_pitch < 0.01,
+  require(std::abs(up.pitch - 10) < 0.05 && held_up.most_pitch - held_up.least_pitch < 0.01,
           std::format("held 10 degrees back, the view looked up {:+.2f}, then {:+.2f} to {:+.2f}", up.pitch, held_up.least_pitch, held_up.most_pitch));
   auto const down{walk_for(walk, {0, radians(-15)}, 60)};
-  require(std::abs(down.pitch + 26) < 0.05, std::format("held 15 degrees forward, the view looked {:+.2f}", down.pitch));
+  require(std::abs(down.pitch + 20) < 0.05, std::format("held 15 degrees forward, the view looked {:+.2f}", down.pitch));
   auto const furthest{walk_for(walk, {0, radians(80)}, 60)};
   require(std::abs(furthest.pitch - ios::walking_look_limit * 360.0 / 65'536.0) < 0.01, std::format("held far back, the view looked up {:+.2f}, beyond or short of the limit", furthest.pitch));
-  auto const back_level{walk_for(walk, {0, radians(1.5)}, 1)};
-  auto const stays{walk_for(walk, {radians(1.5), radians(-1.5)}, 600)};
+  // A hand that holds it level by eye is several degrees out.
+  auto const back_level{walk_for(walk, {0, radians(4.9)}, 1)};
+  auto const stays{walk_for(walk, {radians(1.5), radians(-4.9)}, 600)};
   require(std::abs(back_level.pitch) < 0.01 && std::abs(stays.least_pitch) < 0.01 && std::abs(stays.most_pitch) < 0.01 && stays.turned == 0,
           std::format("held level, the view looked {:+.2f}, then {:+.2f} to {:+.2f} and turned {:+.2f}", back_level.pitch, stays.least_pitch, stays.most_pitch, stays.turned));
   std::cout << std::format("on foot, degrees a second turned for degrees of tilt: {}; held 10 degrees back the view looks up {:+.1f}, 15 forward {:+.1f}, "
@@ -610,6 +611,7 @@ struct steered_walk {
   bool by_key{false};
   bool by_tilt{false};
   bool looking_around{false};                                                  // By Ctrl.
+  ios::walking_drag drag{};                                                    // Of the next frame, and still held in those after it.
 
   steered_walk(made_up_device made, resources::geometry_bank const &geometry, world::theatre const &around = {}) : device{std::move(made)}, walk{geometry, around} {
     walk.update_frame(clock, {});
@@ -627,7 +629,8 @@ struct steered_walk {
       double const rate{radians(round)};
       auto const tilt{device.frame(gravity, {.flying{true}}, sensitivity, {gravity.x * rate, gravity.y * rate, gravity.z * rate})};
       game::input_state input{.view{.modifier{looking_around}}};
-      auto what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around)};
+      auto what{steering.steer(input, keys, tilt && tilt->measured ? tilt : std::nullopt, device.centre.taken(), walk.pilot(), clock, looking_around, drag)};
+      drag.by = {};
       auto const before{walk.pilot().attitude.heading};
       clock += 1.0 / 60;
       double const seconds{walk.update_frame(clock, input, fast)};
@@ -646,9 +649,15 @@ struct steered_walk {
     device.start(0, back);
     device.fly(bank, back);
     device.frame(held(bank, back), {.flying{true}, .stepped_out{true}}, sensitivity);
-    device.frame(held(bank, back), {.flying{true}}, sensitivity);
+    // Until that is the view's middle.
+    for(int frame{0}; frame != 60 * 6; ++frame) device.frame(held(bank, back), {.flying{true}}, sensitivity);
   }
 };
+
+// How far up the view looks with the device held back by so many degrees from its middle.
+double looked(double const back) {
+  return ios::look_by_tilt({.deflection{0, radians(back)}});
+}
 
 made_up_device phone(tilt_orientation const orientation) {
   return {.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}};
@@ -779,11 +788,11 @@ void key_checks() {
     pilot.hold_for(5, 0, 40, {}, fast);
     require(std::abs(pilot.view() - raised) < 0.05, std::format("the view a key raised to {:+.1f} went to {:+.1f}", raised, pilot.view()));
     pilot.hold_for(2, 0, 30, {}, fast);
-    require(std::abs(pilot.view() - raised - tilt_walk_look(radians(10), 1)) < 0.1, "tilting doesn't move the view from where a key left it");
+    require(std::abs(pilot.view() - raised - looked(10)) < 0.1, "tilting doesn't move the view from where a key left it");
     // A key while tilted takes it from there without a jump.
     pilot.hold_for(1 / 60.0, 0, 30, {.down{true}}, fast);
     pilot.hold_for(1, 0, 30, {}, fast);
-    require(std::abs(pilot.view() - raised - 15) < 0.3, std::format("a tap of a key moved the view to {:+.1f}", pilot.view()));
+    require(std::abs(pilot.view() - raised - 9) < 0.3, std::format("a tap of a key moved the view to {:+.1f}", pilot.view()));
     pilot.device.centre.level(pilot.device.now);
     pilot.hold_for(1, 0, 30, {}, fast);
     require(std::abs(pilot.view()) < 0.05, std::format("LEVEL left the view at {:+.1f}", pilot.view()));
@@ -810,7 +819,7 @@ void key_checks() {
       pilot.hold_for(1, 0, 30 + side * 10, {}, fast);
       require(std::abs(pilot.view() - side * 87.89) < 0.05, std::format("a key let go at the limit left the view at {:+.2f}", pilot.view()));
       pilot.hold_for(1, 0, 30 + side * 20, {}, fast);
-      require(std::abs(pilot.view() - side * (87.89 - tilt_walk_look(radians(20), 1) + tilt_walk_look(radians(10), 1))) < 0.1, std::format("tilted from the limit the view was {:+.2f}", pilot.view()));
+      require(std::abs(pilot.view() - side * (87.89 - looked(20) + looked(10))) < 0.1, std::format("tilted from the limit the view was {:+.2f}", pilot.view()));
       pilot.device.centre.level(pilot.device.now);
       pilot.hold_for(1, 0, 30, {}, fast);
     }
@@ -886,7 +895,7 @@ void key_checks() {
             "what turns the pilot isn't told by its parts");
     require(!none.by_tilt && !none.by_key && none.by_lean == 0 && none.by_swing == 0, "the tilt is said to turn the pilot while paused");
     even.hold_for(0.5, 0, 30, {}, fast);
-    require(std::abs(even.view() - before - tilt_walk_look(radians(10), 1)) < 0.1, std::format("a key held while paused left the view at {:+.2f} from {:+.2f}", even.view(), before));
+    require(std::abs(even.view() - before - looked(10)) < 0.1, std::format("a key held while paused left the view at {:+.2f} from {:+.2f}", even.view(), before));
     // Thrown out high up, the pilot tumbles, and swings below a parachute, which moves the view meanwhile. What a key
     // does in that, once it is over, the tilt undoes, also when it is turned on only then, unless the key went on after it.
     for(bool const parachute : {false, true}) {
@@ -978,6 +987,209 @@ void key_checks() {
     off.hold_for(1, 0, 40, {}, fast);
     require(left_at > 25 && std::abs(off.view() - left_at) < 0.05, std::format("tilt turned on moved a view keys had raised from {:+.1f} to {:+.1f}", left_at, off.view()));
   }
+}
+
+void middle_checks() {
+  /// The view's middle on foot: level until the hold has settled, then the median of it, reached without a jump
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  // One who has just stepped out with the device held back so.
+  struct stepped_out : steered_walk {
+    stepped_out(double const back, resources::geometry_bank const &shapes) : steered_walk{phone(TILT_LANDSCAPE_RIGHT), shapes} {
+      device.start(0, 40);
+      device.frame(held(0, back), {.flying{true}, .stepped_out{true}});
+    }
+  };
+  // The furthest that the view was from a height over some seconds, and the most it moved in a frame.
+  struct watched {
+    double off{0};
+    double jump{0};
+  };
+  auto const watch{[](steered_walk &pilot, double const seconds, std::function<double(double)> const &back, double const about = 0){
+    watched seen;
+    for(int frame{0}; frame != std::lround(seconds * 60); ++frame) {
+      double const before{pilot.view()};
+      pilot.hold_for(1.0 / 60, 0, back(frame / 60.0));
+      seen.off = std::max(seen.off, std::abs(pilot.view() - about));
+      seen.jump = std::max(seen.jump, std::abs(pilot.view() - before));
+    }
+    return seen;
+  }};
+  auto const steady{[](double const back){return [=](double){return back;};}};
+  // Tilted far forward as the thumb pressed EJECT, and brought back within two seconds, with a moment's knock later: the middle
+  // is where it was then held.
+  for(double const settled : {25.0, 40.0, 60.0}) {
+    stepped_out pilot{10, geometry};
+    auto const first{watch(pilot, 5.2, [&](double const at){
+      return at > 3 && at < 3.8 ? settled - 12 : 10 + (settled - 10) * std::clamp(at - 0.5, 0.0, 1.0);
+    })};
+    require(first.off < 0.01, std::format("the view moved by {:.2f} before the hold had settled", first.off));
+    require(pilot.device.last().starts_with("event=middle pitch="), "the session isn't told of the middle: " + pilot.device.last());
+    auto const about{watch(pilot, 5, [&](double const at){return settled + 4.5 * std::sin(3 * at);})};
+    require(about.off < 0.01, std::format("a hold about its middle moved the view by {:.2f}", about.off));
+    pilot.hold_for(1, 0, settled - 15);
+    require(std::abs(pilot.view() - looked(15)) < 0.1 && std::abs(looked(15) - 20) < 0.01, std::format("tipped 15 degrees back from its middle the view was {:+.2f}", pilot.view()));
+    pilot.hold_for(1, 0, settled + 15);
+    require(std::abs(pilot.view() + looked(15)) < 0.1, std::format("tipped 15 degrees away the view was {:+.2f}", pilot.view()));
+  }
+  // Held elsewhere just as the middle is taken, the view waits for the device to come near, and then goes on from level.
+  {
+    stepped_out pilot{40, geometry};
+    pilot.hold_for(4.9, 0, 40);
+    auto const away{watch(pilot, 2, steady(20))};
+    require(away.off < 0.01, std::format("away from its middle the device moved the view by {:.2f}", away.off));
+    auto const nearing{watch(pilot, 1, [](double const at){return 20 + 20 * at;})};
+    require(nearing.off < 0.01, std::format("coming to its middle the device moved the view by {:.2f}", nearing.off));
+    auto const leaving{watch(pilot, 1, [](double const at){return 40 - 20 * at;})};
+    require(leaving.off > 25 && leaving.jump < 1, std::format("from its middle on the view moved by {:.1f}, by {:.1f} at once", leaving.off, leaving.jump));
+  }
+  // Never near it again, as by a player who has sat up: a hold as steady for three seconds is the middle, one that wanders isn't.
+  {
+    stepped_out pilot{40, geometry};
+    pilot.hold_for(4.9, 0, 40);
+    auto const wandering{watch(pilot, 10, [](double const at){return 10 + 9 * std::sin(4 * at);})};
+    require(wandering.off < 0.01 && std::ranges::count_if(pilot.device.notes, [](std::string const &note){return note.starts_with("event=middle");}) == 1,
+            "a hold that wanders away from the middle moves the view, or is a new one");
+    auto const sitting{watch(pilot, 3.2, steady(5))};
+    require(sitting.off < 0.01 && std::ranges::count_if(pilot.device.notes, [](std::string const &note){return note.starts_with("event=middle");}) == 2,
+            "a steady hold away from the middle isn't a new one, or moves the view");
+    pilot.hold_for(1, 0, -5);
+    require(std::abs(pilot.view() - looked(10)) < 0.1, std::format("from the new middle the view was {:+.2f}", pilot.view()));
+  }
+  // LEVEL is the middle at once, before the hold has settled and long after.
+  for(double const after : {0.5, 3.0, 8.0}) {
+    stepped_out pilot{40, geometry};
+    pilot.hold_for(after, 0, 40);
+    pilot.device.centre.level(pilot.device.now);
+    pilot.hold_for(1.0 / 30, 0, 20);
+    require(std::abs(pilot.view()) < 0.01, std::format("LEVEL left the view at {:+.2f}", pilot.view()));
+    pilot.hold_for(0.5, 0, 10);
+    require(std::abs(pilot.view() - looked(10)) < 0.1, std::format("half a second after LEVEL, {} s after stepping out, the view was {:+.2f}", after, pilot.view()));
+  }
+  // A pause while it settles starts it again. Slow frames settle too.
+  {
+    stepped_out pilot{10, geometry};
+    pilot.hold_for(4, 0, 10);
+    pilot.device.pause(5, false);
+    auto const settling{watch(pilot, 4.8, steady(40))};
+    require(settling.off < 0.01 && !pilot.device.last().starts_with("event=middle"), "a pause counts towards the hold's settling");
+    pilot.hold_for(0.5, 0, 40);
+    pilot.hold_for(0.5, 0, 30);
+    require(std::abs(pilot.view() - looked(10)) < 0.1, std::format("after a pause the view was {:+.2f}", pilot.view()));
+    auto slow{phone(TILT_LANDSCAPE_RIGHT)};
+    slow.step = 0.25;
+    slow.start(0, 40);
+    for(int frame{0}; frame != 24; ++frame) slow.frame(held(0, 40), {.flying{true}});
+    require(slow.last().starts_with("event=middle"), "four frames a second never settle the view");
+  }
+}
+
+void drag_checks() {
+  /// A finger on the picture turns and looks by as much as it asks, alone, with the tilt and with keys, the way it moves; the
+  /// tilt holds the view still while it drags, and moves it on from there afterwards
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const flat{[](double){return held(0, 40);}};
+  for(double const sensitivity : {0.0, 1.0}) {
+    std::string const with{sensitivity == 0 ? "with tilt off" : "with tilt"};
+    steered_walk pilot{phone(TILT_LANDSCAPE_RIGHT), geometry};
+    pilot.step_out(0, 40);
+    // Right is what the camera shows to the right going to the left in the picture, up is higher.
+    for(double const side : {1.0, -1.0}) {
+      pilot.drag = {.by{.right{side * 30}}, .held{true}};
+      double const turned{pilot.hold_for(1, flat, {}, false, 0, sensitivity)};
+      require(std::abs(turned - side * 30) < 0.02, std::format("{}, a drag of {:+.0f} turned the pilot {:+.2f}", with, side * 30, turned));
+      double const before{pilot.view()};
+      pilot.drag = {.by{.up{side * 25}}, .held{true}};
+      pilot.hold_for(1, flat, {}, false, 0, sensitivity);
+      require(std::abs(pilot.view() - before - side * 25) < 0.02, std::format("{}, a drag of {:+.0f} up moved the view {:+.2f}", with, side * 25, pilot.view() - before));
+    }
+    // It stays where the finger left it, and goes no further than the view does.
+    pilot.drag = {.by{.up{20 - pilot.view()}}, .held{false}};
+    pilot.hold_for(3, flat, {}, false, 0, sensitivity);
+    require(std::abs(pilot.view() - 20) < 0.05, std::format("{}, the view a finger left at 20 is at {:+.2f}", with, pilot.view()));
+    pilot.drag = {.by{.up{500}}, .held{true}};
+    pilot.hold_for(0.1, flat, {}, false, 0, sensitivity);
+    pilot.drag = {.by{.up{-10}}, .held{true}};
+    pilot.hold_for(0.1, flat, {}, false, 0, sensitivity);
+    require(std::abs(pilot.view() - 77.89) < 0.05, std::format("{}, a finger back from the limit left the view at {:+.2f}", with, pilot.view()));
+    // LEVEL levels what it did, which with tilt off is for the tilt to do once it is on.
+    pilot.device.centre.level(pilot.device.now);
+    pilot.drag = {};
+    pilot.hold_for(0.5, flat);
+    require(std::abs(pilot.view()) < 0.05, std::format("{}, LEVEL left a dragged view at {:+.2f}", with, pilot.view()));
+  }
+  steered_walk pilot{phone(TILT_LANDSCAPE_RIGHT), geometry};
+  pilot.step_out(0, 40);
+  // Turning adds up.
+  pilot.hold_for(1, 20, 40);
+  double const tilted{pilot.hold_for(1, 20, 40)};
+  pilot.drag = {.by{.right{-50}}, .held{true}};
+  double const both{pilot.hold_for(1, 20, 40)};
+  require(tilted > 30 && std::abs(both - tilted + 50) < 0.5, std::format("a tilt that turns {:+.1f} and a drag of -50 together turned {:+.1f}", tilted, both));
+  // Up and down the finger has it while it drags, however the device tips, and then the tilt adds its change since.
+  pilot.drag = {.by{.up{10}}, .held{true}};
+  pilot.hold_for(0.5, 0, 40);
+  pilot.hold_for(1, 0, 20);
+  require(std::abs(pilot.view() - 10) < 0.05, std::format("tipped back under a finger the view went to {:+.2f}", pilot.view()));
+  pilot.drag.held = false;
+  pilot.hold_for(1, 0, 20);
+  require(std::abs(pilot.view() - 10) < 0.05, std::format("as the finger lifted the view went to {:+.2f}", pilot.view()));
+  pilot.hold_for(1, 0, 10);
+  require(std::abs(pilot.view() - 30) < 0.1, std::format("tipped 10 degrees further back the view was {:+.2f}, not 20 more", pilot.view()));
+  // Before the hold has settled a drag looks too, from level.
+  steered_walk fresh{phone(TILT_LANDSCAPE_RIGHT), geometry};
+  fresh.device.start(0, 40);
+  fresh.device.frame(held(0, 40), {.flying{true}, .stepped_out{true}});
+  fresh.drag = {.by{.up{15}}, .held{false}};
+  fresh.hold_for(8, 0, 40);
+  require(std::abs(fresh.view() - 15) < 0.05, std::format("a view dragged as the hold settled went to {:+.2f}", fresh.view()));
+  // A drag asked of frames that take no time, as the first of a flight does, moves the view once they do, by as much once.
+  steered_walk waiting{phone(TILT_LANDSCAPE_RIGHT), geometry};
+  waiting.step_out(0, 40);
+  for(bool const centred : {true, false}) {
+    double const height{centred ? 0 : waiting.view()};
+    if(centred) waiting.device.centre.level(waiting.device.now);
+    waiting.drag = {.by{.up{12}}, .held{true}};
+    for(int frame{0}; frame != 5; ++frame) {
+      auto const tilt{waiting.device.frame(held(0, 40), {.flying{true}})};
+      game::input_state input;
+      auto const asked{waiting.steering.steer(input, {}, tilt, waiting.device.centre.taken(), waiting.walk.pilot(), waiting.clock, false, waiting.drag)};
+      require(waiting.steering.took(asked, waiting.walk.update_frame(waiting.clock, input), waiting.walk.walked_freely()).dragged.up == 0, "a drag moves the view in no time");
+    }
+    waiting.hold_for(0.5, 0, 40);
+    require(std::abs(waiting.view() - height - 12) < 0.05, std::format("a drag of 12 that waited moved the view from {:+.2f} to {:+.2f}", height, waiting.view()));
+  }
+  // A key that looks goes before the finger, one that turns adds up with it, and Ctrl's looking around takes neither.
+  double const looking{fresh.view()};
+  fresh.drag = {.by{.right{10}, .up{40}}, .held{true}};
+  double const with_key{fresh.hold_for(0.1, flat, {.up{true}})};
+  fresh.drag = {};
+  fresh.hold_for(0.5, flat);
+  require(std::abs(with_key - 10) < 0.05 && std::abs(fresh.view() - looking - 6) < 1.1, std::format("a key and a finger moved the view by {:+.2f}", fresh.view() - looking));
+  fresh.looking_around = true;
+  fresh.drag = {.by{.right{10}, .up{10}}, .held{true}};
+  double const from{fresh.view()};
+  require(fresh.hold_for(0.1, flat) == 0 && std::abs(fresh.view() - from) < 0.01, "a finger turns the pilot while Ctrl looks around");
+}
+
+void hint_checks() {
+  /// The hint shows on the first five walks, and on none once either way has turned the view far enough
+  ios::walking_hint seen{0};
+  require(!seen.shows(), "a hint shows before a walk");
+  for(unsigned int walk{1}; walk <= 5; ++walk) {
+    require(seen.frame(true, 0, 0) && seen.shows() && seen.walks_seen() == walk, std::format("the hint doesn't show on walk {}", walk));
+    for(int frame{0}; frame != 100; ++frame) require(!seen.frame(false, 0.07, 0.07) && seen.shows(), "half as far each way ends the hint");
+  }
+  require(!seen.frame(true, 0, 0) && !seen.shows() && seen.walks_seen() == 5, "the hint shows a sixth time");
+  for(bool const by_tilt : {false, true}) {
+    ios::walking_hint learnt{1};
+    learnt.frame(true, 0, 0);
+    require(!learnt.frame(false, by_tilt ? 0 : 14, by_tilt ? 14 : 0) && learnt.shows(), "a little turn ends the hint");
+    require(learnt.frame(false, by_tilt ? 0 : 2, by_tilt ? 2 : 0) && !learnt.shows() && learnt.walks_seen() == ios::walking_hint::walks, "a turn doesn't end the hint for good");
+    require(!learnt.frame(true, 0, 0) && !learnt.shows(), "the hint is back on the next walk");
+  }
+  ios::walking_hint last{4};
+  last.frame(true, 0, 0);
+  require(!last.frame(false, 20, 0) && !last.shows(), "a turn on the last walk doesn't end the hint");
 }
 
 // How a hand tilts the device to the right, and comes back.
@@ -1914,8 +2126,7 @@ void walking_hand_checks(std::vector<double> const &pace) {
       sides.push_back(note->substr(0, note->find(' ')));
     }
     if(auto const *const stretch{ios::walking_stretch_at(seconds)}) {
-      std::string const button{stretch->button ? stretch->button : ""};
-      input.strafe = ios::walking_strafe(button == "\u25C0", button == "\u25B6");
+      input.strafe = ios::walking_strafe(stretch->pushed == game::control_id::strafe_left, stretch->pushed == game::control_id::strafe_right);
     }
     auto const before{walk.pilot()};
     walk.advance_time(input, walked);
@@ -2080,6 +2291,9 @@ int main() {
   centre_checks();
   resting_checks();
   key_checks();
+  middle_checks();
+  drag_checks();
+  hint_checks();
   two_ways_checks();
   turning_round_checks();
   slow_over_face_checks();

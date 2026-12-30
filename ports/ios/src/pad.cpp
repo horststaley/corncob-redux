@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <utility>
 #include "platform/key_codes.h"
 
@@ -66,7 +67,7 @@ static_assert([]{
   }
   return true;
 }(), "control_names has each control once, in order");
-std::array<std::pair<pad_button, std::string_view>, 19> constexpr button_names{{
+std::array<std::pair<pad_button, std::string_view>, 21> constexpr button_names{{
   {pad_button::view, "view"},
   {pad_button::recentre, "level"},
   {pad_button::menu, "menu"},
@@ -86,6 +87,8 @@ std::array<std::pair<pad_button, std::string_view>, 19> constexpr button_names{{
   {pad_button::sending, "send"},
   {pad_button::throttle, "throttle"},
   {pad_button::rudder, "rudder"},
+  {pad_button::stick, "stick"},
+  {pad_button::drag, "drag"},
 }};
 
 // Whether the button changes a setting, which a stray touch mustn't.
@@ -98,32 +101,19 @@ bool contains(menu_place const &place, double const x, double const y) {
   return x >= place.left && x < place.left + place.width && y >= place.top && y < place.top + place.height;
 }
 
+// The finger that push_stick() makes up.
+pad::finger_id constexpr no_finger{std::numeric_limits<pad::finger_id>::max()};
+
 menu_place grown(menu_place const &place, double const by) {
   return {place.left - by, place.top - by, place.width + 2 * by, place.height + 2 * by};
 }
 
 } // anonymous namespace
 
-// A button to lay out, taller than the rest if tall.
+// A button to lay out.
 struct pad::item {
   pad_tap id;
   char const *label;
-  bool tall{false};
-};
-
-// A column of buttons at an edge of the screen: some from the top down, the rest from the bottom up.
-struct pad::column {
-  std::vector<item> top;
-  std::vector<item> bottom;                                                    // From the bottom up.
-};
-
-// The buttons for walking: columns from the left and right edges inwards, a row across the middle of the top, and the
-// pop-out's.
-struct pad::walking_buttons {
-  std::vector<column> left;
-  std::vector<column> right;
-  std::vector<item> middle;
-  std::vector<item> more;
 };
 
 std::string_view pad_name(pad_tap const tap) {
@@ -211,25 +201,17 @@ std::vector<pad::item> pad::flight_more() {
           {{control, control_id::remote}, "REMOTE"}, {{control, control_id::sound}, "SOUND"}, {{mission}, "MISSION"}, {{score}, "SCORE"}, {{help}, "HELP"}};
 }
 
-pad::walking_buttons pad::walking_layout() {
-  /// Walking and strafing under the left thumb, the pistol, jumping and the charges under the right
+// And on foot.
+std::vector<pad::item> pad::walking_row() {
   using enum pad_button;
-  return {
-    .left{
-      {.top{{{recentre}, "LEVEL"}}, .bottom{{{control, control_id::strafe_left}, "\u25C0"}}},
-      {.top{}, .bottom{{{control, control_id::backward}, "\u25BC"}, {{control, control_id::forward}, "\u25B2"}}},
-      {.top{}, .bottom{{{control, control_id::strafe_right}, "\u25B6"}}},
-    },
-    .right{
-      {.top{{{menu}, "MENU"}}, .bottom{{{control, control_id::pistol}, "FIRE", true}, {{control, control_id::jump}, "JUMP"}}},
-      {.top{{{view}, "VIEW"}},
-       .bottom{{{control, control_id::drop_through}, "DROP"}, {{control, control_id::charge}, "PLANT"}, {{control, control_id::detonate}, "BOOM"}}},
-    },
-    .middle{{{control, control_id::fast_forward}, "FAST"}, {{more}, "MORE"}},
-    .more{{{control, control_id::rescue}, "RESCUE"}, {{control, control_id::parachute}, "CHUTE"}, {{control, control_id::map}, "MAP"},
+  return {{{recentre}, "LEVEL"}, {{control, control_id::fast_forward}, "FAST"}, {{more}, "MORE"}, {{view}, "VIEW"}, {{menu}, "MENU"}};
+}
+
+std::vector<pad::item> pad::walking_more() {
+  using enum pad_button;
+  return {{{control, control_id::rescue}, "RESCUE"}, {{control, control_id::parachute}, "CHUTE"}, {{control, control_id::map}, "MAP"},
           {{control, control_id::messages}, "RADIO"}, {{control, control_id::ground}, "GROUND"}, {{control, control_id::remote}, "REMOTE"},
-          {{mission}, "MISSION"}, {{score}, "SCORE"}, {{help}, "HELP"}},
-  };
+          {{mission}, "MISSION"}, {{score}, "SCORE"}, {{help}, "HELP"}};
 }
 
 bool pad::applies(item const &each, control_set const &available, bool const pages) {
@@ -257,16 +239,12 @@ pad_buttons every_pad_button(bool const sends) {
   using enum pad_button;
   for(pad_tap const slid : {pad_tap{throttle}, pad_tap{control, control_id::brakes}, pad_tap{rudder}}) note(found.every, slid);
   for(auto const &each : pad_weapons) note(found.every, {control, each.id});
-  for(auto const &one : pad::flight_row()) note(found.every, one.id);
-  auto const walked{pad::walking_layout()};
-  for(auto const *const side : {&walked.left, &walked.right}) {
-    for(auto const &each : *side) {
-      for(auto const &one : each.top) note(found.every, one.id);
-      for(auto const &one : each.bottom) note(found.every, one.id);
-    }
+  for(auto const &row : {pad::flight_row(), pad::walking_row()}) {
+    for(auto const &one : row) note(found.every, one.id);
   }
-  for(auto const &one : walked.middle) note(found.every, one.id);
-  for(auto const &more : {pad::flight_more(), walked.more}) {
+  for(pad_tap const slid : {pad_tap{stick}, pad_tap{drag}}) note(found.every, slid);
+  for(auto const &each : pad_actions) note(found.every, {control, each.id});
+  for(auto const &more : {pad::flight_more(), pad::walking_more()}) {
     for(auto const &one : more) {
       note(found.every, one.id);
       note(found.popped, one.id);
@@ -340,6 +318,9 @@ void pad::lay_out(double const now) {
   laid_out = true;
   popped.reset();
   flight.reset();
+  walk.reset();
+  auto const stick_was{std::exchange(stick_at, std::nullopt)};
+  auto const look_was{std::exchange(look_at, std::nullopt)};
   auto const throttle_was{std::exchange(throttle_at, std::nullopt)};
   auto const rudder_was{std::exchange(rudder_at, std::nullopt)};
   switch(scene.context) {
@@ -356,16 +337,24 @@ void pad::lay_out(double const now) {
   // A slider that has gone, or moved, lets go of its finger, and so of the brakes.
   if(throttle_was != throttle_at) drop_throttle(now);
   if(rudder_was != rudder_at) drop_rudder(now);
+  // So do the stick and the picture.
+  if(stick_was != stick_at) drop_stick(now);
+  if(look_was != look_at) drop_look(now);
   // A finger on a button that is gone acts no more, and one its button moved from under lets go of it until it slides
   // back, as if it had slid off.
   std::erase_if(fingers, [&](auto const &held){
     bool const gone{std::ranges::none_of(laid, [&](pad_key const &key){return key.id == held.second.id;})};
-    if(gone) note_press(held.second, now);
+    if(gone) {
+      note_press(held.second, now);
+      end_look(held.first, now);
+    }
     return gone;
   });
   for(auto &[which, held] : fingers) {
     auto const *const key{key_at(held.x, held.y)};
-    bool const on{key && key->id == held.id};
+    auto const own{std::ranges::find(laid, held.id, &pad_key::id)};
+    bool const on{held.on && held.fires_at == own->frame ? true : key && key->id == held.id};
+    if(on && held.fires_at) held.fires_at = own->frame;
     if(on && !held.on) held.on_since = now;
     if(!on && held.on) held.held += now - held.on_since;
     held.on = on;
@@ -451,104 +440,33 @@ void pad::lay_out_flying() {
 }
 
 void pad::lay_out_walking() {
-  /// Columns in from each edge, each stacking from the top down and from the bottom up, standing on the gauges where it
-  /// is over them; a row across the middle of the top; and, while it is open, the pop-out between the outer columns in
-  /// place of the inner ones
-  auto chosen{walking_layout()};
-  auto keep{[&](std::vector<item> &items){
-    std::erase_if(items, [&](item const &each){return !applies(each, scene.available, scene.pages);});
-  }};
-  for(auto *const side : {&chosen.left, &chosen.right}) {
-    for(auto &each : *side) {
-      keep(each.top);
-      keep(each.bottom);
-    }
+  /// The stick at the left thumb, the actions at the right, and the rest along the top, as in flight; while it is open, the
+  /// pop-out between them; and all the picture besides to drag
+  walk = lay_out_walk(area);
+  auto const &places{*walk};
+  auto now{[&](item const &each){return applies(each, scene.available, scene.pages);}};
+  auto one{[&](control_id const id){return now({{pad_button::control, id}, ""});}};
+  auto items{walking_more()};
+  std::erase_if(items, [&](item const &each){return !now(each);});
+  if(more && !items.empty()) lay_out_more(items, places.between, places.cell, 8.0);
+  auto const row{walking_row()};
+  for(std::size_t index{0}; index < row.size(); ++index) {
+    if(!now(row[index]) || (row[index].id.button == pad_button::more && items.empty())) continue;
+    add(row[index], places.row[index]);
+    laid.back().quiet = true;
   }
-  keep(chosen.more);
-  keep(chosen.middle);
-  if(chosen.more.empty()) std::erase_if(chosen.middle, [](item const &each){return each.id.button == pad_button::more;});
-  bool const open{more && !chosen.more.empty()};
-  std::size_t const columns{open ? std::size_t{1} : std::max(chosen.left.size(), chosen.right.size())};
-  double const area_right{area.left + area.width};
-  double const area_foot{area.top + area.height};
-  auto heights{[](std::vector<item> const &items){
-    double total{0};
-    for(auto const &each : items) total += each.tall ? 1.4 : 1.0;
-    return total;
-  }};
-  auto column_x{[&](bool const from_right, std::size_t const index, double const size){
-    double const gap{size * 0.2};
-    double const inwards{gap + static_cast<double>(index) * (size + gap)};
-    return from_right ? area_right - inwards - size : area.left + inwards;
-  }};
-  // How far down a column at x may reach: to the gauges, where it is over them, or else the clear area's foot.
-  auto floor_at{[&](double const x, double const size){
-    bool const over{scene.gauges && x < scene.gauges->left + scene.gauges->width && x + size > scene.gauges->left};
-    return over ? std::max(scene.gauges->top, area.top) : area_foot;
-  }};
-  // The size that lets every column fit, a little smaller each time one doesn't, as the gauges a column stands on depend
-  // on where the size puts it.
-  double size{std::clamp(area.height / 6.0, 44.0, 76.0)};
-  for(int attempt{0}; attempt < 4; ++attempt) {
-    double fits{size};
-    for(bool const from_right : {false, true}) {
-      auto const &side{from_right ? chosen.right : chosen.left};
-      for(std::size_t index{0}; index < std::min(columns, side.size()); ++index) {
-        auto const &each{side[index]};
-        std::size_t const count{each.top.size() + each.bottom.size()};
-        if(count == 0) continue;
-        double const units{heights(each.top) + heights(each.bottom) + 0.2 * static_cast<double>(count + 1)};
-        double const room{floor_at(column_x(from_right, index, size), size) - area.top};
-        fits = std::min(fits, room / units);
-      }
-    }
-    if(fits >= size - 0.5) break;
-    size = std::max(std::floor(fits), 30.0);
+  // The rest of the actions apply wherever the pistol does, which a still of them all shows.
+  bool const all{posed != slides_shown::none && one(control_id::pistol)};
+  for(auto const &each : pad_actions) {
+    if(all || one(each.id)) add({{pad_button::control, each.id}, ""}, places.*each.place);
   }
-  double const gap{size * 0.2};
-  double const top{area.top + gap};
-  auto put{[&](item const &each, double const x, double const y){
-    add(each, {x, y, size, each.tall ? size * 1.4 : size});
-  }};
-  // The pop-out: a grid as even as it can be, between the outer columns, below the top row and above the gauges.
-  if(open) {
-    double const inner_left{column_x(false, 0, size) + size + gap};
-    double const inner_right{column_x(true, 0, size) - gap};
-    double const ceiling{top + size + gap};
-    double const foot{(scene.gauges ? std::max(scene.gauges->top, ceiling) : area_foot) - gap};
-    lay_out_more(chosen.more, {inner_left, ceiling, inner_right - inner_left, foot - ceiling}, size, gap);
+  if(one(control_id::forward)) {
+    stick_at = places.stick;
+    stick.measure(places.stick.width * 0.29);
   }
-  // The edges' columns, and how far in from each edge those with buttons at the top reach.
-  double top_left{area.left};
-  double top_right{area_right};
-  for(bool const from_right : {false, true}) {
-    auto const &side{from_right ? chosen.right : chosen.left};
-    for(std::size_t index{0}; index < std::min(columns, side.size()); ++index) {
-      auto const &each{side[index]};
-      double const x{column_x(from_right, index, size)};
-      double y{top};
-      for(auto const &one : each.top) {
-        put(one, x, y);
-        y += (one.tall ? size * 1.4 : size) + gap;
-      }
-      if(!each.top.empty()) {
-        if(from_right) top_right = std::min(top_right, x - gap);
-        else top_left = std::max(top_left, x + size + gap);
-      }
-      y = floor_at(x, size) - gap;
-      for(auto const &one : each.bottom) {
-        y -= one.tall ? size * 1.4 : size;
-        put(one, x, y);
-        y -= gap;
-      }
-    }
-  }
-  // The middle row, centred between the columns' top buttons, or on the screen where it doesn't fit between them.
-  double const row{static_cast<double>(chosen.middle.size()) * (size + gap) - gap};
-  double x{top_right - top_left >= row ? (top_left + top_right - row) / 2 : area.left + area.width / 2 - row / 2};
-  for(auto const &each : chosen.middle) {
-    put(each, x, top);
-    x += size + gap;
+  if(one(control_id::turn_left)) {
+    look_at = menu_place{0, 0, width, height};
+    look.measure(width);
   }
 }
 
@@ -589,8 +507,15 @@ bool pad::on_slider(std::optional<menu_place> const &place, double const x, doub
   return contains(reach, x, y) && !key_at(x, y);
 }
 
+bool pad::on_stick_reach(double const x, double const y) const {
+  /// About the stick, and on to the screen's edges, as the throttle's
+  if(!stick_at) return false;
+  auto const &reach{walk->stick_reach};
+  return x < reach.left + reach.width && y >= reach.top;
+}
+
 bool pad::takes(double const x, double const y) const {
-  return key_at(x, y) != nullptr || on_slider(throttle_at, x, y, true) || on_slider(rudder_at, x, y, false);
+  return (look_at && contains(*look_at, x, y)) || on_stick_reach(x, y) || key_at(x, y) != nullptr || on_slider(throttle_at, x, y, true) || on_slider(rudder_at, x, y, false);
 }
 
 void pad::note_press(finger const &gone, double const now) const {
@@ -618,7 +543,23 @@ void pad::drop_rudder(double const now) {
   if(auto const ended{rudder.release(now)}) note_slide(describe(*ended));
 }
 
+void pad::drop_stick(double const now) {
+  on_stick.reset();
+  pushed.reset();
+  if(auto const ended{stick.release(now)}) note_slide(describe(*ended));
+}
+
+void pad::drop_look(double const now) {
+  for(auto const &ended : look.release_all(now)) note_slide(describe(ended));
+}
+
+void pad::end_look(finger_id const which, double const now) {
+  if(auto const ended{look.release(which, now)}) note_slide(describe(*ended));
+}
+
 void pad::let_go(double const now) {
+  drop_stick(now);
+  drop_look(now);
   drop_throttle(now);
   drop_rudder(now);
   for(auto const &entry : std::exchange(fingers, {})) note_press(entry.second, now);
@@ -640,8 +581,22 @@ bool pad::touch(finger_id const which, double const x, double const y, double co
     return false;
   }
   auto const *const key{key_at(x, y)};
-  if(!key) return false;
+  if(!key) {
+    if(walk && popped && contains(*popped, x, y)) return false;                // Between two of its buttons.
+    if(on_stick_reach(x, y)) {
+      if(stick.push() != stick_push{}) return false;                           // As on the rudder.
+      drop_stick(now);
+      if(stick.touch(x, y, now)) on_stick = which;
+    } else if(look_at) {
+      look.touch(which, x, y, now);
+    }
+    return false;
+  }
   fingers[which] = {.id{key->id}, .x{x}, .y{y}, .on{true}, .on_since{at}, .began{at}};
+  if(look_at && key->id == pad_tap{pad_button::control, control_id::pistol}) {
+    fingers[which].fires_at = key->frame;
+    look.touch(which, x, y, now);
+  }
   // The weapons and the sliders show their own fingers, with the next frame.
   if(key->label.empty()) feel(feeling::thud);
   else dirty = true;
@@ -653,14 +608,18 @@ void pad::move(finger_id const which, double const x, double const y, double con
   // only when one is let go or taken, as a thumb resting on one moves a little all the time.
   if(which == on_throttle) throttle.move(x, y, now);
   if(which == on_rudder) rudder.move(x);
+  if(which == on_stick) stick.move(x, y, now);
+  look.move(which, x, y);
   auto const found{fingers.find(which)};
   if(found == fingers.end()) return;
   auto &held{found->second};
   held.x = x;
   held.y = y;
+  if(held.on && held.fires_at) return;
   auto const *const key{key_at(x, y)};
   bool const on{key && key->id == held.id};
   if(on == held.on) return;
+  if(on && held.fires_at) held.fires_at = key->frame;
   if(on) held.on_since = at;
   else held.held += at - held.on_since;
   held.on = on;
@@ -676,6 +635,9 @@ bool pad::lift(finger_id const which, double const x, double const y, double con
     rudder.move(x);
     drop_rudder(now);
   }
+  if(which == on_stick) drop_stick(now);
+  look.move(which, x, y);
+  end_look(which, now);
   auto const found{fingers.find(which)};
   if(found == fingers.end()) return false;
   // A tap acts where the finger lifts on the button it went down on, if it was meant where it changes a setting; MORE's
@@ -697,6 +659,8 @@ bool pad::lift(finger_id const which, double const x, double const y, double con
 void pad::cancel(finger_id const which, double const at, double const now) {
   if(which == on_throttle) drop_throttle(now);
   if(which == on_rudder) drop_rudder(now);
+  if(which == on_stick) drop_stick(now);
+  end_look(which, now);
   auto const found{fingers.find(which)};
   if(found == fingers.end()) return;
   note_press(found->second, at);
@@ -713,6 +677,26 @@ unsigned int pad::stepped() const {
   return static_cast<unsigned int>(std::clamp(static_cast<int>(readings.throttle) + steps_asked * 20, static_cast<int>(idle_throttle), most));
 }
 
+void pad::push_stick(std::optional<control_id> const way, double const until, double const now) {
+  if(pushed && pushed->way == way) {
+    pushed->until = until;
+    return;
+  }
+  if(pushed) drop_stick(now);
+  if(!way || !stick_at || on_stick) return;
+  double const x{stick_at->left + stick_at->width / 2};
+  double const y{stick_at->top + stick_at->height / 2};
+  double const far{stick_at->width / 2};
+  if(!stick.touch(x, y, now)) return;
+  on_stick = no_finger;
+  pushed = {*way, until};
+  stick.move(x + far * ((*way == control_id::strafe_right) - (*way == control_id::strafe_left)), y + far * ((*way == control_id::backward) - (*way == control_id::forward)), now);
+}
+
+std::string_view pad::hinted() const {
+  return walk && look_at && !popped ? std::string_view{hint} : std::string_view{};
+}
+
 double pad::steered() const {
   /// Added up, so that a finger at rest on the one takes nothing from the other
   return std::clamp(rudder.value() + throttle.steering(), -1.0, 1.0);
@@ -727,11 +711,13 @@ pad_slides pad::slides(double const now) {
     if(brakes || readings.throttle <= idle_throttle) throttle.move(0, throttle_at->height * (brakes ? 1.0 : -0.4), now);
     if(!brakes && rudder.touch(0, now)) rudder.move(rudder_at->width);
   }
+  if(pushed && now >= pushed->until) drop_stick(now);
+  if(posed != slides_shown::none && stick_at) push_stick(control_id::forward, std::numeric_limits<double>::infinity(), now);
   auto const moved{throttle.frame(readings.throttle, readings.most, now)};
   if(moved.ended) {
     for(auto const &line : describe(*moved.ended)) note_slide(line);
   }
-  pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{steered()}};
+  pad_slides asked{.throttle{moved.setting}, .brakes{throttle.braking()}, .rudder{steered()}, .view{look.take()}, .dragging{look.dragging()}};
   if(steps_asked != 0) {
     asked.throttle = stepped();
     steps_asked = 0;
@@ -754,8 +740,13 @@ std::optional<unsigned int> pad::ready(control_id const id) const {
     return readings.missiles;
   case control_id::bomb:
     return readings.bombs;
+  case control_id::charge:
+    return readings.charges;
+  case control_id::gun:
+  case control_id::cannon:
+    return readings.rounds;                                                    // Which heat together.
   default:
-    return readings.rounds;                                                    // The guns' and the cannon's, which heat together.
+    return std::nullopt;
   }
 }
 
@@ -770,14 +761,12 @@ control_set pad::held_controls() const {
     finger const &each{entry.second};
     if(each.on && each.id.button == pad_button::control && held_control(each.id.control)) held.set(static_cast<std::size_t>(each.id.control));
   }
+  auto const push{stick.push()};
+  for(auto const &[way, on] : {std::pair{control_id::forward, push.forward}, {control_id::backward, push.backward}, {control_id::strafe_left, push.left},
+                               {control_id::strafe_right, push.right}}) {
+    if(on) held.set(static_cast<std::size_t>(way));
+  }
   return held;
-}
-
-std::optional<control_id> pad::control_under(std::string_view const label) const {
-  auto const labelled{std::ranges::find(laid, label, &pad_key::label)};
-  if(labelled == laid.end()) return std::nullopt;
-  auto const *const under{key_at(labelled->frame.left + labelled->frame.width / 2, labelled->frame.top + labelled->frame.height / 2)};
-  return under && under->id.button == pad_button::control ? std::optional{under->id.control} : std::nullopt;
 }
 
 std::vector<pad_tap> pad::take_taps() {

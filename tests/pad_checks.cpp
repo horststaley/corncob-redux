@@ -120,6 +120,23 @@ struct held_pad {
     now += 0.1;
     if(pad.lift(which, x, y, now, now)) pad.toggle_more(now);
   }
+  // A finger on the stick, pushed so far from where it lands: at its middle, or so far off it.
+  void push(ios::pad::finger_id const which, double const right, double const down, double const off_x = 0, double const off_y = 0) {
+    auto const &ring{pad.walking()->stick};
+    double const x{ring.left + ring.width / 2 + off_x};
+    double const y{ring.top + ring.height / 2 + off_y};
+    now += 0.1;
+    pad.touch(which, x, y, now, now);
+    to(which, x + right, y + down);
+  }
+  // Those of the ways the stick walks that it does.
+  std::string ways() const {
+    std::string found;
+    for(auto const &[way, name] : {std::pair{control_id::forward, "forward"}, {control_id::backward, "back"}, {control_id::strafe_left, "left"}, {control_id::strafe_right, "right"}}) {
+      if(holds(way)) found += (found.empty() ? "" : " ") + std::string{name};
+    }
+    return found;
+  }
   bool holds(control_id const id) const {
     return pad.held_controls().test(static_cast<std::size_t>(id));
   }
@@ -129,6 +146,11 @@ bool inside(menu_place const &part, menu_place const &whole) {
   double constexpr slack{1e-6};
   return part.left >= whole.left - slack && part.top >= whole.top - slack && part.left + part.width <= whole.left + whole.width + slack
     && part.top + part.height <= whole.top + whole.height + slack;
+}
+
+// Whether two round places touch.
+bool touching(menu_place const &one, menu_place const &other) {
+  return std::hypot(one.left + one.width / 2 - other.left - other.width / 2, one.top + one.height / 2 - other.top - other.height / 2) + 1e-6 < (one.width + other.width) / 2;
 }
 
 bool overlap(menu_place const &one, menu_place const &other) {
@@ -164,11 +186,24 @@ void check_places() {
             for(auto const &other : held.pad.keys()) {
               if(&other != &key && !key.label.empty() && !other.label.empty()) check(!overlap(key.frame, other.frame), key.label + " is over " + other.label + " on " + where);
             }
-            if(key.label.empty()) continue;
+            if(context == pad_context::walking) {
+              std::string const name{ios::pad_name(key.id)};
+              for(auto const &other : held.pad.keys()) {
+                if(&other != &key && key.label.empty() && other.label.empty()) check(!touching(key.frame, other.frame), std::format("{} touches {} on {}", name, ios::pad_name(other.id), where));
+                if(key.label.empty() && !other.label.empty()) check(!overlap(key.frame, other.frame), std::format("{} is over {} on {}", name, other.label, where));
+              }
+              check(!overlap(key.frame, held.pad.walking()->stick), std::format("{} is over the stick on {}", name, where));
+              // The hint isn't shown over the pop-out.
+              if(!more) check(!overlap(key.frame, held.pad.walking()->hint), std::format("{} is over the hint on {}", name, where));
+            }
             // A finger on its middle has it.
-            auto const under{held.pad.control_under(key.label)};
-            check(key.id.button != pad_button::control || under == key.id.control, key.label + " isn't under its own middle on " + where);
+            check(held.pad.touch(1, key.frame.left + key.frame.width / 2, key.frame.top + key.frame.height / 2, held.now, held.now) && held.pad.holding(key.id),
+                  key.label + " isn't under its own middle on " + where);
+            held.pad.cancel(1, held.now, held.now);
           }
+          if(context != pad_context::walking || !whole) continue;
+          check(held.pad.stick_shown() && inside(held.pad.walking()->stick, on.area()) && inside(held.pad.walking()->hint, on.area()), "the stick or the hint is outside " + where);
+          check(!overlap(held.pad.walking()->stick, held.pad.walking()->hint), "the hint is over the stick on " + where);
         }
       }
     }
@@ -191,41 +226,271 @@ void check_no_size() {
 void check_holding() {
   /// A control is held for as long as a finger that went down on it is on it
   held_pad held{screens[3], scene_of(pad_context::walking)};
-  held.down(1, of(control_id::pistol));
-  check(held.holds(control_id::pistol) && held.pad.held_controls().count() == 1, "a finger on FIRE fires, and nothing else");
+  held.down(1, of(control_id::jump));
+  check(held.holds(control_id::jump) && held.pad.held_controls().count() == 1, "a finger on JUMP jumps, and does nothing else");
   held.to(1, 450, 200);
-  check(!held.holds(control_id::pistol), "a finger that slid off lets go");
-  auto const [jump_x, jump_y]{held.middle(of(control_id::jump))};
-  held.to(1, jump_x, jump_y);
-  check(held.pad.held_controls().none(), "a finger that slid onto another button doesn't press it");
+  check(!held.holds(control_id::jump), "a finger that slid off lets go");
   auto const [fire_x, fire_y]{held.middle(of(control_id::pistol))};
   held.to(1, fire_x, fire_y);
-  check(held.holds(control_id::pistol), "a finger that slid back has it again");
-  held.down(2, of(control_id::pistol));
-  held.up(1, of(control_id::pistol));
-  check(held.holds(control_id::pistol), "the second of two fingers still holds it");
-  held.down(3, of(control_id::forward));
-  check(held.holds(control_id::forward), "walking and firing go together");
+  check(held.pad.held_controls().none(), "a finger that slid onto another button doesn't press it");
+  auto const [jump_x, jump_y]{held.middle(of(control_id::jump))};
+  held.to(1, jump_x, jump_y);
+  check(held.holds(control_id::jump), "a finger that slid back has it again");
+  held.down(2, of(control_id::jump));
+  held.up(1, of(control_id::jump));
+  check(held.holds(control_id::jump), "the second of two fingers still holds it");
+  held.push(3, 0, -40);
+  check(held.ways() == "forward" && held.holds(control_id::jump), "walking and jumping go together");
   held.pad.cancel(2, held.now, held.now);
-  check(!held.holds(control_id::pistol) && held.holds(control_id::forward), "a finger taken away lets go of its own button alone");
+  check(!held.holds(control_id::jump) && held.ways() == "forward", "a finger taken away lets go of its own button alone");
+  held.now += 0.5;
   held.pad.let_go(held.now);
   check(held.pad.held_controls().none() && held.pad.take_taps().empty(), "nothing is held once the app is left, and nothing was tapped");
   held.to(3, 0, 0);
-  held.up(3, of(control_id::forward));
+  held.up(3, of(control_id::jump));
   check(held.pad.held_controls().none() && held.pad.take_taps().empty(), "a finger forgotten does nothing more");
-  check(held.notes.size() == 3, std::format("three presses are recorded once each, not {}", held.notes.size()));
-  check(!held.notes.empty() && held.notes[0] == "touch control=pistol held=0.300", "the first was on its button for 0.1 s and then 0.2: " + (held.notes.empty() ? "" : held.notes[0]));
+  check(held.notes.size() == 3, std::format("two presses and a push are recorded once each, not {}", held.notes.size()));
+  check(!held.notes.empty() && held.notes[0] == "touch control=jump held=0.300", "the first was on its button for 0.1 s and then 0.2: " + (held.notes.empty() ? "" : held.notes[0]));
+  check(held.notes.back().starts_with("slide control=stick forward=0.") && !held.notes.back().contains("forward=0.00"), "the push says how long it was forward: " + held.notes.back());
 }
 
 void check_same_number() {
   /// A finger whose end never came, and another with its number
   held_pad held{screens[3], scene_of(pad_context::walking)};
   held.down(1, of(control_id::pistol));
-  held.down(1, of(control_id::forward));
-  check(!held.holds(control_id::pistol) && held.holds(control_id::forward) && held.notes.size() == 1, "the later of two fingers with a number replaces the first");
+  held.down(1, of(control_id::jump));
+  check(!held.holds(control_id::pistol) && held.holds(control_id::jump) && held.notes.size() == 1, "the later of two fingers with a number replaces the first");
   held.pad.touch(5, std::numeric_limits<double>::quiet_NaN(), 10, held.now, held.now);
   held.pad.touch(6, std::numeric_limits<double>::infinity(), 10, held.now, held.now);
   check(held.pad.held_controls().count() == 1, "a place that is none is on no button");
+  held.push(1, 40, 0);
+  held.pad.touch(1, 450, 200, held.now, held.now);
+  check(held.pad.held_controls().none() && held.notes.size() == 3, "nor does the stick's finger outlast another with its number");
+}
+
+void check_stick() {
+  /// The stick is where the thumb lands, about its ring, and walks one of eight ways from there until the thumb lifts
+  for(auto const &on : screens) {
+    held_pad held{on, scene_of(pad_context::walking)};
+    double const far{held.pad.walking()->stick.width * 0.29};
+    struct {
+      double right;
+      double down;
+      std::string_view ways;
+    } const eighths[]{{0, -1, "forward"}, {0.7, -0.7, "forward right"}, {1, 0, "right"}, {0.7, 0.7, "back right"}, {0, 1, "back"}, {-0.7, 0.7, "back left"}, {-1, 0, "left"}, {-0.7, -0.7, "forward left"}};
+    for(auto const &[right, down, ways] : eighths) {
+      held.push(1, right * far, down * far);
+      check(held.ways() == ways, std::format("the stick pushed {} walks {} on {}", ways, held.ways(), on.name));
+      check(held.pad.held_controls().count() <= 2 && held.pad.slides(held.now).view.right == 0 && !held.pad.slides(held.now).dragging, "the stick's finger does more than walk");
+      check(!held.pad.lift(1, 0, 0, held.now, held.now), "the stick's lift opens MORE");
+      check(held.ways().empty() && !held.pad.walked_by().touched(), "a pilot walks on once the thumb lifts");
+    }
+  }
+  held_pad held{screens[3], scene_of(pad_context::walking)};
+  auto const ring{held.pad.walking()->stick};
+  // Landing off its middle, it is centred there.
+  held.push(1, 5, 5, 30, -30);
+  auto const centre{held.pad.walked_by().centre()};
+  check(held.ways().empty() && centre && std::abs(centre->x - (ring.left + ring.width / 2 + 30)) < 1e-9 && std::abs(centre->y - (ring.top + ring.height / 2 - 30)) < 1e-9,
+        "the stick isn't centred where the thumb landed, or a thumb that rests walks");
+  // Dragged far over the buttons and the picture it is still the stick's.
+  auto const [fire_x, fire_y]{held.middle(of(control_id::pistol))};
+  held.to(1, fire_x, fire_y);
+  check(held.ways() == "right" && !held.holds(control_id::pistol) && held.pad.slides(held.now).view.right == 0, "the stick's finger fires or turns");
+  // A second finger there does nothing, nor turns the view, while the first walks.
+  held.push(2, -40, 0);
+  check(held.ways().find("left") == std::string::npos && held.pad.slides(held.now).view.right == 0, "a second finger takes the stick");
+  held.pad.cancel(1, held.now, held.now);
+  check(held.ways().empty(), "a finger taken away still walks");
+  held.pad.cancel(2, held.now, held.now);
+  // The thumb's reach goes on to the corner of the screen, but no button is under it.
+  held.pad.touch(3, 2, 408, held.now, held.now);
+  check(held.pad.walked_by().touched(), "a thumb in the screen's corner has no stick");
+  held.pad.cancel(3, held.now, held.now);
+  // Climbing in, and the menu, let go.
+  for(auto const to : {pad_context::flight, pad_context::menus}) {
+    held.show(scene_of(pad_context::walking), held.now);
+    held.push(1, 0, -40);
+    check(held.ways() == "forward", "it walks");
+    held.show(scene_of(to), held.now);
+    held.show(scene_of(pad_context::walking), held.now);
+    check(held.ways().empty(), "it still walks after a time off foot");
+    held.to(1, 100, 100);
+    check(held.ways().empty(), "a finger from before walks again");
+  }
+  // Without a finger, as a screen reader and the made-up hand do.
+  held.pad.push_stick(control_id::strafe_left, held.now + 0.5, held.now);
+  held.pad.slides(held.now + 0.4);
+  check(held.ways() == "left", "pushed without a finger it walks " + held.ways());
+  held.pad.slides(held.now + 0.6);
+  check(held.ways().empty(), "and goes on past its time");
+  held.pad.push_stick(control_id::forward, held.now + 100, held.now);
+  held.pad.push_stick(std::nullopt, 0, held.now);
+  check(held.ways().empty(), "let go of, it walks on");
+}
+
+// What a finger's drag turned since the last look.
+std::string drawn(held_pad &held) {
+  auto const slid{held.pad.slides(held.now)};
+  return std::format("{:.1f} {:.1f}{}", slid.view.right + 0.0, slid.view.up + 0.0, slid.dragging ? " still" : "");
+}
+
+void check_drag() {
+  /// A finger on the picture turns the view the way it goes, by 135 degrees for half the screen, on every screen; the buttons it
+  /// passes over do nothing
+  for(auto const &on : screens) {
+    held_pad held{on, scene_of(pad_context::walking)};
+    double const x{on.width * 0.45};
+    double const y{on.height * 0.45};
+    if(on.width < 600) continue;                                               // Hardly any picture is free there.
+    for(double const side : {1.0, -1.0}) {
+      check(!held.pad.touch(1, x, y, held.now, held.now), "the picture is a button");
+      held.to(1, x + side * 5.9, y);
+      check(drawn(held) == "0.0 0.0", "a finger that rests turns the view");
+      held.to(1, x + side * (6 + on.width / 4), y);
+      auto const turned{held.pad.slides(held.now)};
+      check(std::abs(turned.view.right - side * 67.5) < 0.1 && turned.view.up == 0 && turned.dragging, std::format("a quarter of {} turned the view {:+.1f}", on.name, turned.view.right));
+      held.to(1, x + side * (6 + on.width / 4), y - side * on.width / 16);
+      auto const looked{held.pad.slides(held.now)};
+      check(looked.view.right == 0 && std::abs(looked.view.up - side * 16.875) < 0.1, std::format("up {} the view went {:+.1f}", on.name, looked.view.up));
+      static_cast<void>(held.pad.lift(1, x, y, held.now, held.now));
+      check(!held.pad.slides(held.now).dragging, "a finger that lifted drags still");
+      check(drawn(held) == "0.0 0.0", "it turns on without a finger");
+    }
+    check(held.notes.size() == 2 && held.notes[0].starts_with("slide control=drag left="), "each drag is recorded once");
+  }
+  held_pad held{screens[3], scene_of(pad_context::walking)};
+  held.pad.touch(1, 450, 180, held.now, held.now);
+  for(auto const &key : held.pad.keys()) {
+    held.to(1, key.frame.left + key.frame.width / 2, key.frame.top + key.frame.height / 2);
+    check(held.pad.held_controls().none() && !held.pad.holding(key.id), "a drag presses a button it passes over");
+  }
+  check(!held.pad.lift(1, held.middle({pad_button::more}).first, held.middle({pad_button::more}).second, held.now, held.now), "a drag that ends on MORE opens it");
+  auto const [menu_x, menu_y]{held.middle({pad_button::menu})};
+  held.pad.touch(1, 450, 180, held.now, held.now);
+  static_cast<void>(held.pad.lift(1, menu_x, menu_y, held.now, held.now));
+  check(held.pad.take_taps().empty(), "a drag that ends on MENU taps it");
+  held.pad.slides(held.now);
+  // A second finger on the picture does nothing while the first drags, and may go on, from where it is, after it.
+  held.pad.touch(1, 450, 180, held.now, held.now);
+  held.pad.touch(2, 500, 180, held.now, held.now);
+  held.to(1, 460, 180);
+  held.pad.slides(held.now);
+  held.to(2, 600, 180);
+  check(drawn(held) == "0.0 0.0 still", "a second finger turns the view too");
+  held.pad.cancel(1, held.now, held.now);
+  held.to(2, 606, 180);
+  check(drawn(held) == "0.0 0.0", "the second finger's way from before counts");
+  held.to(2, 616, 180);
+  check(drawn(held) != "0.0 0.0 still", "the second finger turns nothing once it is alone");
+  held.pad.cancel(2, held.now, held.now);
+  held.pad.slides(held.now);
+  // Walking, turning and firing at once, each with a finger of its own.
+  held.push(1, 0, -40);
+  held.pad.touch(2, 450, 180, held.now, held.now);
+  held.to(2, 480, 180);
+  held.down(3, of(control_id::pistol));
+  check(held.ways() == "forward" && held.holds(control_id::pistol) && drawn(held).ends_with(" still"), "a pilot can't walk, turn and fire at once");
+  // Folded in the middle of it, nothing goes on, and nothing jumps.
+  held.pad.resize(screens[4].width, screens[4].height, screens[4].area(), held.now);
+  check(held.pad.held_controls().none() && held.pad.slides(held.now).view.right == 0 && !held.pad.slides(held.now).dragging, "a phone folded under the fingers walks, turns or fires on");
+  held.to(1, 200, 200);
+  held.to(2, 200, 200);
+  check(held.ways().empty() && drawn(held) == "0.0 0.0", "fingers from before the fold go on");
+}
+
+void check_aiming() {
+  /// A finger on FIRE that moves turns and looks as it goes on firing, wherever it goes; no other button's does
+  held_pad held{screens[3], scene_of(pad_context::walking)};
+  auto const [x, y]{held.middle(of(control_id::pistol))};
+  held.down(1, of(control_id::pistol));
+  held.to(1, x - 5, y);
+  check(held.holds(control_id::pistol) && drawn(held) == "0.0 0.0", "a thumb that rests on FIRE turns the view");
+  held.to(1, x - 200, y - 100);
+  auto const aimed{held.pad.slides(held.now)};
+  check(held.holds(control_id::pistol) && aimed.view.right < -50 && aimed.view.up > 20 && aimed.dragging, "FIRE's finger doesn't aim, or stops firing");
+  auto const [jump_x, jump_y]{held.middle(of(control_id::jump))};
+  held.to(1, jump_x, jump_y);
+  check(held.holds(control_id::pistol) && !held.holds(control_id::jump), "FIRE's finger over JUMP jumps");
+  // With the stick held too, and a finger on the picture leaves it to FIRE's.
+  held.push(2, 40, 0);
+  check(held.ways() == "right" && held.holds(control_id::pistol), "a pilot can't walk and aim at once");
+  // BOOM's coming up moves nothing from under it.
+  auto scene{scene_of(pad_context::walking)};
+  scene.available.reset(static_cast<std::size_t>(control_id::detonate));
+  held.show(scene, held.now);
+  held.pad.slides(held.now);
+  held.to(1, jump_x + 30, jump_y);
+  check(held.holds(control_id::pistol) && held.ways() == "right" && drawn(held).ends_with(" still"), "a button that goes stops FIRE, its aim or the stick");
+  held.up(1, of(control_id::pistol));
+  check(!held.holds(control_id::pistol) && !held.pad.slides(held.now).dragging, "a finger that lifted fires on");
+  check(std::ranges::count_if(held.notes, [](std::string const &note){return note.starts_with("touch control=pistol ") || note.starts_with("slide control=drag ");}) == 2, "a finger that fires and aims is recorded once as each");
+  held.pad.slides(held.now);
+  for(auto const &key : held.pad.keys()) {
+    if(key.id == of(control_id::pistol)) continue;
+    auto const [key_x, key_y]{held.middle(key.id)};
+    held.pad.touch(3, key_x, key_y, held.now, held.now);
+    held.to(3, 450, 200);
+    held.to(3, 480, 150);
+    check(drawn(held) == "0.0 0.0", std::string{ios::pad_name(key.id)} + "'s finger turns the view");
+    held.pad.cancel(3, held.now, held.now);
+  }
+}
+
+void check_coming_up() {
+  /// DROP and BOOM show only while they can do something, each in a place of its own: no other button moves, and a finger already
+  /// there doesn't press the one that comes
+  auto without{scene_of(pad_context::walking)};
+  for(auto const id : {control_id::drop_through, control_id::detonate}) without.available.reset(static_cast<std::size_t>(id));
+  for(auto const &on : screens) {
+    held_pad held{on, without};
+    auto const before{held.pad.keys()};
+    check(!held.find(of(control_id::drop_through)) && !held.find(of(control_id::detonate)), "DROP or BOOM shows with nothing to do");
+    held.show(scene_of(pad_context::walking), held.now);
+    check(held.pad.keys().size() == before.size() + 2, "DROP and BOOM don't both come up");
+    for(auto const &key : before) check(held.find(key.id) && held.find(key.id)->frame == key.frame, std::format("{} moves as DROP and BOOM come up on {}", ios::pad_name(key.id), on.name));
+  }
+  for(auto const id : {control_id::drop_through, control_id::detonate}) {
+    held_pad shown{screens[3], scene_of(pad_context::walking)};
+    auto const [x, y]{shown.middle(of(id))};
+    held_pad held{screens[3], without};
+    held.pad.touch(1, x - 60, y - 5, held.now, held.now);
+    held.to(1, x, y);
+    check(held.pad.slides(held.now).dragging, "a finger where a button will be drags the picture");
+    held.show(scene_of(pad_context::walking), held.now);
+    check(held.find(of(id)) && held.pad.held_controls().none() && !held.pad.holding(of(id)), "a button that comes up under a drag is held");
+    held.pad.slides(held.now);
+    held.to(1, x + 3, y);
+    check(held.pad.slides(held.now).view.right > 0, "a button that comes up under a drag ends it");
+    static_cast<void>(held.pad.lift(1, x + 3, y, held.now, held.now));
+    check(held.pad.take_taps().empty(), "a button that comes up under a drag is tapped as it lifts");
+    held.down(1, of(id));
+    held.up(1, of(id));
+    check((held.pad.take_taps() == std::vector{of(id)}) != ios::held_control(id), "and a finger that comes down on it then doesn't press it");
+  }
+}
+
+void check_hint() {
+  held_pad held{screens[3], scene_of(pad_context::walking)};
+  check(held.pad.hinted().empty(), "a hint nobody asked for shows");
+  held.pad.tell("Drag to look.");
+  check(held.pad.hinted() == "Drag to look.", "the hint doesn't show");
+  held.pad.show_more(true, held.now);
+  check(held.pad.hinted().empty(), "the hint is behind the pop-out");
+  // Everything goes on working beside the pop-out, and between its buttons nothing does.
+  held.push(1, 0, -40);
+  held.down(2, of(control_id::pistol));
+  check(held.ways() == "forward" && held.holds(control_id::pistol), "the pop-out stops the stick or FIRE");
+  held.pad.cancel(2, held.now, held.now);
+  auto const tray{*held.pad.tray()};
+  held.pad.touch(3, tray.left + tray.width / 2, tray.top + 1, held.now, held.now);
+  held.to(3, tray.left + tray.width / 2 + 60, tray.top + 1);
+  check(!held.pad.slides(held.now).dragging, "a finger between the pop-out's buttons drags the picture");
+  held.pad.cancel(3, held.now, held.now);
+  held.pad.show_more(false, held.now);
+  check(held.pad.hinted() == "Drag to look.", "the hint doesn't come back");
+  held.show(scene_of(pad_context::flight), held.now);
+  check(held.pad.hinted().empty(), "the hint on foot shows in flight");
 }
 
 void check_taps() {
@@ -288,7 +553,7 @@ void check_more() {
   held.show(scene_of(pad_context::walking), held.now);
   check(!open(), "leaving the aircraft shuts it");
   tap_more();
-  check(open() && held.find(of(control_id::rescue)) && !held.find(of(control_id::strafe_right)), "on foot it takes the inner buttons' place");
+  check(open() && held.find(of(control_id::rescue)) && held.find(of(control_id::pistol)) && held.pad.stick_shown(), "on foot it opens beside the actions and the stick");
   auto scene{scene_of(pad_context::walking)};
   scene.available.reset();
   scene.pages = false;
@@ -565,9 +830,10 @@ void check_any_fingers() {
       }
       break;
     }
-    held.pad.slides(held.now);
-    if(down.empty()) check(held.pad.held_controls().none() && !held.pad.braking() && held.pad.steered() == 0, "something is held without a finger");
-    if(held.pad.held_controls().count() > down.size()) check(false, "more is held than there are fingers");
+    auto const asked{held.pad.slides(held.now)};
+    if(down.empty()) check(held.pad.held_controls().none() && !held.pad.braking() && held.pad.steered() == 0 && !asked.dragging, "something is held without a finger");
+    // The stick may push two ways.
+    if(held.pad.held_controls().count() > down.size() + (held.pad.walked_by().touched() ? 1 : 0)) check(false, "more is held than there are fingers");
     if(failures != 0) return;
   }
   held.pad.let_go(held.now);
@@ -610,6 +876,11 @@ int main() {
   check_no_size();
   check_holding();
   check_same_number();
+  check_stick();
+  check_drag();
+  check_aiming();
+  check_coming_up();
+  check_hint();
   check_taps();
   check_more();
   check_new_layout();

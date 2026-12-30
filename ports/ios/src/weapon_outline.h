@@ -9,9 +9,14 @@ enum class weapon_drawing {
   missile,
   cannon,
   bomb,
+  // The pilot's actions, but for the pistol's, which is the guns'.
+  jump,
+  drop,
+  charge,
+  blast,
 };
 
-// A step of a weapon's drawing, each point in the button's sides from the drawing's middle, across and down.
+// A step of a weapon's or an action's drawing, each point in the button's sides from the drawing's middle, across and down.
 struct outline_step {
   enum class kind {
     move,

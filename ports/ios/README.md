@@ -61,7 +61,9 @@ the turn rate comes at about 23 degrees.
 On foot, the tilt is for walking rather than flying. Stepping out of an
 aircraft makes how far back you hold the phone then the centre, so you can tilt
 it back however suits walking; **LEVEL** centres it again. Climbing into an
-aircraft takes the centre afresh in the same way, for flying.
+aircraft takes the centre afresh in the same way, for flying. You can also turn
+and look by dragging a finger on the picture ([Buttons](#buttons)), instead of
+tilting or together with it.
 
 Tilt the phone to a side and hold it there, and you keep turning that way: more
 tilt turns you faster, and back to level you stop. You never have to turn round
@@ -158,12 +160,20 @@ has moved the view since the last centre, tumble or swing, and otherwise levels
 it. Fast forward walks you faster, but turns you and looks about no faster.
 
 Tilting the top towards you looks up and away from you looks down, as far as
-you hold it: 2 degrees of view for each degree of tilt beyond the 2 that do
+you hold it: 2 degrees of view for each degree of tilt beyond the 5 that do
 nothing, up to the game's limit of nearly straight up or down. The view stays
 where it is while you hold the phone still, and comes back level, or to where
-the keys left it, when you bring the phone back to level. **▲** and **▼** walk
-forward and back. The sensitivity below scales the tilt's turn and look as it does
-the stick.
+the keys or a finger left it, when you bring the phone back to the middle. The
+sensitivity below scales the tilt's turn and look as it does the stick.
+
+That middle isn't how you held the phone at the moment you stepped out, with a
+thumb just pressing **EJECT**, but how you hold it once you have settled: the
+median of the third to the fifth second after that. Until then the view stays
+level, and after it until the phone has come near the middle, so that it never
+jumps. If you hold the phone elsewhere by then, as when you have sat up, it takes
+that hold as the middle instead, once you have kept it steady for 3 seconds.
+**LEVEL** makes how you hold the phone the middle at once, at any time. Turning
+has no such wait: it is measured from true level, as before.
 
 A controller's left stick on foot works as before, as a mouse does on the PC:
 it turns you, and looks up and down at a rate, through the original's joystick
@@ -222,14 +232,12 @@ pages names a key unless a keyboard is connected.
 ### Buttons
 
 Every control in the game's key bindings is on the screen but the stick's pitch
-and roll, which the tilt flies, and turning and looking up and down on foot,
-which the tilt does too; so are the mission, score and help pages.
+and roll, which the tilt flies; so are the mission, score and help pages.
 They are laid out for flying and for walking: the buttons change when you leave
 the aircraft or climb into one, and show only the controls that work there. The
-ones used most are on the screen; **MORE** opens a pop-out of the rest, which
-on foot takes the place of the inner buttons while it is open, and closes it
-again, as does leaving the aircraft or climbing into one. In flight it opens
-between the controls, which all still work. Over the map the only control left
+ones used most are on the screen; **MORE** opens a pop-out of the rest between
+them, while they all still work, and closes it
+again, as does leaving the aircraft or climbing into one. Over the map the only control left
 is **MAP**, in the pop-out, which closes it, as only its key does there;
 **MENU** there is the Escape key, which closes the map too. The buttons
 stay off the gauges, standing above them where the panel is as wide as the
@@ -283,7 +291,8 @@ as nothing then limits them. At nought the button dims.
 
 On an iPhone you feel a light tap at each ninth of the throttle, as the brakes
 go on and off, and as you press a weapon; iPads can't do that. VoiceOver names
-every control, and swiping up or down on the throttle moves it by a ninth.
+every control, and swiping up or down on the throttle moves it by a ninth. On foot
+the stick is four buttons to it, each of which walks for a moment.
 
 A call, a system gesture, the menu, folding the iPhone Duo, or leaving the
 aircraft lets go of everything you were holding: the brakes, the rudder and
@@ -296,22 +305,44 @@ mirror), **PANEL** (shows the cockpit), **MAP**, **RADIO** (radio messages),
 (sound effects), each but ROCKET and EJECT lit while on; and **MISSION**,
 **SCORE** and **HELP**, the pages the keyboard's F2, F3 and F4 show.
 
-On foot:
+On foot, a round thumb stick is at the left thumb, round buttons are at the
+right, and the rest is the same row along the top:
 
-| Button | Where | Does |
+| Control | Where | Does |
 | --- | --- | --- |
-| LEVEL | top left | recentres the tilt |
-| ▲ / ▼ | left | walk forward and back while held |
-| ◀ / ▶ | either side of ▼ | strafe left and right while held |
-| FIRE | right, bottom, tall | the pistol while held |
-| JUMP | above FIRE | jumps while held |
-| DROP | left of FIRE | drops through a platform while held |
-| PLANT | above DROP | plants a charge |
-| BOOM | above PLANT | detonates the charges |
+| Stick | left, bottom | walks the way you push it: forward, back, to either side or between |
+| The picture | anywhere no control is | drag it to turn and to look up and down |
+| FIRE | right, bottom, the largest | the pistol while held; move that finger to aim |
+| JUMP | left of FIRE | jumps while held |
+| PLANT | above FIRE | plants the charge you carry, and is dim once you have none |
+| BOOM | above PLANT | detonates the charge; there only while one you planted waits |
+| DROP | up and left of FIRE | drops through what you stand on while held; there only while you stand on something |
+| LEVEL | top left | recentres the tilt, and levels the view |
 | VIEW | top right | your own eyes or the camera behind you |
 | MENU | top right | the game's menu, which pauses |
 | FAST | top, middle | fast forward while held: you walk quicker, but turn and look no faster |
 | MORE | top, middle | opens and closes the pop-out |
+
+The **stick** starts wherever your thumb lands in the lower left corner, so there
+is no need to find its middle. There is one walking speed, however far you push
+it, and you stop as you let go.
+
+**Dragging** turns you to the right as your finger goes right, and looks up as it
+goes up: a drag across half the screen turns you by 135 degrees, and as far for each
+point up or down. The view stays where your finger leaves it. The first few points
+do nothing, so a finger that only rests there doesn't turn you. A finger keeps to
+what it went down on: one that began on the picture presses no button it passes
+over, even one that comes up under it, and one that began on the stick or a button
+turns nothing. Only **FIRE**'s also turns and looks as it moves, and goes on firing.
+A second finger on the picture waits until the first has gone.
+
+The tilt turns you while you drag, and the two add up. Up and down, the finger has
+the view while it drags; from there the tilt then moves it on, until **LEVEL**
+levels it. The arrow keys go before a finger, which can't move the view up and
+down while one of them does.
+
+On the first few walks a line under the row says how to turn, until you have
+turned by about 15 degrees either way of doing it; then it is gone for good.
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
@@ -395,7 +426,7 @@ sent either.
   key such as `enter`, `any` on a page any key
   leaves, or `none`; and each drag, with the rows it scrolled;
 - each on-screen button pressed, by name, and how long it was held: a game
-  control by the control's name, such as `forward`, `gun` or `parachute`,
+  control by the control's name, such as `jump`, `gun` or `parachute`,
   those in MORE's pop-out too, and the rest by theirs, such as `more`,
   `level`, `view` or `ok`; the session's first lines list every button the pad
   may show and those in the pop-out;
@@ -407,6 +438,14 @@ sent either.
   on the throttle are written the same way, as held for no time. Builds before
   GEN-262 had buttons there, and recorded their presses as `throttle_up`,
   `throttle_down`, `brakes`, `rudder_left` and `rudder_right`;
+- each finger on the `stick` on foot, as `slide` too: how long it was there and
+  how long it pushed `forward`, `back`, `left` and `right`, in seconds; and each
+  that dragged the picture, as `drag`: how far it turned the view each way, there
+  and back counted, in degrees, and for how long. Builds before GEN-285 had
+  buttons for walking, and recorded their presses as `forward`, `backward`,
+  `strafe_left` and `strafe_right`;
+- the line that says how to turn on foot, as `hint`: on how many walks it has
+  shown, all 5 once it isn't needed any more, and whether it shows now;
 - the tilt's centre each time it is taken,
   with the attitude, the quarter turns the screen is mounted at and why:
   `flight`, a flight's start, `level`, **LEVEL**, `stepped_out`, leaving an
@@ -416,7 +455,8 @@ sent either.
   the seconds away, or since **LEVEL** if pressed meanwhile; and, as a session
   begins with a centre already in force, as one does after a longer absence,
   that centre as `carried`, with why it was taken, each with `lean`, in
-  degrees, clockwise positive, while a lean **LEVEL** took is kept; the screen
+  degrees, clockwise positive, while a lean **LEVEL** took is kept; on foot the
+  view's `middle` as it is taken, with its `pitch` from that centre; the screen
   turning over; the stick the tilt or a controller gives, once a second, as the
   game's stick values, the tilt's as flown, after its steadying; on foot, where
   the tilt walks rather than flies, once a second instead, how far the
@@ -426,12 +466,14 @@ sent either.
   how far the device swung about the vertical, positive clockwise from above, so
   that the right side pushed away is negative, and `lean_turn` and `swing_turn`,
   how far the pilot turned by the lean and by what the swing added to it, positive
-  to the right; and, as `by`, what has turned the pilot: `key`, `tilt`, `key+tilt`
-  or `none`,
-  but for the part of a second in which a walk ends; where a key turned the pilot
-  while no tilt walks them, as with tilt off or a controller connected,
-  `source=none by=key` alone, what the tilt turned them since its last line
-  waiting for its next; each time the tilt starts or stops turning the pilot on
+  to the right; where a finger dragged the picture, `drag_turn` and `drag_look`, how
+  far it turned the pilot and the view, positive to the right and up; and, as `by`,
+  what has turned the pilot: `key`, `drag`, `tilt`, those of them that did with a `+`
+  between, or `none`,
+  but for the part of a second in which a walk ends; where a key or a finger turned
+  the pilot while no tilt walks them, as with tilt off or a controller connected,
+  `source=none` with those two and `by` alone, what the tilt turned them since its
+  last line waiting for its next; each time the tilt starts or stops turning the pilot on
   foot, or turns them to the other side, a `turn` line, a quarter of a second or
   more after the last: the `side`, `left`, `right` or `none`, the `rate` in
   degrees a second and the `lean` in degrees, both positive to the right, the
@@ -743,7 +785,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
 | `--tell-taps` | prints the page shown and all there is to tap, each with its place in points, whenever that changes |
-| `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on |
+| `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on; on foot, either pushes the stick forward and shows every action's button and the hint |
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
@@ -767,7 +809,8 @@ sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,
 screenshots of the buttons in the main menu, before a flight and with one
-paused, in flight and on foot, and on the iPhone and the iPad with the flight
+paused, in flight and on foot, there also with every action's button and the
+stick in use, and on the iPhone and the iPad with the flight
 sliders in use. The Duo's are taken folded,
 and again unfolded by [devicehubctl](https://github.com/ChrisThoma/devicehubctl),
 which `DEVICEHUBCTL` names, as `simctl` has no way to unfold it. CI builds it

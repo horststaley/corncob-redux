@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -44,12 +45,21 @@ struct tilt_moment {
 // next flight, a pause of a minute or more, or LEVEL again. The device's swing about the vertical has a
 // centre of its own, which tilt_walk_step keeps, and which starts where the device is at a new centre, when the screen turns
 // over and after more than a second without readings.
+//
+// The view on foot has a middle of its own, as a centre is often taken from a hold in motion, with a thumb just pressing EJECT:
+// the median of how the device is held from two seconds after that to five, a pause between them starting it again. Until the
+// device has then come near it the view stays level, so that it never jumps; and a hold elsewhere that is steady for as long, as
+// of a player who has since sat up, is the middle instead. LEVEL's middle is the hold it takes, at once.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.
   static double constexpr long_pause{60.0};
   // Degrees of lean to a side beyond which LEVEL's is how the player lies, rather than a bank or a careless hold.
   static double constexpr least_lean{12.0};
+
+  // Seconds after a new centre until the view's middle is taken, and the last seconds before that it is taken from.
+  static double constexpr settles_by{5.0};
+  static double constexpr settles_over{3.0};
 
   // LEVEL was pressed at now, in flight or in its map: the next reading is from the attitude then held, and a pause
   // counts as long from then.
@@ -83,6 +93,14 @@ private:
   tilt_steady swing_steady{};                                                  // The swing's steadying, on the roll's angle,
   double swing_waiting{0};                                                     // and what that hasn't yet let through, in radians.
   tilt_swing swing{};                                                          // How the device has swung on foot, as tilt_walk_step has it.
+  struct pitch_held {
+    double at;
+    double pitch;
+  };
+  std::deque<pitch_held> settling;                                             // The last pitches held, for the view's middle,
+  std::optional<double> settling_since;                                        // since when, none before the first reading,
+  std::optional<double> middle;                                                // the middle once settled, in radians,
+  bool looks{false};                                                           // and whether the device has come near it.
   double walked_at{0};                                                         // When the tilt on foot was last worked out.
   double sampled_at{0};                                                        // When the last sample read was measured.
   double last_read{0};                                                         // When the tilt was last asked for,
@@ -103,6 +121,8 @@ private:
   // Adds to the reading how far the device swung since the last sample, since seconds before this one, and the tilt to a side
   // that makes with its deflection.
   void walk(tilt_reading &reading, motion_sample const &sample, double since, double now);
+  // Gives the reading the view's middle, settling it first.
+  void settle(tilt_reading &reading, double now);
   // Takes the centre due from the attitude held, in the axes of the screen as mounted.
   void take(tilt_vec3 const &held, tilt_screen const &screen);
   // A cause as a session's lines name it.

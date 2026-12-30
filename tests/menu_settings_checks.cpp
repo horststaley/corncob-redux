@@ -857,11 +857,12 @@ void check_pad_words() {
   }};
   std::set<std::string> names;
   for(auto const &weapon : ios::pad_weapons) names.insert(weapon.label);
+  for(auto const &action : ios::pad_actions) names.insert(action.label);
   for(auto const context : {ios::pad_context::flight, ios::pad_context::walking}) {
     ios::pad pad;
     pad.resize(1210, 834, {0, 24, 1210, 790}, 0);
     pad.show({.context{context}, .sensitivity{}, .available{ios::control_set{}.set()}, .lit{}, .pages{true}, .gauges{}}, 0);
-    // The pop-out stands in place of some.
+    // With the pop-out's too.
     for(bool const open : {false, true}) {
       pad.show_more(open, 0);
       for(auto const &key : pad.keys()) {

@@ -213,6 +213,69 @@ void set_ground(UILabel *const label, UIColor *const colour) {
 
 @end
 
+@implementation CorncobStickView {
+  UIView *knob;
+  NSArray<UIImageView *> *arrows;                                              // Up, right, down and left.
+  CGPoint rest;                                                                // The ring's middle while no thumb is on it.
+  std::optional<corncob::ios::thumb_stick::offset> shown_centre;
+  corncob::ios::thumb_stick::offset shown_knob;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+  if((self = [super initWithFrame:frame])) {
+    self.userInteractionEnabled = NO;
+    self.backgroundColor = shade();
+    edge(self.layer);
+    UIImageSymbolConfiguration *const bold{[UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightBold]};
+    NSMutableArray<UIImageView *> *const made{[NSMutableArray new]};
+    for(NSString *name in @[@"chevron.up", @"chevron.right", @"chevron.down", @"chevron.left"]) {
+      UIImageView *const arrow{[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:name withConfiguration:bold]]};
+      arrow.tintColor = UIColor.whiteColor;
+      arrow.contentMode = UIViewContentModeCenter;
+      [self addSubview:arrow];
+      [made addObject:arrow];
+    }
+    arrows = made;
+    knob = [UIView new];
+    knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
+    [self addSubview:knob];
+  }
+  return self;
+}
+
+- (void)place:(corncob::ios::menu_place const &)place {
+  CGFloat const side{place.width};
+  [self.layer removeAllAnimations];
+  rest = CGPointMake(place.left + side / 2, place.top + side / 2);
+  self.bounds = CGRectMake(0, 0, side, side);
+  self.center = shown_centre ? CGPointMake(shown_centre->x, shown_centre->y) : rest;
+  self.layer.cornerRadius = side / 2;
+  CGFloat const arrow{side * 0.24};
+  CGFloat const middle{(side - arrow) / 2};
+  arrows[0].frame = CGRectMake(middle, 0, arrow, arrow);
+  arrows[1].frame = CGRectMake(side - arrow, middle, arrow, arrow);
+  arrows[2].frame = CGRectMake(middle, side - arrow, arrow, arrow);
+  arrows[3].frame = CGRectMake(0, middle, arrow, arrow);
+  knob.bounds = CGRectMake(0, 0, side * 0.42, side * 0.42);
+  knob.layer.cornerRadius = side * 0.21;
+  move_knob(knob, CGPointMake(side / 2 + shown_knob.x, side / 2 + shown_knob.y), false);
+}
+
+- (void)showCentre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved {
+  bool const held{centre.has_value()};
+  bool const stays{held == shown_centre.has_value() && (!held || (centre->x == shown_centre->x && centre->y == shown_centre->y))};
+  if(stays && moved.x == shown_knob.x && moved.y == shown_knob.y) return;
+  if(held != shown_centre.has_value()) knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:held ? 1.0 : 0.88];
+  // The ring goes to the thumb at once, and springs back with the knob.
+  if(!stays) move_knob(self, held ? CGPointMake(centre->x, centre->y) : rest, !held);
+  shown_centre = centre;
+  shown_knob = moved;
+  CGFloat const middle{self.bounds.size.width / 2};
+  move_knob(knob, CGPointMake(middle + moved.x, middle + moved.y), !held);
+}
+
+@end
+
 @implementation CorncobWeaponView {
   weapon_drawing drawing;
   CALayer *ring;                                                               // Its edge, not the view's own, which would be drawn over the count.
@@ -283,12 +346,12 @@ void set_ground(UILabel *const label, UIColor *const colour) {
 - (void)showReady:(std::optional<unsigned int>)ready {
   if(ready == shown_ready) return;
   shown_ready = ready;
-  count.hidden = !ready;
+  count.hidden = !ready || drawing == weapon_drawing::charge;                  // The one charge there is, or none, needs no number.
   if(ready) count.text = [NSString stringWithFormat:@"%u", *ready];
   self.alpha = ready && *ready == 0 ? 0.4 : 1.0;
 }
 
-// The weapon's drawing in a button so big.
+// The drawing in a button so big.
 - (UIBezierPath *)outline:(CGFloat)side {
   auto at{[side](corncob::ios::outline_step::point const point){
     return CGPointMake(side * corncob::ios::outline_middle.x + point.x * side, side * corncob::ios::outline_middle.y + point.y * side);

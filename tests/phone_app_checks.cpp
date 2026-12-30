@@ -569,6 +569,128 @@ void check_tilt(std::filesystem::path const &within) {
   check(run.app->runs(), "nor does none");
 }
 
+// The value of a field in the last line of a kind in a session's text, or none.
+std::string last_field(std::string const &text, std::string const &kind, std::string const &name) {
+  std::string found;
+  std::istringstream lines{text};
+  std::regex const wanted{" " + kind + " (?:.* )?" + name + "=([^ ]*)"};
+  for(std::string line; std::getline(lines, line);) {
+    if(std::smatch field; std::regex_search(line, field, wanted)) found = field[1];
+  }
+  return found;
+}
+
+void check_on_foot(std::filesystem::path const &within) {
+  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard does both still, with and
+  /// without the tilt; the charge is planted, set off once from a way off, and not shown when there is none
+  for(bool const tilting : {false, true}) {
+    running run{within, tilting ? "on-foot-tilting" : "on-foot", parked};
+    std::string const with{tilting ? ", tilt on" : ", tilt off"};
+    double back{40};
+    auto steps{[&](int const count){
+      for(int each{0}; each < count; ++each) {
+        if(tilting) run.phone.held = held_at(0, back, run.phone.now);
+        run.step();
+      }
+    }};
+    auto heading{[&]{
+      steps(125);                                                              // Until the next line.
+      auto const said{last_field(run.session_text(), "pilot", "heading")};
+      return said.empty() ? -1000.0 : std::stod(said);
+    }};
+    for(int wait{0}; wait != 600 && !run.flying(); ++wait) steps(1);
+    // Past the radio's welcome, and out, which gives the pilot a charge.
+    for(int wait{0}; wait != 30; ++wait) {
+      steps(10);
+      if(!run.flying()) run.app->press(keys::enter);
+    }
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::eject});
+    steps(3);
+    check(run.walking() && run.pad.stick_shown(), "stepping out doesn't bring the stick" + with);
+    check(run.pad.hinted() == (tilting ? "Drag to look. Or tilt to turn." : "Drag to look."), "the hint says what turns: " + std::string{run.pad.hinted()} + with);
+    check(run.phone.settings["walkingHints"] == 1, "its first walk is counted");
+    // Past the radio's welcome.
+    for(int wait{0}; wait != 60; ++wait) {
+      steps(10);
+      if(!run.walking()) run.app->press(keys::enter);
+    }
+    check(run.walking() && run.phone.settings["walkingHints"] == 1 && !run.pad.hinted().empty(), "a radio message is another walk, or ends the hint" + with);
+    double const facing{heading()};
+    // Across a quarter of the screen: 67.5 degrees.
+    run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 406 + 211, 180, run.phone.now, run.phone.now);
+    steps(1);
+    check(run.phone.frame.dragged > 67 && run.phone.frame.dragged < 68, std::format("a drag of a quarter of the screen turns {:.1f}{}", run.phone.frame.dragged, with));
+    check(run.pad.hinted().empty() && run.phone.settings["walkingHints"] == 5, "the hint isn't gone for good" + with);
+    static_cast<void>(run.pad.lift(1, 617, 180, run.phone.now, run.phone.now));
+    double const turned{std::remainder(heading() - facing, 360.0)};
+    check(std::abs(turned - 67.5) < 0.6, std::format("a drag to the right turned the compass {:+.1f}{}", turned, with));
+    auto const text{run.session_text()};
+    check(last_field(text, "walk", "source") == (tilting ? "tilt" : "none"), "the walk is told by its tilt: " + last_field(text, "walk", "source") + with);
+    check(text.contains("drag_turn=67.") && text.contains(" by=drag") && text.contains("slide control=drag left=0 right=68 up=0 down=0"), "the drag is recorded" + with);
+    check(text.contains("hint walks=1 shown=1") && text.contains("hint walks=5 shown=0"), "so is the hint" + with);
+    // The keys of a hardware keyboard, alone and with a finger.
+    run.phone.keyboard_connected = true;
+    double const by_keys{heading()};
+    run.app->key(keys::right, key_action::press, 0, 0, false);
+    steps(60);
+    run.app->key(keys::right, key_action::release, 0, 0, false);
+    double const keyed{std::remainder(heading() - by_keys, 360.0)};
+    check(std::abs(keyed - 90) < 4, std::format("a second of the right arrow turned {:+.1f}{}", keyed, with));
+    check(last_field(run.session_text(), "walk", "by") != "drag" && run.session_text().contains(" by=key"), "a key's turn is told as one" + with);
+    // The charge: PLANT, away from it by the stick, and BOOM, which wasn't there before.
+    ios::pad_tap constexpr plant{pad_button::control, control_id::charge};
+    ios::pad_tap constexpr boom{pad_button::control, control_id::detonate};
+    check(run.find(plant) && !run.find(boom) && !run.find({pad_button::control, control_id::drop_through}), "BOOM or DROP shows with nothing to do" + with);
+    check(run.pad.ready(control_id::charge) == 1u, "a charge isn't ready" + with);
+    run.tap(plant);
+    steps(3);
+    check(run.pad.ready(control_id::charge) == 0u && run.find(plant) && run.find(boom), "a planted charge doesn't bring BOOM up" + with);
+    auto const &ring{run.pad.walking()->stick};
+    run.pad.touch(2, ring.left + ring.width / 2, ring.top + ring.height / 2, run.phone.now, run.phone.now);
+    run.pad.move(2, ring.left + ring.width / 2, ring.top + 5, run.phone.now, run.phone.now);
+    run.down(3, {pad_button::control, control_id::pistol});
+    steps(60 * 12);
+    check(run.walking() && run.pad.walked_by().push().forward && run.pad.holding({pad_button::control, control_id::pistol}), "it doesn't walk and fire on" + with);
+    static_cast<void>(run.pad.lift(2, 0, 0, run.phone.now, run.phone.now));
+    run.pad.cancel(3, run.phone.now, run.phone.now);
+    check(run.find(boom) != nullptr, "BOOM has gone before the charge" + with);
+    run.tap(boom);
+    steps(30);
+    check(run.walking() && !run.find(boom), "a pilot who has walked away sets the charge off, and BOOM goes" + with);
+  }
+}
+
+void check_stepping_out(std::filesystem::path const &within) {
+  /// Out of the aircraft with fingers on its controls: none of them walks, turns or fires, and the pilot's own work at once
+  running run{within, "stepping-out", parked};
+  check(run.until([&]{return run.flying() && !run.walking();}), "a parked flight starts");
+  run.steps(10);
+  auto const &places{*run.pad.flying()};
+  run.pad.touch(1, places.throttle.left + 5, places.idle - 60, run.phone.now, run.phone.now);
+  run.down(2, {pad_button::control, control_id::gun});
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  check(run.until([&]{return run.walking();}, 2), "EJECT steps out");
+  run.pad.move(1, 300, 100, run.phone.now, run.phone.now);
+  run.pad.move(2, 500, 100, run.phone.now, run.phone.now);
+  run.steps(2);
+  check(run.pad.held_controls().none() && run.phone.frame.dragged == 0 && !run.pad.walked_by().touched() && !run.pad.tray(), "a finger from the aircraft walks, turns or fires");
+  check(run.pad.stick_shown() && run.find({pad_button::control, control_id::pistol}) && !run.pad.throttle_shown() && !run.pad.hinted().empty(), "the controls on foot aren't there");
+  run.pad.touch(3, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(3, 440, 180, run.phone.now, run.phone.now);
+  run.steps(1);
+  check(run.phone.frame.dragged > 5, "a finger doesn't turn the pilot at once");
+  // Paused under the finger, nothing goes on.
+  run.app->press(keys::escape);
+  run.steps(3);
+  run.pad.move(3, 600, 180, run.phone.now, run.phone.now);
+  run.app->press(keys::escape);
+  check(run.until([&]{return run.walking();}, 2) && run.phone.frame.dragged == 0, "a finger goes on turning after a pause");
+}
+
 void check_settings(std::filesystem::path const &within) {
   /// The menus' buttons that change a setting keep it, and the next run has it
   running run{within, "settings", {"--skip-intro"}};
@@ -1001,6 +1123,8 @@ int main(int const argc, char *const argv[]) {
     check_sharpness(within);
     check_absence(within);
     check_tilt(within);
+    check_on_foot(within);
+    check_stepping_out(within);
     check_settings(within);
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);
