@@ -1124,15 +1124,13 @@ void check_next(workshop const &shop) {
 corncob::graphics::menu_screen constexpr phone_screen{.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}};
 
 void check_second_taps(workshop const &shop) {
-  /// A second tap where the first led to a question about what can't be undone doesn't answer it
-  auto all{scenarios()};
-  all.push_back({"the new paused menu", "pilots", [](menus &shown){shown.front.begin_flight(); shown.front.show_menu();}, interface_page::menu, {}});
-  all.push_back({"the dead to bring back", "dead", typed("pe"), interface_page::pilots, {}});
-  all.push_back({"the dead to put on duty", "dead", typed("pa"), interface_page::pilots, {}});
-  int asked{0};
-  for(bool const fingers : {false, true}) {
-    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu", "the dead to bring back", "the dead to put on duty", "scores to delete", "pilots to delete"}) {
-      auto const &chosen{*std::ranges::find(all, std::string_view{name}, &scenario::name)};
+  /// A second tap where the first led to a question about what can't be undone doesn't answer it: on the lists where the
+  /// answer comes up under the finger. The other questions' answers are tapped too early in check_waiting
+  auto const all{scenarios()};
+  for(std::string_view const name : {"the new scores to delete", "the new pilots to delete", "scores to delete"}) {
+    auto const &chosen{*std::ranges::find(all, name, &scenario::name)};
+    int answers{0};                                                            // Second taps that were on the answer.
+    for(bool const fingers : {false, true}) {
       if(fingers && chosen.original) continue;
       auto open{[&]{
         auto shown{shop.open(chosen, "one", false)};
@@ -1154,19 +1152,22 @@ void check_second_taps(workshop const &shop) {
           }};
           touch.frame(0);
           tap(2);
-          if(!std::set{interface_page::score_delete_confirmation, interface_page::pilot_delete, interface_page::completed_theatre, interface_page::quit_confirmation, interface_page::pilot_resurrect, interface_page::unavailable_pilot}.contains(front.current_page())) continue;
-          ++asked;
+          auto const question{front.current_page()};
+          if(question != interface_page::score_delete_confirmation && question != interface_page::pilot_delete) continue;
           auto const before{files_in(shown->folder)};
           shown->draw();
+          if(std::ranges::any_of(front.tappable(), [&](game::menu_spot const &there){
+            return name_of(there.act) == "enter" && at.x >= there.left && at.x < there.right && at.y >= there.top && at.y < there.bottom;
+          })) ++answers;
           touch.frame(2.1);
           tap(2.4);
           tap(2.65);
-          check(files_in(shown->folder) == before && !front.take_finish(), std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
+          check(files_in(shown->folder) == before, std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
         }
       }
     }
+    check(answers != 0, std::format("no second tap on {} is on the answer", name));
   }
-  check(asked >= 40, std::format("only {} taps led to a question", asked));
 }
 
 void check_waiting(workshop const &shop) {
