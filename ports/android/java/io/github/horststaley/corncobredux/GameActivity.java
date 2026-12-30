@@ -113,7 +113,7 @@ public final class GameActivity extends Activity
     screen.addView(notice, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
     setContentView(screen);
 
-    if (latest != null) latest.runs = false;
+    if (latest != null) latest.end();
     latest = this;
     String problem = make();
     if (problem != null) {
@@ -213,13 +213,20 @@ public final class GameActivity extends Activity
     Game.state("background");
   }
 
+  /** The game has ended or failed, or a newer activity has it: this one keeps neither the sensors nor the sound from other apps. */
+  private void end() {
+    runs = false;
+    sensors.unregisterListener(this);
+    if (focus != null) audio.abandonAudioFocusRequest(focus);
+  }
+
   @Override protected void onDestroy() {
     super.onDestroy();
     stopFrames();
     handler.removeCallbacksAndMessages(null);
     getSystemService(DisplayManager.class).unregisterDisplayListener(this);
     getSystemService(InputManager.class).unregisterInputDeviceListener(this);
-    runs = false;
+    end();
     if (latest != this) return;
     latest = null;
     try {
@@ -341,7 +348,7 @@ public final class GameActivity extends Activity
 
   @Override public void doFrame(long nanoseconds) {
     framed = false;
-    if (runs && !Game.frame(nanoseconds)) runs = false;
+    if (runs && !Game.frame(nanoseconds)) end();
     nextFrame();
   }
 
@@ -524,7 +531,7 @@ public final class GameActivity extends Activity
   /** The game can't start. */
   void failed(String reason) {
     handler.post(() -> {
-      runs = false;
+      end();
       showProblem("Corncob Redux cannot start", reason);
     });
   }
