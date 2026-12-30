@@ -25,6 +25,10 @@ unsigned int first_objectives(std::string_view const name) {
   if(found == counted.end()) found = counted.emplace(name, resources::survey_airfield(world::load_theatre(name), world::airfield_count).objectives).first;
   return found->second;
 }
+bool stands_close(int const facts, int const about, int const room) {
+  /// On a low screen the lines beside a list stand closer together, clear of the buttons below them
+  return 40 + facts * 18 + about * 16 > room;
+}
 std::vector<std::string> briefing_lines(std::string_view const name, size_t const width, size_t const count) {
   /// The briefing's opening, without its title and marks of emphasis, wrapped to the page
   auto const bytes{world::theatre_briefing(name)};
@@ -272,7 +276,11 @@ front_end::page_detail front_end::detail_of_list(size_t const columns, int const
   /// What stands beside the list on the one chosen, in lines of so many letters and as many of them as there is room for
   unsigned int const chosen{chosen_mission()};
   page_detail told;
-  auto story{[&](std::string_view const world){told.about = briefing_lines(world, columns, static_cast<size_t>(std::max((room - static_cast<int>(told.facts.size()) * 18) / 16, 1)));}};
+  auto story{[&](std::string_view const world){
+    int const facts{static_cast<int>(told.facts.size())};
+    int const lines{stands_close(facts, 1, room) ? (room - 34) / 15 - facts : (room - 44 - facts * 18) / 16};
+    told.about = briefing_lines(world, columns, static_cast<size_t>(std::max(lines, 1)));
+  }};
   auto record{[&](pilot_record const &of){
     auto const career{of.career()};
     auto const peaks{of.individual_records()};
@@ -363,20 +371,21 @@ void front_end::draw_detail(graphics::page_canvas &canvas, graphics::page_canvas
   int const first{panel.bottom - 8 - page_screen.tall(44, 26)};
   int const others_foot{first - 6};
   int const others{others_foot - page_screen.tall(40, 22)};
-  int y{panel.top + 44};
-  auto const told{detail_of_list(static_cast<size_t>(columns), others - y)};
+  int const room{others - panel.top};
+  auto const told{detail_of_list(static_cast<size_t>(columns), room)};
   // Larger where there is no story to leave room for.
   bool const large{roomy() && told.about.empty()};
-  if(large) y += 6;
+  bool const close{!told.about.empty() && stands_close(static_cast<int>(told.facts.size()), static_cast<int>(told.about.size()), room)};
+  int y{panel.top + (large ? 50 : close ? 41 : 44)};
   canvas.text(inner, panel.top + 20, told.title.substr(0, static_cast<size_t>(columns)), large && fits(told.title, page_canvas::size::title) ? page_canvas::size::title : fits(told.title, label) ? label : small, page_canvas::white);
   for(auto const &fact : told.facts) {
     canvas.text(inner, y, fact, large && fits(fact, label) ? label : small, page_canvas::cyan);
-    y += large ? 26 : 18;
+    y += large ? 26 : close ? 15 : 18;
   }
-  y += 4;
+  if(!close) y += 4;
   for(auto const &words : told.about) {
     canvas.text(inner, y, words, small, page_canvas::grey);
-    y += 16;
+    y += close ? 15 : 16;
   }
   bool const on_buttons{page == interface_page::mission};
   auto button{[&](page_canvas::box const &area, unsigned int const index){
