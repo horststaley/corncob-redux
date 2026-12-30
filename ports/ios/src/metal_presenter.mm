@@ -18,10 +18,11 @@ struct present_uniforms {
 
 } // anonymous namespace
 
-metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer) :
+metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer, metal::chip_watch *const watch) :
   device{device},
   queue{queue},
   layer{layer},
+  watch{watch},
   in_flight{dispatch_semaphore_create(3)} {
   layer.device = device;
   layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -70,8 +71,9 @@ id<MTLTexture> metal_presenter::upload(std::array<id<MTLTexture>, 3> &textures, 
 bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
                               render::framebuffer const *const readout, frame_area const &area, bool const fills) {
   @autoreleasepool {
-    // The textures written now were last shown three frames ago, which the GPU must be done with.
-    dispatch_semaphore_wait(in_flight, DISPATCH_TIME_FOREVER);
+    // The textures written now were last shown three frames ago, which the GPU must be done with: if it isn't in time, they
+    // are left alone and the frame is dropped.
+    if(!metal::wait_for_chip(in_flight, watch, "screen")) return false;
     // The wait for the GPU counts as the swap, which on the desktop waits for it.
     render::mark_frame(render::frame_part::swap);
     id<MTLTexture> shown{texture};
@@ -92,9 +94,12 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     }
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
+    std::shared_ptr<metal::chip_watch::counter> const count{watch->expect()};
     [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+      ++*count;
       dispatch_semaphore_signal(signalled);
     }];
+    // Waits for one, but for a second at most, as a layer does unless told otherwise (allowsNextDrawableTimeout).
     id<CAMetalDrawable> const drawable{[layer nextDrawable]};
     bool const presenting{drawable && shown && size.width != 0 && size.height != 0};
     if(presenting) {

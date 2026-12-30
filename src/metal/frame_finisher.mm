@@ -406,7 +406,7 @@ void frame_finisher::finish(id<MTLCommandBuffer> const commands, upload_arena &a
   }
 }
 
-void frame_finisher::read(id<MTLCommandQueue> const queue, render::framebuffer &output) {
+bool frame_finisher::read(id<MTLCommandQueue> const queue, render::framebuffer &output, chip_watch *const watch, failure_note &failures) {
   if(frame.width == 0 || frame.height == 0) throw std::runtime_error{"the GPU has no finished frame to read back"};
   output.width = frame.width;
   output.height = frame.height;
@@ -419,10 +419,11 @@ void frame_finisher::read(id<MTLCommandQueue> const queue, render::framebuffer &
   [blit copyFromTexture:composed sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0) sourceSize:MTLSizeMake(frame.width, frame.height, 1) toBuffer:staging
       destinationOffset:0 destinationBytesPerRow:row_bytes destinationBytesPerImage:row_bytes * frame.height];
   [blit endEncoding];
-  [commands commit];
-  [commands waitUntilCompleted];
+  failures.watch(commands, "reading the finished frame back");
+  if(!commit_and_wait(commands, watch, "readback")) return false;
   if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{"the Metal renderer failed reading the finished frame back: " + describe(commands.error)};
   std::memcpy(output.pixels.data(), staging.contents, row_bytes * frame.height);
+  return true;
 }
 
 } // namespace corncob::metal

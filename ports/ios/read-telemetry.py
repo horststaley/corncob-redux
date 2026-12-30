@@ -390,6 +390,11 @@ def summarise(session):
         print(f"  in low power mode for {duration(power['1'])}")
     memory = session.kind("memory")
     print(f"  {len(memory)} memory warnings" + (f", the last with {memory[-1][1].get('available_mb')} MB left" if memory else ""))
+    for seconds, fields in session.kind("chip"):
+        if fields.get("state") == "late":
+            print(f"  {seconds:9.1f} s  the graphics chip fell behind: the wait for {fields.get('wait')} ran out after {fields.get('waited')} s")
+        else:
+            print(f"  {seconds:9.1f} s  the graphics chip came back, {fields.get('after')} s after that")
     states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]
     away = 0.0
     left = None

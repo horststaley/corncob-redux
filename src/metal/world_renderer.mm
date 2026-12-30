@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include "gpu/view_geometry.h"
 #include "graphics/full_colour.h"
 #include "metal/metal_support.h"
@@ -158,7 +159,9 @@ struct world_renderer::state {
   bool fetch{true};                                                            // Whether a fragment may read its target: see world_shaders.metal.
   std::map<pipeline_key, id<MTLRenderPipelineState>> pipelines;
   std::array<id<MTLDepthStencilState>, 4> depth_states{};
+  chip_watch *watch;
   upload_arena arena;
+  bool dropped{false};                                                         // Whether a wait ran out, for take_dropped.
   // What the view being drawn draws, uploaded before the next is gathered: kept only for its room, until the size changes.
   gpu::view_geometry geometry;
   failure_note failures;
@@ -189,7 +192,7 @@ struct world_renderer::state {
   // The encoder open on the frame's commands, which Metal requires ended even where drawing stops for an error.
   id<MTLCommandEncoder> encoding{nil};
 
-  state(id<MTLDevice> device, id<MTLCommandQueue> queue) : device{device}, queue{queue}, arena{device} {}
+  state(id<MTLDevice> device, id<MTLCommandQueue> queue, chip_watch *watch) : device{device}, queue{queue}, watch{watch}, arena{device, watch} {}
 
   id<MTLRenderPipelineState> pipeline(pipeline_key const &key);
   id<MTLRenderPipelineState> pipeline(shader kind, std::array<MTLPixelFormat, attachment_count> const &formats, attachment_set writes, blending blend, bool depth) {
@@ -820,12 +823,12 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
   return glowing;
 }
 
-world_renderer::world_renderer(void *const device, void *const queue) {
+world_renderer::world_renderer(void *const device, void *const queue, chip_watch *const watch) {
   id<MTLDevice> chosen{device ? (__bridge id<MTLDevice>)device : MTLCreateSystemDefaultDevice()};
   if(!chosen) throw std::runtime_error{"the Metal renderer has no Metal device"};
   id<MTLCommandQueue> commands{queue ? (__bridge id<MTLCommandQueue>)queue : [chosen newCommandQueue]};
   if(!commands) throw std::runtime_error{"the Metal renderer cannot make a command queue"};
-  self = std::make_unique<state>(chosen, commands);
+  self = std::make_unique<state>(chosen, commands, watch);
   auto &s{*self};
   s.description = std::string{chosen.name.UTF8String} + ", Metal";
   // The fringes, and the smoke's puffs, blend over what is there in their shaders, reading the target, where the GPU
@@ -860,12 +863,16 @@ world_renderer::world_renderer(void *const device, void *const queue) {
 }
 
 world_renderer::~world_renderer() {
-  // Nothing is destroyed while the GPU may still use it.
+  // Nothing is destroyed while the GPU may still use it: if it doesn't finish in time, or there is no command buffer to
+  // tell by, all of it is left as it is, for good.
   if(self && self->queue) {
     id<MTLCommandBuffer> const last{[self->queue commandBuffer]};
-    [last commit];
-    [last waitUntilCompleted];
+    if(!last || !commit_and_wait(last, self->watch, "closing")) static_cast<void>(self.release());
   }
+}
+
+bool world_renderer::take_dropped() noexcept {
+  return std::exchange(self->dropped, false);
 }
 
 std::string const &world_renderer::device() const noexcept {
@@ -893,7 +900,10 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
     auto const pixels{static_cast<std::size_t>(frame.size.width) * frame.size.height};
     if(output.pixels.size() != pixels) throw std::runtime_error{"the output does not match the frame"};
     id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
-    s.arena.begin();
+    if(!s.arena.begin()) {
+      s.dropped = true;
+      return;
+    }
     frame_reads plan;
     id<MTLBuffer> readback{nil};
     // Whatever stops the frame, its uploads are given back and its commands go, any encoder ended.
@@ -960,8 +970,12 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
       throw;
     }
     s.arena.end(commands);
-    [commands commit];
-    [commands waitUntilCompleted];
+    // Should they fail once the wait has run out, the next call says so.
+    s.failures.watch(commands, "drawing the 3D views");
+    if(!commit_and_wait(commands, s.watch, "views")) {
+      s.dropped = true;
+      return;
+    }
     if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{"the Metal renderer failed drawing the 3D views: " + describe(commands.error)};
     render::mark_frame(render::frame_part::readback);
     if(readback) {
@@ -989,8 +1003,12 @@ void world_renderer::keep(graphics::world_frame const &frame, graphics::view_dra
   @autoreleasepool {
     auto &s{*self};
     s.failures.check();
+    s.dropped = false;
     id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
-    s.arena.begin();
+    if(!s.arena.begin()) {
+      s.dropped = true;
+      return;
+    }
     std::vector<bool> glowing;
     try {
       glowing = s.draw_views(commands, frame, drawing);
@@ -1025,9 +1043,14 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
   @autoreleasepool {
     auto &s{*self};
     s.failures.check();
+    // Dropped as its views were to be drawn, the frame has none to finish.
+    if(s.dropped) return;
     if(!s.kept.colour || !s.finisher) throw std::runtime_error{"the Metal renderer has no views kept to finish"};
     id<MTLCommandBuffer> const commands{command_buffer(s.queue)};
-    s.arena.begin();
+    if(!s.arena.begin()) {
+      s.dropped = true;
+      return;
+    }
     try {
       s.finisher->finish(commands, s.arena, s.kept, finish);
     } catch(...) {
@@ -1045,8 +1068,15 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
 void world_renderer::hand_back(render::framebuffer &output) {
   @autoreleasepool {
     auto &s{*self};
+    // Dropped as it was to be drawn or finished, the frame isn't there to read.
+    if(s.dropped) return;
     if(!s.finisher || !s.finishing) throw std::runtime_error{"the Metal renderer has finished no frame"};
-    s.finisher->read(s.queue, output);
+    if(!s.finisher->read(s.queue, output, s.watch, s.failures)) {
+      s.dropped = true;
+      return;
+    }
+    // No limit is needed: the GPU was done with these before it read the frame they drew, and only their handlers may still
+    // be to run.
     for(auto const &[sent, doing] : {std::pair{s.kept_drawing, "drawing the 3D views"}, std::pair{s.finishing, "finishing the frame"}}) {
       [sent waitUntilCompleted];
       if(sent.status == MTLCommandBufferStatusError) throw std::runtime_error{std::string{"the Metal renderer failed "} + doing + ": " + describe(sent.error)};

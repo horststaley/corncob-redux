@@ -189,6 +189,7 @@ struct touch_game::state {
   std::filesystem::path documents;
   void *device;
   void *queue;
+  metal::chip_watch *watch;
   std::unique_ptr<game::campaign_store> campaign;
   std::string theatre_name;
   resources::cockpit_mask cockpit;
@@ -296,13 +297,18 @@ struct touch_game::state {
   walking_steering steering;                                                   // The keys and the tilt together, on foot,
   walking_turn_notes turn_notes;                                               // and the record's lines of when the tilt turns the pilot.
 
-  state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
+  state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch);
   ~state();
   game::preferences &preferences() {return front->options();}
   void choose_renderer();
   void configure_renderer();
   void launch(game::launch_request const &launch);
-  void draw_flight(game::input_state const &input, bool preview);
+  // Whether the GPU was too far behind for what it was last asked, so that there is nothing of it to show.
+  bool gpu_dropped() noexcept;
+  // Draws the flight's frame; false if the GPU dropped it.
+  bool draw_flight(game::input_state const &input, bool preview);
+  // Draws it without the GPU renderer, this once.
+  void draw_on_processor(game::input_state const &input, bool preview);
   void finish_sortie(game::input_state const &input);
   void end_record();
   void write_summary();
@@ -320,11 +326,12 @@ struct touch_game::state {
   void forget_slides();
 };
 
-touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
+touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch) :
   options{std::move(chosen)},
   documents{documents},
   device{device},
   queue{queue},
+  watch{watch},
   cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())},
   geometry{resources::engine_data_asset(), false},
   interface_assets{resources::front_end_asset()},
@@ -394,7 +401,7 @@ void touch_game::state::choose_renderer() {
   auto &settings{preferences()};
   if(settings.scene.renderer == graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
     try {
-      gpu_renderer = std::make_unique<port_renderer>(device, queue);
+      gpu_renderer = std::make_unique<port_renderer>(device, queue, watch);
       std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
       if(!gpu_renderer->finishing_failure().empty()) {
         std::cerr << "Frames are read back for the processor to finish, rather than shown from the GPU: " << gpu_renderer->finishing_failure() << '\n';
@@ -582,7 +589,18 @@ void touch_game::state::launch(game::launch_request const &launch) {
   clock_was_flying = true;
 }
 
-void touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
+bool touch_game::state::gpu_dropped() noexcept {
+  return gpu_renderer && gpu_renderer->take_dropped();
+}
+
+void touch_game::state::draw_on_processor(game::input_state const &input, bool const preview) {
+  renderer->attach(nullptr);
+  renderer->fall_back();
+  static_cast<void>(draw_flight(input, preview));
+  renderer->attach(gpu_renderer.get());
+}
+
+bool touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
   auto &settings{preferences()};
   observer = game->render_camera(settings.gpu_drawing && settings.scene.replacement_models);
   graphics::instrument_telemetry const telemetry{
@@ -609,6 +627,10 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   } else {
     renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
   }
+  if(gpu_dropped()) {
+    flight_frame_valid = flight_frame_kept = false;
+    return false;
+  }
   if(game->in_builder()) {
     // The mission builder's keys and its message across the top, as the desktop game draws them.
     render::framebuffer builder_overlay;
@@ -629,6 +651,7 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   }
   flight_frame_valid = true;
   if(!flight_frame_kept) frame = flight_frame;
+  return true;
 }
 
 void touch_game::state::finish_sortie(game::input_state const &input) {
@@ -665,10 +688,7 @@ void touch_game::state::finish_sortie(game::input_state const &input) {
   if(result.has(game::sortie_status::earth_saved)) {
     // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
     if(renderer->gpu_active(observer)) {
-      renderer->attach(nullptr);
-      renderer->fall_back();
-      draw_flight(input, false);
-      renderer->attach(gpu_renderer.get());
+      draw_on_processor(input, false);
     }
     front->begin_ending(renderer->indexed_frame(), renderer->colours());
   }
@@ -894,8 +914,8 @@ void touch_game::state::note_outcomes(game::sortie_statistics const &result) {
   losses_seen = result.aircraft_lost;
 }
 
-touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue) :
-  self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
+touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch) :
+  self{std::make_unique<state>(std::move(options), documents, device, queue, watch)} {}
 
 touch_game::~touch_game() {
   self->end_record();
@@ -1055,7 +1075,7 @@ char const *touch_game::hand_button() const {
 render::framebuffer const *touch_game::captured() {
   /// A frame kept on the GPU that can't be read back is no capture, rather than an older frame
   auto &s{*self};
-  if(s.flight_frame_kept && s.front->in_flight()) return s.renderer->read_kept(s.flight_frame) ? &s.flight_frame : nullptr;
+  if(s.flight_frame_kept && s.front->in_flight()) return s.renderer->read_kept(s.flight_frame) && !s.gpu_dropped() ? &s.flight_frame : nullptr;
   return &s.frame;
 }
 
@@ -1332,9 +1352,9 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(front.in_flight()) {
     if(auto const notice{s.game->take_radio()}) {
       // The message shows over the last frame, which the processor needs: read back, if it stayed on the GPU.
-      if(s.flight_frame_valid && s.flight_frame_kept) s.flight_frame_valid = s.renderer->read_kept(s.flight_frame);
+      if(s.flight_frame_valid && s.flight_frame_kept) s.flight_frame_valid = s.renderer->read_kept(s.flight_frame) && !s.gpu_dropped();
       s.flight_frame_kept = false;
-      if(!s.flight_frame_valid) s.draw_flight(input, true);
+      if(!s.flight_frame_valid && !s.draw_flight(input, true)) s.draw_on_processor(input, true);
       front.show_radio(*notice, s.flight_frame);
     }
   }
@@ -1370,7 +1390,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     return true;
   }
   render::mark_frame(render::frame_part::other);
-  s.draw_flight(input, s.game->is_paused());
+  if(!s.draw_flight(input, s.game->is_paused())) {
+    s.frame_timer.cancel();
+    shown.dropped = true;
+    s.observe(now, held);
+    return true;
+  }
   render::mark_frame(render::frame_part::copy);
   // A frame finished on the GPU is shown from there, with the readout drawn beside it and put over it.
   bool const from_gpu{s.flight_frame_kept && s.gpu_renderer && s.gpu_renderer->finished_texture() != nullptr};

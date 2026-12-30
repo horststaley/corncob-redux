@@ -425,6 +425,11 @@ sent either.
   autopilot; and, whatever they were worked by, whether the brakes were on and
   the furthest the rudder went (-512, right, to 512, left) since the last such
   line;
+- the graphics chip falling behind, as `chip`: a wait for it that ran out after
+  3 seconds, `state=late`, with which, `buffers`, `screen`, `views`, `readback`
+  or `closing`, and how long it `waited`; and the chip completing something
+  again, `state=back`, with the seconds `after`. In between, the game stands
+  still and shows no frames;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that
@@ -721,6 +726,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
+| `--stall-chip=SECONDS@SECONDS` | keeps the graphics chip from finishing anything for the first, up to 60, from the second on, to check that the game outlasts it |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each
