@@ -210,6 +210,10 @@ void part_checks(fs::path const &root) {
     session.line("play", "first=session-20261223-042740 part={}", part);
     session.set_scene("white_sands:flying");
     session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    // A turn on foot to one side before the absence and to the other after it, which the times alone put close together.
+    session.line("context", "scene={} page=flight player=walking", session.scene());
+    session.write("turn", part == 1 ? "side=right rate=9.1 lean=3.0 swing=0.0 peak=0.0" : "side=left rate=-9.0 lean=-3.0 swing=0.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=0.0 peak=20.0");
     if(part == 1) session.line("left", "part={}", part);
   }
   require(fs::exists(folder / "session-20261223-042740.log") && fs::exists(folder / "session-20261223-042840.log"), "the play's parts aren't there");

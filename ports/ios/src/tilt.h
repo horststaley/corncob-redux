@@ -178,8 +178,9 @@ double tilt_swing_rate(tilt_vec3 gravity, tilt_vec3 rotation);
 
 /* On foot, the tilt to a side for a deflection from the reference, steadied, once the device has swung by swung degrees in
    the seconds since the last sample. Clockwise as the player sees the screen, and the right side pushed away, are to the
-   right, but for a push 5 to 20 degrees past upright, which may do nothing or go the other way. Anything not finite, a negative time, a reference that is not usable or an orientation that is
-   neither landscape gives none and resets the swing. */
+   right, but for a push 5 to 20 degrees past upright, which may do nothing or go the other way. Anything not finite, a
+   negative time, a reference that is not usable or an orientation that is neither landscape gives none and resets the
+   swing. */
 tilt_walk_tilt tilt_walk_step(tilt_swing *swing, tilt_angles deflection, tilt_vec3 reference, tilt_orientation orientation, double swung, double seconds);
 
 /* Forgets the samples steadied so far: the next is taken as it is. */

@@ -66,6 +66,7 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 void tilt_centre::start_afresh() {
   tilt_steady_reset(&steady);
   swing_rate.reset();
+  swing = {};
 }
 
 void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since, double const now) {
@@ -110,7 +111,6 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   start_afresh();
-  swing = {};
   taken_for = *due;
   ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
@@ -155,7 +155,6 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
     reference = {-reference.x, -reference.y, reference.z};
     taken_in = screen.orientation;
     start_afresh();
-    swing = {};
     notes.push_back(std::format("event=turn orientation={}", ios::name(taken_in)));
   }
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
@@ -163,7 +162,6 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
   if(returned) tilt_steady_reset(&steady);
   if(!screen.settled || !(sensitivity > 0)) start_afresh();
-  if(!screen.settled || !(sensitivity > 0)) swing = {};
   last_read = now;
   if(!sample) {
     swing_rate.reset();

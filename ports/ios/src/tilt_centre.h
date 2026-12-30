@@ -98,7 +98,7 @@ private:
   bool stale(double now) const;
   // Whether this is another screen than the last the tilt was read on.
   bool on_another(tilt_screen const &screen) const;
-  // Forgets the samples the tilt goes on from.
+  // Forgets the samples the tilt goes on from, and how the device has swung.
   void start_afresh();
   // Adds to the reading how far the device swung since the last sample, since seconds before this one, and the tilt to a side
   // that makes with its deflection.

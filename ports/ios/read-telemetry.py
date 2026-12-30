@@ -323,10 +323,10 @@ def summarise(session):
     opposed = []
     turning = ended = None
     for seconds, kind, fields in session.lines:
-        if kind == "context":
-            # A pause or the map leaves the walk, and the turn, as they were.
-            if fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1":
-                turning = ended = None
+        # A play's next part begins after an absence that isn't in the times. A pause or the map leaves the walk, and the turn,
+        # as they were.
+        if kind == "session" or kind == "context" and (fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1"):
+            turning = ended = None
         elif kind == "turn":
             if turning:
                 ended = seconds, turning
