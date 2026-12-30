@@ -82,6 +82,10 @@ using control_set = std::bitset<game::control_count>;
 struct pad_scene {
   pad_context context{pad_context::menus};
   bool typing{false};                                                          // A page asking for typing: the keyboard's button.
+  bool own_buttons{false};                                                     // The page has its own to tap: no arrows, OK or BACK show.
+  bool picture{false};                                                         // One of the original's pictures: NEXT shows, and SKIP for BACK.
+  bool report{false};                                                          // A flight's, which must show a while before a tap too.
+  unsigned int message{0};                                                     // Which picture that is, where one may follow another, as shown_frame has it.
   bool back{true};                                                             // The page has one before it: BACK shows.
   bool settings{false};                                                        // The menu whose TILT, LOG and SEND show.
   std::string sensitivity;                                                     // The tilt button's label.
@@ -165,6 +169,7 @@ private:
   double height{0};
   menu_place area{};                                                           // and its part clear of the screen's notch and corners.
   std::vector<pad_key> laid;
+  bool laid_out{false};                                                        // Those, which may be none, are the scene's.
   std::map<finger_id, finger> fingers;
   std::vector<pad_tap> taps;
   pad_scene scene;
@@ -174,6 +179,7 @@ private:
   pad_context played{pad_context::menus};                                      // Flight or walking, as last shown; menus before.
   std::optional<menu_place> popped;                                            // Behind the pop-out's buttons, while it is open.
   settings_guard guard;                                                        // Of the buttons that change a setting.
+  settings_guard next_guard;                                                   // Of NEXT and SKIP, which show where the weapons were.
   // The flight controls: each slider with its finger and the place it is at, none where it isn't shown.
   flight_readings readings;
   std::optional<flight_layout> flight;
@@ -218,6 +224,10 @@ public:
   void resize(double across, double down, menu_place const &clear, double now);
   // Lays out the buttons for the scene, if it changed.
   void show(pad_scene const &next, double now);
+  // The frame just drawn reached the screen, or never did. A button that must have shown a while counts from the first that
+  // did.
+  void seen(double now);
+  void unseen();
   // Opens or closes the pop-out.
   void show_more(bool open, double now);
   void toggle_more(double now);
@@ -256,6 +266,8 @@ public:
   std::optional<game::control_id> control_under(std::string_view label) const;
   // The tapped buttons since the last call, in the order they were tapped.
   std::vector<pad_tap> take_taps();
+  // The buttons laid out, each by its label and its middle.
+  std::vector<tap_target> targets() const;
 
   // What to draw.
   std::vector<pad_key> const &keys() const {return laid;}

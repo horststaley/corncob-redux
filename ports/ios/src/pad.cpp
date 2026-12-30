@@ -282,19 +282,31 @@ void pad::resize(double const across, double const down, menu_place const &clear
   width = across;
   height = down;
   area = clear;
+  unseen();                                                                    // NEXT and the settings' buttons show elsewhere now.
   lay_out(now);
 }
 
 void pad::show(pad_scene const &next, double const now) {
-  if(next == scene && !laid.empty()) return;
+  if(next == scene && laid_out) return;
   // The pop-out is for the buttons it was opened among: leaving the aircraft or climbing into one closes it.
   if(next.context != pad_context::menus) {
     if(played != pad_context::menus && next.context != played) more = false;
     played = next.context;
   }
-  if(next.settings && !scene.settings) guard.shown(now);
+  if(next.settings && !scene.settings) guard.hidden();
+  if((next.picture || next.report) && ((!scene.picture && !scene.report) || next.message != scene.message)) next_guard.hidden();
   scene = next;
   lay_out(now);
+}
+
+void pad::seen(double const now) {
+  guard.seen(now);
+  next_guard.seen(now);
+}
+
+void pad::unseen() {
+  guard.hidden();
+  next_guard.hidden();
 }
 
 void pad::show_more(bool const open, double const now) {
@@ -325,6 +337,7 @@ void pad::pose(slides_shown const which) {
 void pad::lay_out(double const now) {
   /// Within the clear area, each button a comfortable thumb's width, smaller where a column would otherwise not fit
   laid.clear();
+  laid_out = true;
   popped.reset();
   flight.reset();
   auto const throttle_was{std::exchange(throttle_at, std::nullopt)};
@@ -362,20 +375,26 @@ void pad::lay_out(double const now) {
 }
 
 void pad::lay_out_menu() {
-  /// The arrows at the left thumb and the choices at the right, off the menu; where settings may be changed, their
-  /// buttons in place of the arrows left and right
+  /// The arrows at the left thumb and the choices at the right, off the menu, unless the page has its own to tap or is a
+  /// picture, with only what goes on from it; where settings may be changed, their buttons in place of the arrows left and
+  /// right
   auto const places{lay_out_menus(area)};
   auto place{[&](pad_button const which, std::string const &label, menu_place const &at){
     laid.push_back({.id{which}, .label{label}, .frame{at}, .held{false}, .lit{false}});
   }};
-  place(pad_button::up, "\u25B2", places.up);
-  place(pad_button::down, "\u25BC", places.down);
-  if(!scene.settings) {
-    place(pad_button::left, "\u25C0", places.left);
-    place(pad_button::right, "\u25B6", places.right);
+  if(scene.picture) {
+    place(pad_button::accept, "NEXT", places.accept);
+    if(scene.back) place(pad_button::back, "SKIP", places.back);
+  } else if(!scene.own_buttons) {
+    place(pad_button::up, "\u25B2", places.up);
+    place(pad_button::down, "\u25BC", places.down);
+    if(!scene.settings) {
+      place(pad_button::left, "\u25C0", places.left);
+      place(pad_button::right, "\u25B6", places.right);
+    }
+    place(pad_button::accept, "OK", places.accept);
+    if(scene.back) place(pad_button::back, "BACK", places.back);
   }
-  place(pad_button::accept, "OK", places.accept);
-  if(scene.back) place(pad_button::back, "BACK", places.back);
   if(scene.settings) {
     place(pad_button::sensitivity, scene.sensitivity, places.settings[0]);
     if(!recording.empty()) place(pad_button::telemetry, recording, places.settings[1]);
@@ -666,7 +685,8 @@ bool pad::lift(finger_id const which, double const x, double const y, double con
   bool toggled{false};
   if(key && key->id == lifted.id && !key->held) {
     if(key->id.button == pad_button::more) toggled = true;
-    else if(!changes_setting(key->id.button) || guard.meant(lifted.began, at)) taps.push_back(lifted.id);
+    else if(auto const *const guarded{scene.picture || scene.report ? &next_guard : changes_setting(key->id.button) ? &guard : nullptr};
+            !guarded || guarded->meant(lifted.began, at)) taps.push_back(lifted.id);
   }
   note_press(lifted, at);
   fingers.erase(found);
@@ -762,6 +782,12 @@ std::optional<control_id> pad::control_under(std::string_view const label) const
 
 std::vector<pad_tap> pad::take_taps() {
   return std::exchange(taps, {});
+}
+
+std::vector<tap_target> pad::targets() const {
+  std::vector<tap_target> found;
+  for(auto const &key : laid) found.push_back({key.label, key.frame.left + key.frame.width / 2, key.frame.top + key.frame.height / 2});
+  return found;
 }
 
 bool pad::take_dirty() {

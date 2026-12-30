@@ -1,19 +1,37 @@
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <functional>
 #include <iostream>
+#include <iterator>
+#include <memory>
 #include <optional>
+#include <ranges>
+#include <regex>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 #include "game/front_end.h"
+#include "game/key_input.h"
+#include "game/menu_touch.h"
+#include "game/session.h"
 #include "graphics/page_canvas.h"
 #include "ports/ios/src/menu_settings.h"
+#include "ports/ios/src/pad.h"
+#include "ports/ios/src/pad_words.h"
 #include "resources/assets.h"
+#include "resources/geometry_bank.h"
+#include "world/theatre_catalog.h"
+#include "world/training.h"
+#include "world/world.h"
 
 namespace {
 
@@ -22,6 +40,7 @@ namespace graphics = corncob::graphics;
 namespace ios = corncob::ios;
 namespace render = corncob::render;
 namespace resources = corncob::resources;
+namespace world = corncob::world;
 
 unsigned int failures{0};
 
@@ -35,7 +54,8 @@ void check_guard() {
   /// Made-up touches: when each began and lifted, with the menu up at 100 seconds
   ios::settings_guard guard;
   check(!guard.meant(5.0, 5.1), "a touch before the buttons ever showed changes nothing");
-  guard.shown(100.0);
+  guard.seen(100.0);
+  guard.seen(100.9);
   check(!guard.meant(99.5, 100.4), "a touch held as the page opens changes nothing, however short");
   check(!guard.meant(98.5, 103.0), "nor when it lifts long after");
   check(!guard.meant(98.5, 99.0), "nor does one over before it");
@@ -46,7 +66,9 @@ void check_guard() {
   check(guard.meant(101.0, 101.1), "a tap as soon as the page has settled counts");
   check(guard.meant(130.0, 130.25), "so does a tap later");
   check(guard.meant(130.0, 131.0), "and a slow one");
-  guard.shown(200.0);
+  guard.hidden();
+  check(!guard.meant(180.0, 180.1), "nothing is meant of buttons that couldn't be seen, however long ago they were to show");
+  guard.seen(200.0);
   check(!guard.meant(200.5, 200.6), "the page opening again settles again");
   check(guard.meant(202.0, 202.1), "and then takes a tap");
 }
@@ -79,21 +101,25 @@ struct screen {
   double width;
   double height;
 };
-std::array<screen, 6> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
-                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375}}};
+std::array<screen, 9> constexpr screens{{{"iPhone", 874, 402, 62, 0, 750, 381}, {"iPhone Duo", 594, 432, 0, 0, 594, 432}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635},
+                                         {"iPad", 1210, 834, 0, 24, 1210, 790}, {"small iPhone", 844, 390, 47, 0, 750, 369}, {"smallest iPhone", 667, 375, 0, 0, 667, 375},
+                                         // With Display Zoom.
+                                         {"zoomed iPhone", 693, 320, 62, 0, 569, 299}, {"zoomed small iPhone", 693, 320, 47, 0, 599, 299}, {"zoomed smallest iPhone", 568, 320, 0, 0, 568, 320}}};
 
 bool apart(ios::menu_place const &one, ios::menu_place const &other, double const by) {
   return one.left + one.width + by <= other.left || other.left + other.width + by <= one.left || one.top + one.height + by <= other.top || other.top + other.height + by <= one.top;
 }
 
 void check_places() {
-  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it
+  /// On each kind of screen every button is on it, clear of the menu and of whatever shows with it. An original page's words
+  /// are too small to read only on an iPhone with Display Zoom, and only there is a setting in the half where MENU is
   for(auto const &area : screens) {
     std::string const on{" on the " + std::string{area.name}};
     auto const places{ios::lay_out_menus({area.left, area.top, area.width, area.height})};
     double const right{area.left + area.width};
     double const foot{area.top + area.height};
-    check(ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
+    bool const zoomed{area.down <= 320};
+    check(zoomed || ios::unit_of(places.menu) >= 0.75, "the menu is too small to read" + on);
     std::vector<std::pair<std::string_view, ios::menu_place>> const always{{"the menu", places.menu}, {"up", places.up}, {"down", places.down}, {"OK", places.accept}, {"BACK", places.back}, {"ABC", places.keyboard}};
     auto with_settings{always};
     for(auto const &[name, place] : {std::pair{"TILT", places.settings[0]}, {"LOG", places.settings[1]}, {"SEND", places.settings[2]}}) with_settings.emplace_back(name, place);
@@ -112,7 +138,7 @@ void check_places() {
     }
     // MENU's place in play, where a finger may still be tapping as the menu opens.
     ios::menu_place const menu{right - 60, area.top, 60, 60};
-    for(auto const &place : places.settings) check(apart(place, menu, area.width / 2), "a setting is near MENU" + on);
+    for(auto const &place : places.settings) check(apart(place, menu, zoomed ? 60 : area.width / 2), "a setting is near MENU" + on);
   }
 }
 
@@ -125,11 +151,12 @@ void check_pages(std::filesystem::path const &folder) {
   for(auto const &each : screens) {
     std::string const on{" on the " + std::string{each.name}};
     ios::menu_place const area{each.left, each.top, each.width, each.height};
-    auto const menu{ios::lay_out_menus(area).menu};
-    double const unit{ios::unit_of(menu)};
+    auto const pad{ios::lay_out_menus(area)};
+    double const unit{each.across / ios::fill_screen(each.across, each.down, area).across};
+    check(unit >= 0.74, "a page's letters are too small to read" + on);
     std::string rows_shown;
     double lowest{each.down};
-    // Each page's letters from the main menu, and how many of its rows show at the least on the unfolded iPhone Duo and on
+    // Each page's letters from the main menu, ! beginning a flight and ^ pausing it, and how many of its rows show at the least on the unfolded iPhone Duo and on
     // the others.
     struct shown_page {
       std::string_view letters;
@@ -137,14 +164,16 @@ void check_pages(std::filesystem::path const &folder) {
       size_t unfolded;
       size_t others;
     };
-    for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 2, 2}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
+    for(auto const &shown : std::initializer_list<shown_page>{{"", "main menu", 5, 5}, {"r", "more", 12, 12}, {"rx", "leaving", 2, 2}, {"oc", "controls", 1, 1}, {"og", "graphics", 7, 4}, {"os", "sound", 3, 3},
                                                               {"oa", "game", 5, 4}, {"mt", "training", 1, 1}, {"me", "missions on Earth", 4, 4}, {"mo", "other worlds", 9, 5}, {"mp", "practice", 3, 3},
-                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}}) {
+                                                              {"me\n", "a mission's buttons", 4, 4}, {"mo\n", "a mission's buttons in the other worlds", 9, 5}, {"mt\n", "the training's buttons", 1, 1}, {"!^", "a paused flight", 4, 4}, {"!^e", "the question before ending a flight", 2, 2}}) {
       std::string const at{" of " + std::string{shown.name} + on};
       game::front_end front{assets, career, true};
       front.use_screen(ios::fill_screen(each.across, each.down, area));
       for(char const letter : shown.letters) {
-        if(letter == '\n') front.command(game::interface_command::accept);
+        if(letter == '!') front.begin_flight();
+        else if(letter == '^') front.show_menu();
+        else if(letter == '\n') front.command(game::interface_command::accept);
         else front.character(static_cast<unsigned char>(letter));
       }
       render::framebuffer frame;
@@ -162,14 +191,17 @@ void check_pages(std::filesystem::path const &folder) {
         double const high{(spot.bottom - spot.top) * unit};
         lowest = std::min(lowest, high);
         check(high >= 44.0 && (spot.right - spot.left) * unit >= 44.0, std::format("something to tap is {:.1f} by {:.1f} points{}", (spot.right - spot.left) * unit, high, at));
-        check(spot.left * unit >= menu.left - unit && spot.right * unit <= menu.left + menu.width + unit && spot.top * unit >= menu.top - unit && spot.bottom * unit <= menu.top + menu.height + unit,
-              "something to tap is under the buttons" + at);
+        ios::menu_place const place{spot.left * unit, spot.top * unit, (spot.right - spot.left) * unit, high};
+        check(place.left >= area.left - unit && place.left + place.width <= area.left + area.width + unit && place.top >= area.top - unit && place.top + place.height <= area.top + area.height + unit,
+              "something to tap is under the notch or a corner" + at);
+        // The settings' buttons show on the main menu and a paused flight's alone, and the others on neither.
+        if(front.current_page() == game::interface_page::menu) check(std::ranges::all_of(pad.settings, [&](auto const &button){return apart(place, button, 4.0 - unit);}), "something to tap is under the settings' buttons" + at);
         if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) rows.insert(*choice);
       }
-      check(rows.size() >= (each.name == "unfolded iPhone Duo" ? shown.unfolded : shown.others), std::format("only {} rows show{}", rows.size(), at));
+      check(rows.size() >= (each.name == "unfolded iPhone Duo" ? shown.unfolded : each.down <= 320 ? std::min<size_t>(shown.others, shown.letters == "r" ? 12 : 4) : shown.others), std::format("only {} rows show{}", rows.size(), at));
       if(shown.letters == "og" || shown.letters == "mo") rows_shown += std::format("{} rows of {}, ", rows.size(), shown.name);
-      // The mouse's own options, and the window's, do nothing here.
-      if(shown.letters == "oc") check(rows.size() == 2, "options that do nothing on a phone show" + at);
+      // The mouse's own options, the window's and the stick's do nothing here.
+      if(shown.letters == "oc") check(rows.size() == 1, "options that do nothing on a phone show" + at);
       if(shown.letters == "og") {
         front.drag(100);
         front.render(frame);
@@ -183,6 +215,791 @@ void check_pages(std::filesystem::path const &folder) {
     original.use_screen(ios::fill_screen(each.across, each.down, area));
     check(!original.fills_screen() && original.page_size().width == 640 && original.page_size().height == 400, "an original page has another shape" + on);
     std::cout << std::format("{}: {}and nothing to tap is less than {:.1f} points high\n", each.name, rows_shown, lowest);
+  }
+}
+
+// Whether a text names a key, or a mouse, which none to do with a device that has only its screen should.
+std::string named_key(std::string_view const text) {
+  static std::regex const keys{R"(\b(Enter|ENTER|Esc|ESC|Escape|[Aa]rrows?|[Kk]eys?|[Kk]eypad|[Pp]ress|Click|[Mm]ouse|[Kk]eyboard|[Jj]oystick|Delete|Insert|Space|Shift|Ctrl|[Cc]ntl)\b|\bF[1-9]\b|<[A-Za-z]+>|'[a-z0-9]')"};
+  std::cmatch found;
+  return std::regex_search(text.data(), text.data() + text.size(), found, keys) ? found.str() : std::string{};
+}
+
+void check_flight_pages(std::filesystem::path const &folder) {
+  /// The pages of a flight and after it on each screen: what is to tap is a thumb's size, on the screen and not under
+  /// another, there is a way on or back, everything written fits, and no page names a key unless a keyboard is connected
+  resources::collection const assets{resources::front_end_asset()};
+  using enum game::interface_page;
+  struct flown_page {
+    std::string name;
+    game::interface_page page;
+    std::function<void(game::front_end &, game::campaign_store &)> open;
+  };
+  auto fly{[](game::front_end &front){
+    front.character('m');
+    front.character('e');
+    front.character('f');
+    auto const launch{front.take_launch()};
+    front.begin_flight();
+    return world::load_theatre(launch->theatre);
+  }};
+  game::sortie_statistics rich{.objectives_completed{2}, .maximum_damage{30}, .elapsed_seconds{1234}};
+  rich.resource_kills = 4;
+  rich.aaa_kills[3] = 5;
+  rich.peak_aaa[3] = 2;
+  auto badly{rich};
+  for(auto const end : {game::sortie_status::killed, game::sortie_status::crashed_away, game::sortie_status::crashed_home, game::sortie_status::ejected, game::sortie_status::building_impact}) badly.mark(end);
+  auto richest{badly};
+  richest.aaa_kills[7] = 400;
+  richest.peak_aaa[7] = 300;
+  richest.aircraft_lost = 2;
+  auto report{[&](game::front_end &front, game::campaign_store &career, game::interface_page const last, game::sortie_statistics result){
+    auto const world{fly(front)};
+    result.mark(game::sortie_status::home);
+    result.mark(game::sortie_status::landed);
+    game::pilot_record const before{*career.active_pilot()};
+    career.finish_sortie("morning", world, result);
+    front.finish_sortie(result, &before);
+    for(int n{0}; n != 20 && front.current_page() != last; ++n) front.command(game::interface_command::accept);
+  }};
+  std::vector<flown_page> pages{
+    {"the paused menu", menu, [&](auto &front, auto &){auto const world{fly(front)}; front.show_menu(&world, rich);}},
+    {"the question before ending", quit_confirmation, [&](auto &front, auto &){auto const world{fly(front)}; front.show_menu(&world, rich); front.character('e');}},
+    {"the options of a paused flight", control_setup, [&](auto &front, auto &){auto const world{fly(front)}; front.show_menu(&world, rich); front.character('o'); front.character('c');}},
+    {"the controls in flight", bindings, [&](auto &front, auto &){fly(front); front.show_flight_help();}},
+    {"the controls on foot", bindings, [&](auto &front, auto &){fly(front); front.set_walking(true); front.show_flight_help();}},
+    {"the tower's briefing", briefing, [&](auto &front, auto &){front.show_intelligence(fly(front));}},
+    {"the score so far", current_score, [&](auto &front, auto &){fly(front); front.show_current_score(rich);}},
+    {"the sortie's report", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, rich);}},
+    {"the report of a flight that ended in every way", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, badly);}},
+    {"the report of a flight with a score of six figures", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, richest);}},
+    {"a promotion", career_announcement, [&](auto &front, auto &career){report(front, career, career_announcement, rich);}},
+    {"the career's report", post_mission_report, [&](auto &front, auto &career){report(front, career, post_mission_report, rich);}},
+  };
+  for(auto const group : {world::theatre_group::earth, world::theatre_group::other_worlds, world::theatre_group::practice}) {
+    for(auto const &theatre : world::theatres(group)) {
+      pages.push_back({"the briefing of " + std::string{theatre.name}, briefing, [name = std::string{theatre.name}](game::front_end &front, game::campaign_store &){
+        front.begin_flight();
+        front.show_intelligence(world::load_theatre(name));
+      }});
+    }
+  }
+  for(auto const &each : screens) {
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto const filled{ios::fill_screen(each.across, each.down, area)};
+    double const unit{each.across / filled.across};
+    for(auto const &shown : pages) {
+      std::string const at{" of " + shown.name + " on the " + std::string{each.name}};
+      std::filesystem::remove_all(folder);
+      std::filesystem::create_directories(folder);
+      game::campaign_store career{folder};
+      career.create_pilot("Avery");
+      game::front_end front{assets, career, true};
+      front.tell_touch(ios::pad_words());
+      front.use_screen(filled);
+      shown.open(front, career);
+      if(front.current_page() != shown.page) {
+        check(false, std::format("page {} opened{}", std::to_underlying(front.current_page()), at));
+        continue;
+      }
+      check(front.fills_screen(), "the page is the original's" + at);
+      // To its end, each time by less than shows.
+      for(int moved{1}, screens_read{0}; moved != 0 && screens_read != 200; ++screens_read) {
+        render::framebuffer frame;
+        front.render(frame);
+        auto const spots{front.tappable()};
+        check(!spots.empty(), "there is nothing to tap" + at);
+        for(auto const &spot : spots) {
+          double const wide{(spot.right - spot.left) * unit};
+          double const high{(spot.bottom - spot.top) * unit};
+          check(wide >= 44.0 && high >= 44.0, std::format("something to tap is {:.1f} by {:.1f} points{}", wide, high, at));
+          check(spot.left >= filled.left && spot.right <= filled.left + filled.width && spot.top >= filled.top && spot.bottom <= filled.top + filled.height, "something to tap is off the page" + at);
+          for(auto const &other : spots) {
+            check(&other == &spot || spot.right <= other.left || other.right <= spot.left || spot.bottom <= other.top || other.bottom <= spot.top, "two things to tap overlap" + at);
+          }
+        }
+        if(auto const key{named_key(front.page_words())}; !key.empty() && key != "<enter>") check(false, "the page names '" + key + "'" + at); // On a button in one world's story.
+        moved = front.drag(4);
+      }
+      if(shown.page != sortie_summary && shown.page != current_score) continue;
+      std::string_view const said{front.page_words()};
+      auto const sum{said.substr(0, said.find(" for targets")).rfind('\n') + 1};
+      check(static_cast<int>(said.find('\n', sum) - sum) * 8 <= filled.width - 32, "what makes the score is cut off" + at);
+      if(shown.page != sortie_summary) continue;
+      // How the flight ended leaves the time beside it its place, in letters of either size.
+      std::string_view const words{front.page_words()};
+      auto line{[&](std::string_view const part){
+        auto const from{words.rfind('\n', words.find(part)) + 1};
+        return words.substr(from, words.find('\n', from) - from);
+      }};
+      auto const ended{line("home")};
+      auto const time{line(" in the air")};
+      int const letter{filled.width >= 740 && filled.height >= 480 ? 12 : 8};
+      check(ended.size() > 10 && time.contains("0:20:34") && static_cast<int>(ended.size() + time.size() + 1) * letter <= filled.width - 32, std::format("'{}' and '{}' overlap{}", ended, time, at));
+    }
+  }
+}
+
+void check_pictures(std::filesystem::path const &folder) {
+  /// A flight's outcome is on the screen, no smaller than beside the buttons, and drawn evenly where it is larger. NEXT is over
+  /// none of what it shows
+  resources::collection const assets{resources::front_end_asset()};
+  bool larger{false};
+  for(auto const campaign : {world::campaign_id::earth, world::campaign_id::other_worlds}) {
+    game::campaign_store career{folder};
+    career.select_campaign(campaign);
+    game::front_end front{assets, career, true};
+    for(unsigned int n{0}; n != assets.outcomes().size(); ++n) {
+      front.show_outcome(n);
+      render::framebuffer frame;
+      front.render(frame);
+      check(front.shows_picture() && !front.skips(), std::format("outcome {} has more than NEXT", n));
+      for(auto const &each : screens) {
+        for(double const scale : {2.0, 3.0}) {
+          std::string const at{std::format(" of outcome {} on the {} at {}x", n, each.name, scale)};
+          ios::menu_place const area{each.left, each.top, each.width, each.height};
+          auto const buttons{ios::lay_out_menus(area)};
+          auto const place{ios::lay_out_picture(area, frame.width, frame.height, scale)};
+          check(place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width + 1e-9 && place.top + place.height <= area.top + area.height + 1e-9, "a part is off the screen" + at);
+          double const size{std::min(place.width / frame.width, place.height / frame.height)};
+          double const beside{std::min(buttons.menu.width / frame.width, buttons.menu.height / frame.height)};
+          check(size >= beside - 1e-9, "the picture is smaller than beside the buttons" + at);
+          if(size <= beside + 1e-9) continue;
+          larger = true;
+          check(std::abs(size * scale - std::round(size * scale)) < 1e-6, "the picture's pixels are uneven" + at);
+          auto const &ground{frame.pixels[frame.pixels.size() - 1]};
+          auto pixel{[&](double const from, double const start, unsigned int const count){return static_cast<unsigned int>(std::clamp((from - start) / size, 0.0, static_cast<double>(count)));}};
+          bool covered{false};
+          for(unsigned int y{pixel(buttons.accept.top, place.top, frame.height)}; y < pixel(buttons.accept.top + buttons.accept.height, place.top, frame.height); ++y) {
+            for(unsigned int x{pixel(buttons.accept.left, place.left, frame.width)}; x < pixel(buttons.accept.left + buttons.accept.width, place.left, frame.width); ++x) {
+              auto const &under{frame.pixels[y * frame.width + x]};
+              covered = covered || under.red != ground.red || under.green != ground.green || under.blue != ground.blue;
+            }
+          }
+          check(!covered, "NEXT covers a part" + at);
+        }
+      }
+    }
+  }
+  check(larger, "no screen has room for a larger picture");
+}
+
+void check_radio(std::filesystem::path const &folder) {
+  /// What the radio says on a device with only its screen: in its box, line under line, how to go on, and no key
+  resources::collection const assets{resources::front_end_asset()};
+  game::campaign_store career{folder};
+  for(int n{0}; n != std::to_underlying(resources::radio_notice::count); ++n) {
+    auto const notice{static_cast<resources::radio_notice>(n)};
+    std::string const at{std::format(" of radio message {}", n)};
+    game::front_end front{assets, career, true};
+    front.tell_touch(ios::pad_words());
+    front.use_screen(ios::fill_screen(874, 402, {62, 0, 750, 381}));
+    front.begin_flight();
+    front.show_radio(notice, {.width{640}, .height{350}, .pixels = std::vector<render::rgba_pixel>(640 * 350, render::rgba_pixel{1, 2, 3})});
+    render::framebuffer frame;
+    front.render(frame);
+    std::string_view const words{front.page_words()};
+    check(named_key(words).empty(), "a key is named, '" + named_key(words) + "'," + at);
+    check(words.ends_with("Tap to continue\n"), "nothing says how to go on" + at);
+    auto const box{resources::read_radio_message(notice).background};
+    auto const lines{std::ranges::count(words, '\n')};
+    check(lines <= (box.top + box.height) / 14 - (box.top + 13) / 14, std::format("{} lines are more than the box holds{}", lines, at));
+    for(auto const line : words | std::views::split('\n')) check(std::ranges::ssize(line) <= box.width / 8 - 1, std::format("a line of {} letters is cut off{}", std::ranges::ssize(line), at));
+    // The box's own edge is whole, as nothing is written over it.
+    auto const edge{resources::read_radio_message(notice).border};
+    for(int x{edge.left}; x != edge.left + edge.width; ++x) {
+      auto const &pixel{frame.pixels[static_cast<size_t>(edge.top + edge.height - 1) * frame.width + static_cast<size_t>(x)]};
+      if(pixel.red == 170 && pixel.green == 0 && pixel.blue == 0) continue;
+      check(false, "the box's edge is written over" + at);
+      break;
+    }
+    check(front.shows_picture() && !front.skips(), "the radio isn't a picture to go on from" + at);
+    check(front.tap(5, 5) == "any" && front.in_flight(), "a tap anywhere doesn't go on" + at);
+  }
+}
+
+void check_keyboard(std::filesystem::path const &folder) {
+  /// The controls show the keys only while a keyboard is connected
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  game::front_end front{assets, career, true};
+  front.tell_touch(ios::pad_words());
+  front.use_screen(ios::fill_screen(1210, 834, {0, 24, 1210, 790}));
+  front.begin_flight();
+  front.show_flight_help();
+  render::framebuffer frame;
+  auto says{[&](std::string_view const words){
+    front.render(frame);
+    return front.page_words().contains(words);
+  }};
+  check(says("THROTTLE") && !says("Keyboard") && !says("Roll left"), "the controls show the keys with no keyboard");
+  front.character('k');
+  check(says("THROTTLE") && !says("Roll left"), "a letter shows the keys with no keyboard");
+  check(!front.tappable().empty(), "the controls have nothing to tap");
+  front.set_keyboard_found(true);
+  check(front.tappable().empty(), "a tap held while the tabs moved takes another");
+  check(says("Keyboard") && says("THROTTLE"), "a keyboard connected isn't offered, or changes what shows");
+  front.character('k');
+  check(says("Roll left") && !says("THROTTLE"), "the keys don't show with a keyboard");
+  front.command(game::interface_command::accept);
+  check(front.capturing_binding(), "a key can't be changed");
+  front.set_keyboard_found(false);
+  check(!front.capturing_binding() && says("THROTTLE") && !says("Keyboard"), "the keys stay once their keyboard has gone");
+  // Nor does the notice of keys that can't be bound.
+  front.set_keyboard_found(true);
+  front.character('k');
+  front.command(game::interface_command::accept);
+  front.bind_input(corncob::platform::key::function(1));
+  check(front.current_page() == game::interface_page::notice && says("F1-F4"), "F1 can be bound");
+  front.set_keyboard_found(false);
+  check(front.current_page() == game::interface_page::bindings && says("THROTTLE") && !says("F1-F4"), "a notice names keys once their keyboard has gone");
+  front.set_keyboard_found(true);
+  front.character('w');
+  check(says("FIRE"), "the controls on foot don't show");
+  // The letter of a key just bound chooses no tab.
+  front.character('k');
+  std::unique_ptr<game::session> none;
+  bool sound{true};
+  game::key_state keys{.game{none}, .front{front}, .sound_enabled{sound}};
+  // Held a while, as UIKit has it: each repeat another press.
+  auto strike{[&](char const letter){
+    int const code{corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A'))};
+    for(int n{0}; n != 3; ++n) {
+      game::handle_key(keys, code, corncob::platform::key_action::press, 0);
+      game::handle_letter(keys, static_cast<uint32_t>(letter), code);
+    }
+    game::handle_key(keys, code, corncob::platform::key_action::release, 0);
+  }};
+  for(char const letter : {'w', 'f', 'k'}) {
+    front.command(game::interface_command::down);
+    front.command(game::interface_command::accept);
+    check(front.capturing_binding(), "no key can be changed after another");
+    strike(letter);
+    check(!front.capturing_binding() && says("Roll left") && !says("FIRE") && !says("THROTTLE"), "a key's own letter chooses a tab once it is bound");
+  }
+  // Nor does a key bound and still held take the next control, asked for meanwhile by a finger.
+  front.command(game::interface_command::accept);
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
+  check(!front.capturing_binding(), "a control doesn't take the key pressed for it");
+  front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
+  check(front.capturing_binding(), "a key held as it is bound changes the next too");
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::release, 0);
+  strike('q');
+  check(!front.capturing_binding(), "the next control takes no key once the first's is let go");
+  // Nor does one still held once another has been pressed.
+  front.command(game::interface_command::accept);
+  int const held{corncob::platform::key::letter('W')};
+  game::handle_key(keys, held, corncob::platform::key_action::press, 0);
+  strike('x');
+  game::handle_key(keys, held, corncob::platform::key_action::press, 0);
+  game::handle_letter(keys, 'w', held);
+  // A computer gives each letter without its key, just after that was pressed or came again, and so it is taken for that one's.
+  auto unnamed{[&](char const letter, corncob::platform::key_action const change){
+    game::handle_key(keys, corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A')), change, 0);
+    game::handle_letter(keys, static_cast<uint32_t>(letter), keys.pressed_key);
+  }};
+  unnamed('w', corncob::platform::key_action::repeat);
+  check(!front.capturing_binding() && says("Roll left"), "a key held since it was bound chooses a tab after another was pressed");
+  // Any other types meanwhile.
+  unnamed('f', corncob::platform::key_action::press);
+  check(says("THROTTLE") && !says("Roll left"), "no other key's letter does anything while a key just bound is held");
+  unnamed('w', corncob::platform::key_action::repeat);
+  check(says("THROTTLE"), "a key held since it was bound acts again after another's letter");
+  // So does the keyboard on the screen, though the letter is the one held.
+  game::handle_letter(keys, 'w', corncob::platform::key::unbound);
+  check(says("FIRE"), "the screen's keyboard types nothing while a key just bound is held");
+  game::handle_key(keys, corncob::platform::key::letter('F'), corncob::platform::key_action::release, 0);
+  game::handle_key(keys, held, corncob::platform::key_action::release, 0);
+  strike('w');
+  check(says("FIRE"), "a letter chooses no tab after a key was bound");
+  // A finger leaves a change: Back and its own row do only that, and what else it takes does as ever.
+  auto touch{[&](std::string_view const name){
+    front.render(frame);
+    auto const spots{front.tappable()};
+    auto const found{std::ranges::find(spots, name, [](auto const &spot){return name_of(spot);})};
+    if(found == spots.end()) return false;
+    return front.tap((found->left + found->right) / 2.0, (found->top + found->bottom) / 2.0) == name;
+  }};
+  front.character('k');
+  for(auto const &[name, after] : {std::pair{"escape", "Roll left"}, {"0", "Roll left"}, {"f", "THROTTLE"}}) {
+    front.character('k');
+    check(touch("0") && front.capturing_binding(), "a tap on a control doesn't ask for its key");
+    check(touch(name) && !front.capturing_binding() && says(after), std::format("a tap on {} while a key is asked for does nothing, or too much", name));
+  }
+  front.character('k');
+  check(touch("0") && touch("1") && front.capturing_binding(), "a tap on another control while a key is asked for doesn't ask for that one's");
+  check(touch("1") && !front.capturing_binding(), "a second tap on a control doesn't leave it as it was");
+  front.character('w');
+  // A controller goes from one to the next, and round.
+  using enum game::interface_command;
+  for(auto const &[way, shown] : {std::pair{next, "Roll left"}, {next, "THROTTLE"}, {previous, "Roll left"}, {previous, "FIRE"}, {previous, "THROTTLE"}, {next, "FIRE"}}) {
+    front.command(way);
+    check(says(shown), std::format("left and right don't lead to the controls with {}", shown));
+  }
+  front.command(next);
+  front.command(accept);
+  front.command(next);
+  check(front.capturing_binding() && says("Roll left"), "right leaves a key's change for another tab");
+  front.set_keyboard_found(false);
+  check(says("FIRE"), "the keys stay once their keyboard has gone while one was changed, or lead to other controls than before");
+  for(std::string_view const shown : {"THROTTLE", "FIRE"}) {
+    front.command(next);
+    check(says(shown), "right doesn't go round the controls with no keyboard");
+  }
+  front.set_keyboard_found(true);
+  // A keyboard that goes while its keys don't show leaves the controls of whoever plays.
+  front.character('k');
+  front.command(game::interface_command::cancel);
+  check(front.in_flight(), "the controls don't lead back to the flight");
+  front.set_keyboard_found(false);
+  front.set_walking(true);
+  front.show_flight_help();
+  check(says("FIRE") && !says("THROTTLE"), "the controls on foot don't show once a keyboard has gone in flight");
+  front.command(game::interface_command::cancel);
+  front.set_walking(false);
+  front.show_flight_help();
+  check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
+  front.command(game::interface_command::cancel);
+  // Every key that moves a text moves theirs: to its end and back, by a page and by a line.
+  for(auto const &each : screens) {
+    front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+    front.show_flight_help();
+    auto told{[&](game::interface_command const by){
+      front.command(by);
+      front.render(frame);
+      return std::string{front.page_words()};
+    }};
+    std::string const top{told(home)};
+    std::string const bottom{told(end)};
+    std::string const at{" on the " + std::string{each.name}};
+    check(top != bottom && top.contains(ios::pad_words().flying.front().name) && bottom.contains(ios::pad_words().flying.back().name), "Home and End don't show the first control and the last" + at);
+    check(told(home) == top && told(up) == top && told(page_up) == top, "Home doesn't lead back to the first control" + at);
+    std::string const line{told(down)};
+    std::string const leaf{told(page_down)};
+    check(line != top && leaf != line && told(page_up) == line && told(up) == top, "a page or a line down and up again leads elsewhere" + at);
+    int pages{0};
+    while(told(page_down) != bottom && pages != 40) ++pages;
+    check(pages < 30 && told(down) == bottom && told(page_down) == bottom, "Page Down doesn't come to the end and stay" + at);
+    front.command(cancel);
+  }
+  // However they are opened, they are first those of who plays, on foot or in flight, and again once a keyboard goes as its
+  // keys show, which were left open before.
+  struct way_in {
+    std::string_view name;
+    std::function<void()> open;
+  };
+  std::vector<way_in> const ways{
+    {"in flight", [&]{front.show_flight_help();}},
+    {"from the paused menu", [&]{front.show_menu(); front.character('c');}},
+    {"by F4 from the paused menu", [&]{front.show_menu(); front.command(help);}},
+    {"by F4 from the score so far", [&]{front.show_current_score({}); front.command(help);}},
+    {"from the options", [&]{front.show_menu(); front.character('o'); front.character('c'); front.command(accept);}},
+  };
+  auto leave{[&]{
+    for(int n{0}; n != 5 && !front.in_flight(); ++n) front.command(cancel);
+    check(front.in_flight(), "the controls don't lead back to the flight they were opened from");
+  }};
+  for(bool const walking : {true, false, true}) {
+    for(auto const &way : ways) {
+      std::string const how{std::format(" {}, {}", way.name, walking ? "on foot" : "in an aircraft")};
+      front.set_walking(!walking);
+      front.show_flight_help();
+      leave();
+      front.set_walking(walking);
+      way.open();
+      check(says("FIRE") == walking && says("THROTTLE") != walking, "the wrong controls open" + how);
+      front.set_keyboard_found(true);
+      front.character('k');
+      leave();
+      way.open();
+      check(says("Roll left"), "the keys don't show again" + how);
+      front.set_keyboard_found(false);
+      check(says("FIRE") == walking && says("THROTTLE") != walking, "a keyboard that goes leaves the wrong controls" + how);
+      leave();
+    }
+  }
+  // With no flight, nobody walks.
+  game::front_end grounded{assets, career, true};
+  grounded.tell_touch(ios::pad_words());
+  grounded.use_screen(ios::fill_screen(1210, 834, {0, 24, 1210, 790}));
+  grounded.set_walking(true);
+  grounded.command(help);
+  grounded.render(frame);
+  check(grounded.page_words().contains("THROTTLE"), "with no flight the controls open on foot");
+  // The original page stays where it was as one comes and goes.
+  front.options().classic_menus = true;
+  front.show_flight_help();
+  for(int n{0}; n != 3; ++n) front.command(game::interface_command::down);
+  render::framebuffer before;
+  front.render(before);
+  for(bool const found : {true, false}) {
+    front.set_keyboard_found(found);
+    render::framebuffer after;
+    front.render(after);
+    check(std::ranges::equal(before.pixels, after.pixels, {}, std::bit_cast<uint32_t, render::rgba_pixel>, std::bit_cast<uint32_t, render::rgba_pixel>), std::format("the original controls move as a keyboard {}", found ? "comes" : "goes"));
+  }
+}
+
+void check_slalom(std::filesystem::path const &folder) {
+  /// The slalom's course has markers to pass and no objectives, and no score is kept of it nor told as training's
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  resources::geometry_bank const geometry{resources::engine_data_asset(), true};
+  game::front_end front{assets, career, true, true};
+  auto flight{std::make_unique<game::session>(geometry, world::generate_slalom(geometry))};
+  bool sound{true};
+  game::key_state keys{.game{flight}, .front{front}, .sound_enabled{sound}};
+  auto strike{[&](int const key){
+    for(auto const change : {corncob::platform::key_action::press, corncob::platform::key_action::release}) game::handle_key(keys, key, change, 0);
+  }};
+  auto says{[&](std::string_view const words){
+    render::framebuffer frame;
+    front.render(frame);
+    return front.page_words().contains(words);
+  }};
+  front.begin_flight();
+  strike(corncob::platform::key::function(3));
+  check(front.current_page() == game::interface_page::current_score && says("Slalom") && !says("Training"), "the slalom's score so far is told as another's");
+  front.command(game::interface_command::accept);
+  check(front.in_flight(), "the slalom's score doesn't lead back to the flight");
+  front.show_menu(&flight->world(), flight->results());
+  check(says("six markers") && !says("objectives"), "the slalom's pause tells of objectives");
+  front.character('e');
+  check(front.current_page() == game::interface_page::quit_confirmation && says("No score is kept.") && !says("It scores"), "ending the slalom promises a score");
+}
+
+void check_hidden_briefing(std::filesystem::path const &folder) {
+  /// A device folded or unfolded while another page is over the briefing, the one that hides the game, a notice or the
+  /// controls, has it in the new screen's shape, and on foot it tells of no box that isn't there
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto const world{world::load_theatre("morning")};
+  std::array const shapes{ios::fill_screen(594, 432, {0, 0, 594, 432}), ios::fill_screen(951, 669, {0, 0, 951, 635})};
+  for(size_t from{0}; from != shapes.size(); ++from) {
+    std::array<std::string, 4> told;
+    for(unsigned int hidden{0}; hidden != told.size(); ++hidden) {
+      game::front_end front{assets, career, true};
+      front.tell_touch(ios::pad_words());
+      front.use_screen(shapes[hidden ? from : 1 - from]);
+      front.begin_flight();
+      front.show_intelligence(world);
+      if(hidden) {
+        if(hidden == 1) front.show_boss();
+        if(hidden == 3) front.show_flight_help();
+        if(hidden == 2) {
+          // Settings that can't be kept.
+          std::filesystem::remove(folder / "redux.cfg");
+          std::filesystem::create_directory(folder / "redux.cfg");
+          front.set_fullscreen(true);
+          std::filesystem::remove(folder / "redux.cfg");
+        }
+        check(front.current_page() != game::interface_page::briefing, "nothing hides the briefing");
+        front.use_screen(shapes[1 - from]);
+        front.command(hidden == 2 ? game::interface_command::accept : game::interface_command::cancel);
+      }
+      check(front.current_page() == game::interface_page::briefing, "the briefing isn't back");
+      render::framebuffer frame;
+      front.render(frame);
+      told[hidden] = front.page_words();
+      for(auto const &spot : front.tappable()) told[hidden] += std::format("{} {} {} {}\n", spot.left, spot.top, spot.right, spot.bottom);
+    }
+    for(unsigned int hidden{1}; hidden != told.size(); ++hidden) check(told[0] == told[hidden], std::format("a briefing hidden in way {} as the screen changed keeps the old one's shape", hidden));
+  }
+  for(auto const &[aboard, desk] : {std::pair{true, false}, {false, false}, {false, true}}) {
+    game::front_end front{assets, career, true};
+    if(!desk) {
+      front.tell_touch(ios::pad_words());
+      front.use_screen(shapes[0]);
+    }
+    front.begin_flight();
+    front.show_intelligence(world, game::tower_briefing::central_airfield, aboard);
+    std::string words;
+    render::framebuffer frame;
+    do {
+      front.render(frame);
+      words += front.page_words();
+    } while(front.drag(4) != 0);
+    check(words.contains("with that box") == aboard && words.contains("once in an aircraft") != aboard && !words.contains("<CR>"), "the briefing tells wrongly how to start");
+  }
+}
+
+void check_long_words(std::filesystem::path const &folder) {
+  /// The largest numbers a report has and a mission of a long name are written over nothing beside them. Colours tell what is
+  /// whose: nothing white is among a row's yellow number, nor anything of a cyan name among its box's yellow words
+  resources::collection const assets{resources::front_end_asset()};
+  static render::rgba_pixel constexpr white{255, 255, 255};
+  static render::rgba_pixel constexpr yellow{255, 255, 85};
+  static render::rgba_pixel constexpr cyan{85, 255, 255};
+  auto same{[](render::rgba_pixel const &one, render::rgba_pixel const &other){return one.red == other.red && one.green == other.green && one.blue == other.blue;}};
+  // Whether any of the first colour stands between the ends of what the second has in a line of the frame, up to there, in that
+  // line or three units above or below it: a minus alone hides what it is over.
+  auto among{[&](render::framebuffer const &frame, render::rgba_pixel const &first, render::rgba_pixel const &second, unsigned int const to){
+    unsigned int constexpr near{6};                                            // The page is drawn twice as finely.
+    for(unsigned int y{0}; y != frame.height; ++y) {
+      auto const line{std::span{frame.pixels}.subspan(y * frame.width, frame.width)};
+      unsigned int begin{0};
+      unsigned int end{to};
+      while(begin != end && !same(line[begin], second)) ++begin;
+      while(begin != end && !same(line[end - 1], second)) --end;
+      for(unsigned int beside{y - std::min(y, near)}; begin != end && beside != std::min(y + near + 1, frame.height); ++beside) {
+        for(unsigned int x{begin}; x != end; ++x) if(same(frame.pixels[beside * frame.width + x], first)) return true;
+      }
+    }
+    return false;
+  }};
+  std::string_view constexpr named{"Insult to Injury"};
+  std::string const longer{"The Long and Winding Road to the Last of the Fuel Depots"};
+  auto world{world::load_theatre("morning")};
+  world.briefing.replace(world.briefing.find(named), named.size(), longer);
+  auto longest{world::load_theatre("morning")};
+  longest.briefing.replace(longest.briefing.find(named), named.size(), "The Long and Winding Road to the Very Last of the Enemy's Hidden Fuel Depots");
+  for(auto const &each : screens) {
+    auto const filled{ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height})};
+    std::string const on{" on the " + std::string{each.name}};
+    unsigned int const half{static_cast<unsigned int>(2 * filled.left + filled.width)}; // Decorations, yellow too, are right of it.
+    for(unsigned int const kills : {4, 12345, 40000}) {
+      std::filesystem::remove_all(folder);
+      std::filesystem::create_directories(folder);
+      game::campaign_store career{folder};
+      career.create_pilot("Avery");
+      game::front_end front{assets, career, true};
+      front.use_screen(filled);
+      front.begin_flight();
+      game::sortie_statistics result;
+      result.resource_kills = static_cast<uint16_t>(kills);
+      game::pilot_record const before{*career.active_pilot()};
+      career.finish_sortie("morning", world, result);
+      front.finish_sortie(result, &before);
+      std::set<game::interface_page> seen;
+      for(int n{0}; n != 20 && front.current_page() != game::interface_page::menu; ++n) {
+        render::framebuffer frame;
+        front.render(frame);
+        if(front.current_page() == game::interface_page::sortie_summary || front.current_page() == game::interface_page::post_mission_report) {
+          seen.insert(front.current_page());
+          check(front.page_words().contains(std::to_string(static_cast<int16_t>(kills))), std::format("the report doesn't tell of {}{}", kills, on));
+          check(!among(frame, white, yellow, half), std::format("a report's {} is over its name{}", static_cast<int16_t>(kills), on));
+        }
+        front.command(game::interface_command::accept);
+      }
+      check(seen.size() == 2, "a report doesn't show" + on);
+    }
+    game::campaign_store career{folder};
+    game::front_end front{assets, career, true};
+    front.use_screen(filled);
+    front.begin_flight();
+    front.show_intelligence(world);
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.page_words().contains("Start there") && front.page_words().contains("The Long and"), "the long mission's box doesn't show" + on);
+    check(!among(frame, cyan, yellow, frame.width), "a long mission's name is over its box's words" + on);
+    // Words are told whole even where the page's edge cuts them, so each line is measured, by the smallest letters.
+    front.command(game::interface_command::cancel);
+    front.show_intelligence(longest);
+    std::string words;
+    do {
+      front.render(frame);
+      words += front.page_words();
+    } while(front.drag(4) != 0);
+    size_t most{0};
+    for(auto const &line : std::views::split(words, '\n')) most = std::max(most, static_cast<size_t>(std::ranges::distance(line)));
+    check(most * 8 <= static_cast<size_t>(filled.width - 38), std::format("a line of {} letters runs off the briefing{}", most, on));
+    check(words.contains("Depots"), "the end of a long mission's name is told nowhere" + on);
+  }
+}
+
+void check_low_missions(std::filesystem::path const &folder) {
+  /// What a mission's panel tells is clear of its buttons on the lowest screen too: as much of the training mission's is
+  /// drawn on each as on the largest, and nothing touches the buttons
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto same{[](render::rgba_pixel const &one, render::rgba_pixel const &other){return one.red == other.red && one.green == other.green && one.blue == other.blue;}};
+  std::set<size_t> drawn;
+  for(auto const &each : screens) {
+    for(char const tab : {'t', 'e'}) {
+      game::front_end front{assets, career, true};
+      front.options().last_mission = game::flown_mission{.theatre{"morning"}, .airfield{}, .pilot{}};
+      front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+      front.character('m');
+      front.character(tab);
+      render::framebuffer frame;
+      front.render(frame);
+      auto const spots{front.tappable()};
+      auto const more{std::ranges::find(spots, decltype(game::menu_spot::act){'m'}, &game::menu_spot::act)};
+      check(more != spots.end(), std::format("the missions have no More... on the {}", each.name));
+      if(more == spots.end()) continue;
+      size_t grey{0};
+      size_t touching{0};
+      size_t const foot{static_cast<size_t>(more->top) * 2};                   // The page is drawn twice as finely.
+      for(size_t y{0}; y != foot; ++y) {
+        for(size_t x{static_cast<size_t>(front.page_size().width)}; x != frame.width; ++x) {
+          auto const &pixel{frame.pixels[y * frame.width + x]};
+          if(!same(pixel, graphics::page_canvas::grey)) continue;
+          ++grey;
+          if(y + 2 >= foot) ++touching;
+        }
+      }
+      check(grey != 0 && touching == 0, std::format("a mission's words run under its buttons on the {}", each.name));
+      if(tab == 't') drawn.insert(grey);
+    }
+  }
+  check(drawn.size() == 1, "the training mission's words aren't whole on every screen");
+}
+
+void check_pad_words() {
+  /// Every button that the pad has in flight or on foot is told of, by the name it bears
+  auto const words{ios::pad_words()};
+  auto told{[&](std::string const &name){
+    return std::ranges::any_of(std::array{&words.flying, &words.walking}, [&](auto const *const list){return std::ranges::find(*list, name, &game::touch_words::control::name) != list->end();});
+  }};
+  std::set<std::string> names;
+  for(auto const &weapon : ios::pad_weapons) names.insert(weapon.label);
+  for(auto const context : {ios::pad_context::flight, ios::pad_context::walking}) {
+    ios::pad pad;
+    pad.resize(1210, 834, {0, 24, 1210, 790}, 0);
+    pad.show({.context{context}, .sensitivity{}, .available{ios::control_set{}.set()}, .lit{}, .pages{true}, .gauges{}}, 0);
+    // The pop-out stands in place of some.
+    for(bool const open : {false, true}) {
+      pad.show_more(open, 0);
+      for(auto const &key : pad.keys()) {
+        if(std::ranges::all_of(key.label, [](char const letter){return letter >= 'A' && letter <= 'Z';}) && !key.label.empty()) names.insert(key.label);
+      }
+    }
+  }
+  for(auto const &name : names) check(told(name), "nothing tells of the button " + name);
+  check(names.size() >= 30, std::format("only {} buttons were found in the pad", names.size()));
+}
+
+void check_ending_score(std::filesystem::path const &folder) {
+  /// What the flight would score once landed is told only of a pilot who can still land
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto const world{world::load_theatre("morning")};
+  using enum game::sortie_status;
+  for(auto const &[end, offered] : {std::pair{ejected, true}, {captured, false}, {killed, false}, {rescued, false}}) {
+    game::front_end front{assets, career, true};
+    front.begin_flight();
+    game::sortie_statistics result{.objectives_completed{2}};
+    result.mark(end);
+    front.show_menu(&world, result);
+    front.character('e');
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.page_words().contains("It scores ") && front.page_words().contains("it would score") == offered, std::format("a flight whose pilot's end is {} tells the wrong score", std::to_underlying(end)));
+  }
+  // Training's aim is the saucer while that is there, and then what is left.
+  auto field{world::load_theatre("morning")};
+  field.training = true;
+  std::erase_if(field.objects, [](auto const &object){return object.type == world::object_type::objective_saucer;});
+  auto saucer{field.objects.front()};
+  saucer.type = world::object_type::objective_saucer;
+  saucer.flags = std::to_underlying(world::object_flag::present);
+  field.objects.push_back(saucer);
+  for(bool const there : {true, false}) {
+    if(!there) field.objects.back().flags |= std::to_underlying(world::object_flag::objective_complete);
+    game::front_end trained{assets, career, true};
+    trained.begin_flight();
+    trained.show_menu(&field);
+    render::framebuffer paused;
+    trained.render(paused);
+    check(trained.page_words().contains("Destroy the flying saucer.") == there && trained.page_words().contains("left") != there, std::format("training's pause tells the wrong aim: {}", trained.page_words()));
+  }
+  // Building a world keeps none, and says so.
+  game::front_end front{assets, career, true};
+  for(char const letter : {'m', 'm', 'o', 'o'}) front.character(static_cast<unsigned char>(letter));
+  front.character('b');
+  auto const launch{front.take_launch()};
+  check(launch && launch->editing, "no world opens to be built");
+  front.begin_flight();
+  front.show_menu(&world);
+  front.character('e');
+  render::framebuffer frame;
+  front.render(frame);
+  check(front.page_words().contains("as you have built it") && front.page_words().contains("No score is kept."), "ending the building of a world doesn't say what is kept");
+  // A demonstration isn't taken for training, nor for a flight in the world that is active, which is in the other worlds as it is.
+  std::string const other{world::theatres(world::theatre_group::other_worlds).front().name};
+  career.select_campaign(world::campaign_id::other_worlds);
+  if(career.pilots().empty()) career.create_pilot("Avery");
+  // The pilot's best is from another of them.
+  std::string const another{world::theatres(world::theatre_group::other_worlds)[1].name};
+  game::sortie_statistics better{.objectives_completed{4}};
+  better.mark(home);
+  better.mark(landed);
+  career.open_theatre(another, world::load_theatre(another));
+  career.finish_sortie(another, world::load_theatre(another), better);
+  career.open_theatre(other, world::load_theatre(other));
+  game::front_end watched{assets, career, true};
+  for(char const letter : {'r', 'd', '1'}) watched.character(static_cast<unsigned char>(letter));
+  auto const recorded{watched.take_launch()};
+  check(recorded && !recorded->recording.empty(), "no demonstration starts");
+  watched.begin_flight();
+  watched.show_current_score({});
+  watched.render(frame);
+  check(watched.page_words().contains("Demonstration") && !watched.page_words().contains("Training mission"), "a demonstration's score is told as training's");
+  auto const worlds{career.theatres()};
+  check(!worlds.empty() && career.active_theatre().has_value(), "no world is active during the demonstration");
+  if(worlds.empty()) return;
+  // One that the command line starts, which no menu launched, is for the world that is active, as its report is, and is told of
+  // beside that world's record.
+  game::sortie_statistics earlier{.objectives_completed{2}};
+  earlier.mark(home);
+  earlier.mark(landed);
+  career.finish_sortie(other, world::load_theatre(other), earlier);
+  auto const best{career.theatres()[*career.active_theatre()].pilot.best_sortie_score()};
+  check(best > 0 && best != career.active_pilot()->best_sortie_score(), std::format("the world's best score, {}, is the pilot's too", best));
+  game::front_end started{assets, career, true, true};
+  started.begin_flight();
+  started.show_current_score({});
+  started.render(frame);
+  check(started.page_words().contains(worlds[*career.active_theatre()].title), "a flight from the command line isn't told of as in the active world");
+  check(started.page_words().contains(std::format("Best {}\n", best)), "a flight from the command line isn't told of beside the active world's record");
+}
+
+void check_ending(std::filesystem::path const &folder) {
+  /// A thumb that rests on End sortie asks nothing, and one that taps there twice, or anywhere at all as it rests, keeps flying
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  for(auto const &each : screens) {
+    std::string const on{" on the " + std::string{each.name}};
+    game::front_end front{assets, career, true};
+    front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+    front.begin_flight();
+    front.show_menu();
+    render::framebuffer frame;
+    auto place{[&](unsigned int const choice){
+      front.render(frame);
+      auto const spots{front.tappable()};
+      return *std::ranges::find(spots, decltype(game::menu_spot::act){choice}, &game::menu_spot::act);
+    }};
+    auto const end{place(3)};
+    double const x{(end.left + end.right) / 2.0};
+    double const y{(end.top + end.bottom) / 2.0};
+    front.tap(x, y, 1.5);
+    check(front.current_page() == game::interface_page::menu, "a thumb at rest asks to end the sortie" + on);
+    place(3);
+    game::menu_touch touch{front};
+    touch.frame(10);
+    touch.press({x, y}, 12);
+    touch.frame(12.9);
+    touch.release({x, y}, 13.1);
+    check(front.current_page() == game::interface_page::menu, "a thumb that rested since before the last frame asks to end the sortie" + on);
+    place(3);
+    front.tap(x, y, 0.2);
+    check(front.current_page() == game::interface_page::quit_confirmation, "a tap doesn't ask to end the sortie" + on);
+    for(int const corner_x : {end.left, end.right - 1}) {
+      for(int const corner_y : {end.top, end.bottom - 1}) {
+        auto const keep{place(1)};
+        check(corner_x >= keep.left && corner_x < keep.right && corner_y >= keep.top && corner_y < keep.bottom, "a second tap where End sortie was may end it" + on);
+      }
+    }
+    auto const sure{place(0)};
+    front.tap((sure.left + sure.right) / 2.0, (sure.top + sure.bottom) / 2.0, 1.5);
+    check(!front.take_finish(), "a thumb at rest ends the sortie" + on);
+    front.tap(x, y, 0.2);
+    check(front.in_flight() && !front.take_finish(), "a second tap doesn't keep flying" + on);
   }
 }
 
@@ -214,6 +1031,13 @@ void check_folding(std::filesystem::path const &folder) {
   check(unfolded > folded, std::format("unfolding shows {} missions after {}", unfolded, folded));
 }
 
+void check_told_taps() {
+  /// The line by which the simulator's runs find what to touch, as simulator-steps.sh reads it
+  std::array const targets{ios::tap_target{"item 3", 437, 301.46}, ios::tap_target{"MENU", 844, 30}};
+  check(ios::tell_taps("menu", 874, 402, targets) == "on menu of 874x402 points; item 3 437.0 301.5; MENU 844.0 30.0", "what there is to tap is told otherwise");
+  check(ios::tell_taps("outcome", 874, 402, {}) == "on outcome of 874x402 points", "a page with nothing to tap is told otherwise");
+}
+
 } // anonymous namespace
 
 int main(int const count, char const *const *const arguments) {
@@ -223,8 +1047,20 @@ int main(int const count, char const *const *const arguments) {
   }
   check_guard();
   check_steps();
+  check_told_taps();
   check_places();
   check_pages(arguments[1]);
+  check_ending(arguments[1]);
+  check_pictures(arguments[1]);
+  check_radio(arguments[1]);
+  check_keyboard(arguments[1]);
+  check_slalom(arguments[1]);
+  check_hidden_briefing(arguments[1]);
+  check_long_words(arguments[1]);
+  check_low_missions(arguments[1]);
+  check_pad_words();
+  check_flight_pages(arguments[1]);
+  check_ending_score(arguments[1]);
   check_no_screen();
   check_folding(arguments[1]);
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";

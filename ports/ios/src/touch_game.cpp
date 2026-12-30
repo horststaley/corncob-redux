@@ -23,6 +23,7 @@
 #include "graphics/interface.h"
 #include "graphics/scene.h"
 #include "made_up_tilt.h"
+#include "pad_words.h"
 #include "platform/audio_output.h"
 #include "platform/storage.h"
 #include "port_renderer.h"
@@ -208,6 +209,7 @@ struct touch_game::state {
   std::optional<game::key_state> keys;                                         // Made with the front end,
   std::optional<game::menu_touch> menu;                                        // as is this.
   std::bitset<keys::last + 1> held_keys{};
+  bool keyboard{false};                                                        // One was connected in the last frame.
   audio::effects sound;
   audio::music music;
   struct audio_mix {
@@ -363,6 +365,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   renderer->initialise(game->camera().position, game->random_stream());
   front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
                                             options.no_music ? std::optional{false} : std::nullopt);
+  front->tell_touch(pad_words());
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
   menu.emplace(*front);
   keys->scripted = scripted.has_value();
@@ -928,7 +931,9 @@ void touch_game::set_view_size(render::video_size const pixels) {
 }
 
 void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  auto const acts{self->front->acts()};
   self->front->use_screen(screen);
+  if(self->front->acts() != acts) self->menu->resized();
 }
 
 void touch_game::key(int const code, key_action const change, int const modifiers) {
@@ -939,11 +944,7 @@ void touch_game::key(int const code, key_action const change, int const modifier
 }
 
 void touch_game::character(uint32_t const codepoint, int const key) {
-  auto &s{*self};
-  if(s.keys->scripted) return;
-  // The briefing scrolls by the keypad's arrows as keys, as the desktop does, and not again by the digits they type.
-  if(s.front->current_page() == game::interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
-  s.front->character(codepoint);
+  game::handle_letter(*self->keys, codepoint, key);
 }
 
 bool touch_game::chasing() const noexcept {
@@ -967,10 +968,10 @@ void touch_game::move_on_menu(render::frame_point const at) {
   self->menu->move(at);
 }
 
-void touch_game::lift_from_menu(render::frame_point const at, double const held) {
+void touch_game::lift_from_menu(render::frame_point const at, double const held, double const now) {
   /// Taps are recorded beside the pad's buttons, which the same presses are counted with
   auto &s{*self};
-  auto const gesture{s.menu->release(at)};
+  auto const gesture{s.menu->release(at, now)};
   if(!gesture || !s.session_log) return;
   if(gesture->item) {
     s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
@@ -983,12 +984,29 @@ void touch_game::cancel_menu_touch() {
   self->menu->cancel();
 }
 
+std::vector<touch_game::menu_item> touch_game::to_tap() const {
+  std::vector<menu_item> items;
+  if(self->front->in_flight()) return items;
+  for(auto const &spot : self->front->tappable()) {
+    items.push_back({.name{name_of(spot)}, .middle{.x{(spot.left + spot.right) / 2.0}, .y{(spot.top + spot.bottom) / 2.0}}});
+  }
+  return items;
+}
+
+std::string_view touch_game::page() const {
+  return page_name(self->front->current_page());
+}
+
 void touch_game::frame_seen(double const now) {
   self->menu->frame(now);
 }
 
 void touch_game::menu_unseen() {
   self->menu->unseen();
+}
+
+bool touch_game::page_seen() const {
+  return self->menu->seen();
 }
 
 void touch_game::end_frame_timing() {
@@ -1009,8 +1027,9 @@ void touch_game::leave() {
   // The time away isn't the last frame's.
   s.end_record();
   s.held_keys.reset();
+  s.keys->bound_keys.reset();
   s.menu->cancel();
-  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
+  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu(&s.game->world(), s.game->results());
   s.game->suspend_clock();
   // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
   if(!s.front->in_flight()) s.observe(s.previous_time, hands{});
@@ -1089,6 +1108,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   render::active_frame_timer = s.frame_log.is_open() || s.keys->frame_times_shown ? &s.frame_timer : nullptr;
   if(render::active_frame_timer) s.frame_timer.begin();
   if(s.keys->close_requested) return false;
+  if(std::exchange(s.keyboard, held.keyboard) && !held.keyboard) {
+    // Keys held as their keyboard went are let go of, as no release may come.
+    s.held_keys.reset();
+    s.keys->bound_keys.reset();
+    s.keys->consumed_key_releases.reset();
+  }
   // Keys the launch options press, each once its time has come.
   for(auto const &timed : s.options.presses) {
     if(timed.at <= now - s.started && timed.at > s.pressed_until) {
@@ -1348,7 +1373,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.scripted) return false;                                               // Scenes never write into a named pilot's campaign.
     s.finish_sortie(input);
   }
-  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position));
+  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position), s.game->player() == game::player_mode::in_aircraft);
   if(front.in_flight()) {
     if(auto const notice{s.game->take_radio()}) {
       // The message shows over the last frame, which the processor needs: read back, if it stayed on the GPU.
@@ -1363,6 +1388,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
   bool const boarded{s.player_before == game::player_mode::on_foot && in_aircraft};
   s.player_before = s.game->player();
+  front.set_walking(s.on_foot());
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();
@@ -1376,15 +1402,19 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.clock_was_flying) s.game->suspend_clock();
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());
+    front.set_keyboard_found(held.keyboard);
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};
     shown.fills = front.fills_screen();
     shown.places = front.page_size();
     shown.naming = front.editing_name();
-    shown.back = front.goes_back();
+    shown.picture = front.shows_picture();
+    shown.report = front.current_page() == game::interface_page::sortie_summary;
+    shown.message = shown.radio ? front.current_part() : front.current_page() == game::interface_page::outcome ? shown_frame::outcome : 0;
+    shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
-    shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
+    shown.menu_text = shown.naming || front.asking_number() || (front.current_page() == game::interface_page::briefing && !shown.fills);
     s.frame_timer.cancel();
     s.observe(now, held);
     return true;

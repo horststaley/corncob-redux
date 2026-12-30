@@ -181,7 +181,8 @@ at ×1.
 **TILT**, and **LOG** and **SEND** below it, change a setting, so they are kept
 from stray touches. They show on that menu alone, not on radio messages or other
 pages, far from where **MENU** is in play. A touch counts only if it begins a
-second or more after the menu shows and lasts no more than a second: a thumb at
+second or more after the menu shows, or shows anew as an iPhone Duo is folded or
+unfolded, and lasts no more than a second: a thumb at
 rest, or a quick second tap after **MENU**, changes nothing. Nor does one beside
 the button.
 
@@ -193,11 +194,30 @@ tap shows it and the second takes it. So it is with the airfields, whose details
 **I shows details** gives before you fly. The choice highlighted already, as the
 page opens too, takes one tap. Words that name a key, such as `<ESC> to exit`,
 can be tapped too, and pages that any key leaves, anywhere.
-A world to delete is taken only by its words, `<CR> to select`. The arrows,
-**OK** and **BACK** work as before, as do a keyboard and a controller. A page
-takes no tap in its first quarter second, or first second after flight. No
-button covers the menu: they stand in a column at each edge, or on a folded
-iPhone Duo in a row below it.
+A world to delete is taken only by its words, `<CR> to select`. A keyboard and
+a controller work as well. A page takes no tap in its first quarter second, or
+first second after flight, nor do **NEXT**, a flight's outcome and its report,
+so that thumbs still on the controls choose nothing there.
+
+The pages of large boxes have the whole screen, and their own **Back** at the
+top left. Beside the original pages are the arrows, **OK** and **BACK**, which
+cover nothing: they stand in a column at each edge, or on a folded iPhone Duo in
+a row below the page. **TILT**, **LOG** and **SEND** stand in the same places
+beside the main menu and the paused one.
+
+**MENU** in flight pauses: **Resume** goes on, and **End sortie** asks first and
+says what the flight scores as it stands. Only a short tap ends it: a thumb at
+rest there does nothing, and a second tap in the same place keeps flying.
+
+A flight's other pages are of large boxes too. **HELP**, and **Controls and
+help** in the options, show the buttons and what each does, in flight and on
+foot; with a hardware keyboard connected, a third tab, **Keyboard**, lists the
+game's key bindings. **MISSION** is the tower's briefing, which scrolls as you
+drag it, with a **Start there** box for each place it offers. **SCORE** has
+**Keep flying**, and the reports after a flight have **Go on** and **Fly
+again**. A radio message closes at a tap anywhere. The pictures between pages
+have **NEXT**, and the story's and the title's **SKIP** as well. None of these
+pages names a key unless a keyboard is connected.
 
 ### Buttons
 
@@ -297,15 +317,15 @@ On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
 the flight controls, from where you stand.
 
-In the menus, the arrows move as the arrow keys do, **OK** is Enter and
-**BACK** is Escape. The main menu has nothing to go back to, so **BACK** isn't
-shown there and Escape does nothing: only **Exit game**, under **More**, or
+Beside the original menus, the arrows move as the arrow keys do, **OK** is Enter
+and **BACK** is Escape. The main menu has nothing to go back to, so there is no
+**Back** there and Escape does nothing: only **Exit game**, under **More**, or
 **Exit** in the original menus, closes the app, and it asks first. Where the
-game asks for a name, **ABC** brings up the on-screen keyboard. The main menu, the missions, the options and **More** fill
-the screen, with as many rows as fit it at a thumb's height, more of them on an
-unfolded iPhone Duo; the original menus keep their own shape, between the
-buttons. The options leave out the mouse's and the window's, which do nothing
-here. On the main menu, **LOG ON**, below **TILT**, turns the
+game asks for a name, **ABC** brings up the on-screen keyboard. The pages of
+large boxes fill the screen, with as many rows as fit it at a thumb's height,
+more of them on an unfolded iPhone Duo; the original menus keep their own shape,
+between the buttons. The options leave out the mouse's, the window's and the
+flight input's, which do nothing here. On the main menu, **LOG ON**, below **TILT**, turns the
 record of play sessions off, and **LOG OFF** on again; **SEND ON** and **SEND
 OFF**, below it, do so for sending them, in a build that can (see [Play sessions](#play-sessions)).
 
@@ -722,6 +742,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start |
+| `--tell-taps` | prints the page shown and all there is to tap, each with its place in points, whenever that changes |
 | `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on |
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
@@ -739,7 +760,9 @@ read-telemetry.py; a finger, by the devicehubctl below, that taps **Options** on
 the main menu and drags their list, and another, in an aircraft on the ground,
 that drags the rudder, touches the guns, pulls the brakes and drags the throttle
 up, where the app's log says they are, all of which the session's record must
-show;
+show; a third, there too, that pauses the flight, opens its controls, asks for
+its score, ends it and goes on through the outcome and the reports to the main
+menu, each by the page's own buttons, which `--tell-taps` places;
 sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,

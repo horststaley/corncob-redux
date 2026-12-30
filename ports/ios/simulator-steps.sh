@@ -11,6 +11,8 @@
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launch_limit=240                                                      # The seconds a launch may take to begin the app.
 first_frame_limit=60                                                  # The seconds more for an app begun by then to show itself.
+tap_waits=(3 20 60)                                                   # The seconds from a page's showing to a tap on it, from a tap
+                                                                      # that did nothing to the next, and a page has to show.
 linger_limit=30                                                       # The seconds a launch may go on once its app has ended.
 launched=                                                             # The run's simctl launch, ending with the app.
 ran=                                                                  # The seconds the run took, from its launch to its end.
@@ -308,6 +310,15 @@ places = [(rudder_left + rudder_width / 2, middle), (rudder_left + rudder_width 
           (thumb, idle - travel / 2), (thumb, idle - travel / 2 + 70), (thumb, idle), (thumb, idle - travel * 0.6)]
 print(" ".join(f"{x / across:.4f} {y / down:.4f}" for x, y in places))
 '
+# Where the app says something to tap is, x and y of its middle as those of menu_places are: the line it logs of all there is
+# to tap, with --tell-taps, and the name in it. The program fails if that page has no such thing.
+tapped_place='
+import re, sys
+line, name = sys.argv[1:]
+across, down = map(float, re.match(r"to tap: on \w+ of (\d+)x(\d+) points", line).groups())
+places = {named: (float(x) / across, float(y) / down) for named, x, y in (each.rsplit(" ", 2) for each in line.split("; ")[1:])}
+print("{:.4f} {:.4f}".format(*places[name]) if name in places else sys.exit(1))
+'
 # Such places as devicehubctl is to be given them, to touch them on an iPhone that it has not turned itself: LINE, the
 # screenshot, WIDTH by HEIGHT, and x and y of each. The glass is touched as the iPhone stands in portrait. Held landscape
 # right, as the app says, its left edge is at the bottom, and held landscape left at the top. devicehubctl passes on the
@@ -328,6 +339,74 @@ for x, y in zip(places[::2], places[1::2]):
 # another of its threads says.
 up() {
   grep -q 'presented: ' "$1" 2> /dev/null
+}
+
+# The screenshot that a finger goes by, kept as $name.png as the simulator saved it, not turned; its size as width and height;
+# and as screen, what the app logs of its own.
+look() {
+  within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
+  screen=$(grep '^screen: ' "$log" | tail -n 1)
+}
+
+# Whether the app whose log is LOG says last that it shows PAGE with TARGET to tap, or PAGE alone where TARGET is empty.
+shows() {
+  local line
+  line=$(grep '^to tap: ' "$1" 2> /dev/null | tail -n 1)
+  [[ $line == "to tap: on $2 of "* ]] && { [[ -z $3 ]] || python3 -I -c "$tapped_place" "$line" "$3" > /dev/null; }
+}
+
+# A finger on the screen of the run NAME that goes from page to page: each STEP is PAGE:TARGET, the page to wait for, as the
+# app names it with --tell-taps, and what to tap on it, or PAGE: for one only to be reached. A radio message that comes
+# meanwhile is gone on from. Each has a minute to show. A tap that a slow simulator held for too long, or lost, leaves its
+# page as it was: it is made again, twice at most, and said here. What it leaves is as finger's.
+finger_through() {
+  local name=$1 log=$out/$1.log screen width height step before='' again=0 waited
+  shift
+  until up "$log" && grep -q '^to tap: ' "$log"; do
+    [[ -f $out/$name.over ]] && return
+    sleep 1
+  done
+  look
+  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): $*"
+  while (( $# )); do
+    step=$1 waited=0
+    until shows "$log" "${step%%:*}" "${step#*:}"; do
+      [[ -f $out/$name.over ]] && return
+      if shows "$log" radio NEXT; then
+        tap radio:NEXT || return
+      elif (( waited >= tap_waits[1] )) && [[ -n $before ]] && (( again < 2 )) && shows "$log" "${before%%:*}" "${before#*:}"; then
+        echo "::warning::$name: the tap on $before did nothing, and is made again"
+        (( again += 1 ))
+        waited=0
+        tap "$before" || return
+      elif (( waited >= tap_waits[2] )); then
+        echo "::warning::$name: $step didn't show in ${tap_waits[2]} s: the app last had $(grep '^to tap: ' "$log" | tail -n 1)"
+        return
+      fi
+      sleep 1
+      (( waited += 1 ))
+    done
+    if [[ -n ${step#*:} ]]; then
+      tap "$step" || return
+    fi
+    before=$step again=0
+    shift
+  done
+  [[ -f $out/$name.over ]] || touch "$out/$name.touched"
+}
+
+# Taps what the step PAGE:TARGET names, where the app of finger_through says it is, once the page has shown for longer than
+# the second in which it may take a tap for one meant for the page before.
+tap() {
+  local place
+  sleep "${tap_waits[0]}"
+  [[ -f $out/$name.over ]] && return 1
+  # shellcheck disable=SC2046
+  place=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$tapped_place" "$(grep '^to tap: ' "$log" | tail -n 1)" "${1#*:}")) ||
+    { echo "::warning::$name: no telling where to tap $1: the screenshot is ${width:-?}x${height:-?}, and the app says '$screen'"; return 1; }
+  # shellcheck disable=SC2086
+  within 60 "$DEVICEHUBCTL" "$device" touch $place || { echo "::warning::$name: devicehubctl could not tap $1"; return 1; }
 }
 
 # Whether the app whose log is LOG has begun, though it may have ended since: what comes after is its own doing. Its

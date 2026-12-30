@@ -54,5 +54,7 @@ viewport fit_viewport(int width, int height, int source_width = screen_layout::w
 // The place in a frame of this size that a point of the screen shows, the frame filling the rectangle at left and top,
 // in the point's units. A point outside the rectangle gives a place outside the frame.
 frame_point point_in_frame(double x, double y, double left, double top, double width, double height, video_size frame) noexcept;
+// The point of the screen that shows a place of that frame.
+frame_point point_on_screen(frame_point place, double left, double top, double width, double height, video_size frame) noexcept;
 
 } // namespace corncob::render

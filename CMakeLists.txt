@@ -182,6 +182,7 @@ add_library(corncob_core STATIC
   src/game/front_end.cpp
   src/game/front_end_menus.cpp
   src/game/front_end_home.cpp
+  src/game/front_end_flight.cpp
   src/game/front_end_missions.cpp
   src/resources/airfield_survey.cpp
   src/resources/airfield_survey.h
@@ -680,7 +681,8 @@ if(BUILD_TESTING)
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
   corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks")
-  target_sources(menu_settings_checks PRIVATE ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h)
+  target_sources(menu_settings_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp
+    ports/ios/src/pad_words.h)
   # The iOS game's controls at the thumbs in flight: how they are dragged, and where they are on each screen.
   corncob_check(flight_controls_checks ios_flight_controls)
   target_sources(flight_controls_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h)
@@ -695,9 +697,9 @@ if(BUILD_TESTING)
   # tests/no_renderer/port_renderer.h in place of ports/ios/include/port_renderer.h and its Metal. Where there is POSIX, as
   # its sessions' record needs.
   if(NOT WIN32)
-    corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app)
+    corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app "${PROJECT_SOURCE_DIR}/ports/ios")
     target_sources(phone_app_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/flight_controls.cpp ports/ios/src/launch_options.cpp ports/ios/src/made_up_tilt.cpp
-      ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
+      ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
       ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp src/metal/chip_watch.cpp
       tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)

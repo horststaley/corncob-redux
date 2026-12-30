@@ -189,6 +189,7 @@ public:
   corncob::ios::phone_screen screen() override {return [controller screen];}
   std::optional<corncob::ios::motion_sample> motion() override {return [controller motion];}
   bool measures_tilt() override {return [controller measuresTilt];}
+  bool hardware_keyboard() override {return GCKeyboard.coalescedKeyboard != nil;}
   // The first extended gamepad.
   std::optional<corncob::ios::controller_state> gamepad() override {
     GCExtendedGamepad *const now{GCController.current.extendedGamepad};
