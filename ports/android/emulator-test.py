@@ -42,6 +42,8 @@ READER = HERE.parent / "ios" / "read-telemetry.py"
 
 # The most squares of a picture that speckled() may count: 39 in the one broken picture seen, none in some 270 right ones.
 SPECKLED = 20
+# What the app says when Android 12, now and then, gives its new window no size.
+UNSIZED = "WARNING: Android gave the app's window no size"
 
 # The fixed scenes that tests/gpu_pictures.cpp draws; how far a pixel of one may be from the desktop's, in levels of 255; and
 # how many of a square's 40 by 40 pixels may be further: 12 are at the most in a right picture, 46 where a far radar's dome
@@ -294,11 +296,23 @@ class Run:
                 raise
             log = self.log()
             self.phone.picture().save(self.out / f"{self.name}-never-drew.png")
+            self.keep_state()
             how_far = (f"it isn't running{self.fate()}" if not self.pid() else "it never said that it can use OpenGL ES" if "screen drawn with " not in log
                        else "Android never gave it a screen" if not re.search(r"^screen: ", log, re.MULTILINE) else "it has a screen, and put no frame on it")
             warned = re.findall(r"^WARNING: .*", log, re.MULTILINE)
+            if UNSIZED in log and not re.search(r"^screen: ", log, re.MULTILINE):
+                raise EmulatorFailure(f"{self.name}: Android never gave the app's window a size, however often the app asked") from failure
+            if self.pid() and (own := self.phone.own_fault(20)):
+                raise EmulatorFailure(f"{self.name}: the app never drew: {how_far}, but Android's own Settings are {own} too") from failure
             raise GameFailure(f"{self.name}: the app never drew: {how_far}" + (f": {warned[-1]}" if warned else "")) from failure
         self.check(self.process != "", "the app runs on after its first frame")
+
+    def keep_state(self):
+        """What Android has of an app that draws nothing: where each of its threads is, Android's windows, and all that was logged."""
+        root, pid = shlex.join(ROOT), self.pid()
+        for what, command in (("threads", f"{root} debuggerd -b {pid or 0}"), ("windows", "dumpsys window"), ("activities", "dumpsys activity activities"),
+                              ("everything", "logcat -d -b all -v threadtime")):
+            (self.out / f"{self.name}-{what}.txt").write_text(self.phone.ask("shell", command, timeout=60))
 
     def close(self):
         self.reader.terminate()
@@ -306,6 +320,8 @@ class Run:
         # No failure: the app goes on without a screen or a sound that is late, and a busy machine's emulator may be.
         for each in re.findall(r"^WARNING: the system is slow: (.*)", self.log(), re.MULTILINE):
             say(f"{self.name}: the emulator kept the app waiting: {each}")
+        if UNSIZED in self.log():
+            say(f"{self.name}: Android gave the app's window no size at first")
 
     def log(self):
         return self.log_path.read_text(errors="replace").partition(f"{self.mark}\n")[2]

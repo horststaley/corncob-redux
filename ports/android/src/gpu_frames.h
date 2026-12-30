@@ -32,7 +32,7 @@ private:
   EGLDisplay display;
   EGLContext context{EGL_NO_CONTEXT};
   EGLSurface nowhere{EGL_NO_SURFACE};
-  bool used{false};                                                            // Since the last frame was given.
+  std::atomic<bool> used{false};                                               // Since the last frame was given; set where the renderer is made too.
   frame_queue queue;
   std::deque<GLsync> unfinished;                                               // The fence of each frame in the queue.
   // One is shown, one waits to be, and one is copied into.
@@ -41,6 +41,7 @@ private:
   unsigned int next{0};
   bool failure_reported{false};
   std::atomic<bool> lost{false};                                               // Said on the display's thread.
+  bool let_go{false};                                                          // The lost context, by the game's thread.
 
   void forget() noexcept;
 

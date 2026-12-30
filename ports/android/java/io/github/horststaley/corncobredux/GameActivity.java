@@ -243,9 +243,13 @@ public final class GameActivity extends Activity
 
   @Override public void onWindowFocusChanged(boolean focused) {
     super.onWindowFocusChanged(focused);
-    if (focused) hideBars();
-    // The system's own panels, another window beside this one, or a call: the releases of what is held may go there.
-    else if (runs) Game.leave();
+    if (focused) {
+      hideBars();
+      askForSize();
+    } else if (runs) {
+      // The system's own panels, another window beside this one, or a call: the releases of what is held may go there.
+      Game.leave();
+    }
   }
 
   private void hideBars() {
@@ -307,6 +311,14 @@ public final class GameActivity extends Activity
   @Override public void onConfigurationChanged(Configuration now) {
     super.onConfigurationChanged(now);
     pad.post(this::measure);
+  }
+
+  /** Android 12 now and then gives a new window no size, and never another: the app would stay black, as the game waits for one. So it's asked again. */
+  private void askForSize() {
+    if (!runs || !visible || pad.getWidth() != 0) return;
+    Log.w(TAG, "WARNING: Android gave the app's window no size, and is asked again");
+    getWindow().setAttributes(getWindow().getAttributes());
+    handler.postDelayed(this::askForSize, 500);
   }
 
   /** Tells the game of the screen as it now is, and starts it at the first. */

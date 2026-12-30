@@ -160,6 +160,8 @@ elif "am start" in line:
             into.write("screen drawn with a stand-in\\nscreen: 914x411 points at 2.625x, clear 40,0 834x411, buttons within\\nWARNING: the screen took no frame (EGL error 0x300d), so frames were dropped\\n")
         elif how == "never has a screen":
             into.write("screen drawn with a stand-in\\n")
+        elif how == "gives the window no size":
+            into.write("screen drawn with a stand-in\\nWARNING: Android gave the app's window no size, and is asked again\\n")
         elif how not in ("says nothing", "ends without a word", "is ended by Android"):
             into.write("flight controls: of 914x411 points, throttle 8.0 84.0 60.0 319.4, idle at 339.4, full 235.4 above, "
                        "rudder 84.0 208.6 180.0 52.0, guns 600.0 160.0 80.0 80.0\\n")
@@ -236,6 +238,7 @@ CASES = (
     ("never starts", 3, "the emulator ended as it started"),
     ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
     ("shows black from the start", 3, "the emulator has no graphics: Android's own Settings are black"),
+    ("gives the window no size", 3, "Android never gave the app's window a size, however often the app asked"),
     ("turns black", 3, "Android's own Settings are black too"),
     ("takes the emulator with it", 3, "emulator"),
     ("hangs as the app is installed", 3, "adb install -r took over"),

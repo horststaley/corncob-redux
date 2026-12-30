@@ -34,7 +34,7 @@ gpu_frames::gpu_frames(EGLDisplay const display, EGLConfig const config, EGLCont
 void gpu_frames::forget() noexcept {
   // The context takes with it all that isn't the display's too.
   if(nowhere != EGL_NO_SURFACE) eglDestroySurface(display, nowhere);
-  if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
+  if(context != EGL_NO_CONTEXT && !let_go) eglDestroyContext(display, context);
   nowhere = EGL_NO_SURFACE;
   context = EGL_NO_CONTEXT;
 }
@@ -63,7 +63,15 @@ void gpu_frames::wait_until_drawn() {
 }
 
 bool gpu_frames::takes(double const now) {
-  if(lost) return true;
+  if(lost) {
+    // It holds on to what it had on the GPU until it is current nowhere and destroyed.
+    if(!let_go) {
+      leave_thread();
+      eglDestroyContext(display, context);
+    }
+    let_go = true;
+    return true;
+  }
   while(!unfinished.empty()) {
     // One that can't be asked after counts as drawn, rather than stop the game for good.
     if(glClientWaitSync(unfinished.front(), 0, 0) == GL_TIMEOUT_EXPIRED) break;

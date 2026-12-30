@@ -150,12 +150,8 @@ void screen_presenter::drawing::prepare() {
   }
 }
 
-// Android takes the graphics away when it resets the GPU: the screen is drawn on with new ones, and the game's renderer, which
-// had its own there, gives way to the processor's.
+// The screen is drawn on with new graphics.
 void screen_presenter::drawing::renew() {
-  std::cerr << "WARNING: Android took the app's graphics away, so the screen is drawn on with new ones" << std::endl;
-  if(game) game->lose();
-  finished = nullptr;
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
   context = newest_context(display, config, EGL_NO_CONTEXT);
@@ -210,6 +206,10 @@ bool screen_presenter::drawing::be_current() {
 bool screen_presenter::drawing::dropped(char const *const what) {
   EGLint const error{eglGetError()};
   if(error == EGL_CONTEXT_LOST) {
+    // Android takes the graphics away when it resets the GPU. The game's renderer, which had its own there, gives way to the processor's.
+    std::cerr << "WARNING: Android took the app's graphics away, so the screen is drawn on with new ones" << std::endl;
+    game->lose();
+    finished = nullptr;
     renew();
     return false;
   }

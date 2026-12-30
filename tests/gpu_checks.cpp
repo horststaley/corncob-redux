@@ -649,10 +649,12 @@ void fail(std::string const &failure) {
 
 void CORNCOB_GL_CALL checked_draw_arrays(gl::GLenum const mode, gl::GLint const first, gl::GLsizei const count) {
   ++draws;
+  gl::GLint major{0};
   gl::GLint minor{0};
+  loaded.get_integer(gl::gl::major_version, &major);
   loaded.get_integer(gl::gl::minor_version, &minor);
-  if(minor == 0) {
-    // OpenGL ES 3.0 can't be asked what a texture holds.
+  if(major == 3 && minor == 0) {
+    // OpenGL ES 3.0, as the desktop's is 3.3 or newer, can't be asked what a texture holds.
     loaded.draw_arrays(mode, first, count);
     return;
   }
