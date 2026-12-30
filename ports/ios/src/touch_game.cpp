@@ -932,9 +932,11 @@ bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
   s.renderer->attach(nullptr);
   static_cast<void>(s.gpu_renderer.release());
   s.queue = queue;
-  if(!on_processor) return false;
-  if(s.gpu_problem.empty()) s.gpu_problem = "the graphics chip stopped answering";
-  return s.preferences().gpu_drawing;
+  if(on_processor && s.gpu_problem.empty()) s.gpu_problem = "the graphics chip stopped answering";
+  // Made now rather than for the next frame, to tell of one that can't be.
+  bool const drew{s.preferences().gpu_drawing};
+  s.choose_renderer();
+  return drew && !graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video);
 }
 
 void touch_game::set_view_size(render::video_size const pixels) {

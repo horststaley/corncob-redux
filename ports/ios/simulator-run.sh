@@ -158,7 +158,8 @@ outlasted() {
 }
 
 # Whether the session of a run, stuck for long enough to have its graphics set up again twice, had them so, stood still
-# whenever the graphics chip was behind, and flew on after, drawn by the processor only since the second time.
+# whenever the graphics chip was behind, and flew on after, drawn by the processor only since the second time, and shown: a
+# second's frames lines tell only of those that reached the screen.
 renewed() {
   awk '
     $2 == "chip" && $3 == "state=late" { late = 1; next }
@@ -166,9 +167,10 @@ renewed() {
     $2 == "chip" && $3 == "state=renewed" { late = 0; renewals++; if($4 != "times=" renewals) wrong++; next }
     $2 == "flight" && late { wrong++ }
     $2 == "flight" && renewals == 2 { after++ }
+    $2 == "frames" && renewals == 2 && /=white_sands:flying:[a-z]+:cpu$/ { shown++ }
     $2 == "context" && /=white_sands:flying/ && / drawing=cpu/ && renewals < 2 { wrong++ }
     $2 == "context" && / drawing=cpu/ && / renderer=gpu/ && renewals == 2 { fell++ }
-    END { exit !(renewals == 2 && !wrong && after >= 3 && fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    END { exit !(renewals == 2 && !wrong && after >= 3 && shown >= 3 && fell) }' "$out/telemetry/$1.log" 2> /dev/null \
     || { echo "::error::The flight of $1 did not have its graphics set up again twice and go on, drawn by the processor"; failed=1; }
 }
 

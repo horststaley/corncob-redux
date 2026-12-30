@@ -695,6 +695,21 @@ void check_stuck_chip(std::filesystem::path const &within) {
     check(run.count(" drawing=cpu") == 0 && run.phone.announced.empty(), "the GPU drawing as before, with nothing to say");
   }
   {
+    port_renderer::made = port_renderer::freed = 0;
+    running run{within, "unmade", arguments};
+    check(run.until([&]{return run.flying();}) && port_renderer::made == 1, "a flight starts");
+    port_renderer::there = false;
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    port_renderer::there = true;
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && run.phone.announced.size() == 1, "with no new GPU renderer to be made, the session and the screen say that the processor draws");
+    run.steps(130);
+    check(run.count(" drawing=cpu") == 1 && port_renderer::made == 1 && port_renderer::freed == 0, "which it does");
+  }
+  {
     running run{within, "stalled", arguments};
     check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
     double const until{run.phone.stalled_until};
