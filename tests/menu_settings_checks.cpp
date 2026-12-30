@@ -13,6 +13,7 @@
 #include <ranges>
 #include <regex>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -460,10 +461,17 @@ void check_keyboard(std::filesystem::path const &folder) {
     strike(letter);
     check(!front.capturing_binding() && says("Roll left") && !says("FIRE") && !says("THROTTLE"), "a key's own letter chooses a tab once it is bound");
   }
+  // Nor does a key bound and still held take the next control, asked for meanwhile by a finger.
   front.command(game::interface_command::accept);
-  for(int n{0}; n != 2; ++n) game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
-  check(!front.capturing_binding(), "a key held as it is bound changes the next too");
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
+  check(!front.capturing_binding(), "a control doesn't take the key pressed for it");
+  front.command(game::interface_command::down);
+  front.command(game::interface_command::accept);
+  game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::press, 0);
+  check(front.capturing_binding(), "a key held as it is bound changes the next too");
   game::handle_key(keys, corncob::platform::key::enter, corncob::platform::key_action::release, 0);
+  strike('q');
+  check(!front.capturing_binding(), "the next control takes no key once the first's is let go");
   // Nor does one still held once another has been pressed.
   front.command(game::interface_command::accept);
   int const held{corncob::platform::key::letter('W')};
@@ -570,6 +578,76 @@ void check_hidden_briefing(std::filesystem::path const &folder) {
   }
 }
 
+void check_long_words(std::filesystem::path const &folder) {
+  /// The largest numbers a report has and a mission of a long name are written over nothing beside them. Colours tell what is
+  /// whose: nothing white is among a row's yellow number, nor anything of a cyan name among its box's yellow words
+  resources::collection const assets{resources::front_end_asset()};
+  static render::rgba_pixel constexpr white{255, 255, 255};
+  static render::rgba_pixel constexpr yellow{255, 255, 85};
+  static render::rgba_pixel constexpr cyan{85, 255, 255};
+  auto same{[](render::rgba_pixel const &one, render::rgba_pixel const &other){return one.red == other.red && one.green == other.green && one.blue == other.blue;}};
+  // Whether any of the first colour stands between the ends of what the second has in a line of the frame, up to there, in that
+  // line or three units above or below it: a minus alone hides what it is over.
+  auto among{[&](render::framebuffer const &frame, render::rgba_pixel const &first, render::rgba_pixel const &second, unsigned int const to){
+    unsigned int constexpr near{6};                                            // The page is drawn twice as finely.
+    for(unsigned int y{0}; y != frame.height; ++y) {
+      auto const line{std::span{frame.pixels}.subspan(y * frame.width, frame.width)};
+      unsigned int begin{0};
+      unsigned int end{to};
+      while(begin != end && !same(line[begin], second)) ++begin;
+      while(begin != end && !same(line[end - 1], second)) --end;
+      for(unsigned int beside{y - std::min(y, near)}; begin != end && beside != std::min(y + near + 1, frame.height); ++beside) {
+        for(unsigned int x{begin}; x != end; ++x) if(same(frame.pixels[beside * frame.width + x], first)) return true;
+      }
+    }
+    return false;
+  }};
+  std::string_view constexpr named{"Insult to Injury"};
+  std::string const longer{"The Long and Winding Road to the Last of the Fuel Depots"};
+  auto world{world::load_theatre("morning")};
+  world.briefing.replace(world.briefing.find(named), named.size(), longer);
+  for(auto const &each : screens) {
+    auto const filled{ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height})};
+    std::string const on{" on the " + std::string{each.name}};
+    unsigned int const half{static_cast<unsigned int>(2 * filled.left + filled.width)}; // Decorations, yellow too, are right of it.
+    for(unsigned int const kills : {4, 12345, 40000}) {
+      std::filesystem::remove_all(folder);
+      std::filesystem::create_directories(folder);
+      game::campaign_store career{folder};
+      career.create_pilot("Avery");
+      game::front_end front{assets, career, true};
+      front.use_screen(filled);
+      front.begin_flight();
+      game::sortie_statistics result;
+      result.resource_kills = static_cast<uint16_t>(kills);
+      game::pilot_record const before{*career.active_pilot()};
+      career.finish_sortie("morning", world, result);
+      front.finish_sortie(result, &before);
+      std::set<game::interface_page> seen;
+      for(int n{0}; n != 20 && front.current_page() != game::interface_page::menu; ++n) {
+        render::framebuffer frame;
+        front.render(frame);
+        if(front.current_page() == game::interface_page::sortie_summary || front.current_page() == game::interface_page::post_mission_report) {
+          seen.insert(front.current_page());
+          check(front.page_words().contains(std::to_string(static_cast<int16_t>(kills))), std::format("the report doesn't tell of {}{}", kills, on));
+          check(!among(frame, white, yellow, half), std::format("a report's {} is over its name{}", static_cast<int16_t>(kills), on));
+        }
+        front.command(game::interface_command::accept);
+      }
+      check(seen.size() == 2, "a report doesn't show" + on);
+    }
+    game::campaign_store career{folder};
+    game::front_end front{assets, career, true};
+    front.use_screen(filled);
+    front.begin_flight();
+    front.show_intelligence(world);
+    render::framebuffer frame;
+    front.render(frame);
+    check(front.page_words().contains("Start there") && front.page_words().contains("The Long and"), "the long mission's box doesn't show" + on);
+    check(!among(frame, cyan, yellow, frame.width), "a long mission's name is over its box's words" + on);
+  }
+}
+
 void check_pad_words(std::filesystem::path const &sources) {
   /// Every button that the pad has in flight or on foot is told of, by the name it bears
   std::ifstream file{sources / "touch_pad.mm"};                                // Read here, not compiled.
@@ -637,6 +715,13 @@ void check_ending_score(std::filesystem::path const &folder) {
   std::string const other{world::theatres(world::theatre_group::other_worlds).front().name};
   career.select_campaign(world::campaign_id::other_worlds);
   if(career.pilots().empty()) career.create_pilot("Avery");
+  // The pilot's best is from another of them.
+  std::string const another{world::theatres(world::theatre_group::other_worlds)[1].name};
+  game::sortie_statistics better{.objectives_completed{4}};
+  better.mark(home);
+  better.mark(landed);
+  career.open_theatre(another, world::load_theatre(another));
+  career.finish_sortie(another, world::load_theatre(another), better);
   career.open_theatre(other, world::load_theatre(other));
   game::front_end watched{assets, career, true};
   for(char const letter : {'r', 'd', '1'}) watched.character(static_cast<unsigned char>(letter));
@@ -649,12 +734,20 @@ void check_ending_score(std::filesystem::path const &folder) {
   auto const worlds{career.theatres()};
   check(!worlds.empty() && career.active_theatre().has_value(), "no world is active during the demonstration");
   if(worlds.empty()) return;
-  // One that the command line starts, which no menu launched, is for the world that is active, as its report is.
+  // One that the command line starts, which no menu launched, is for the world that is active, as its report is, and is told of
+  // beside that world's record.
+  game::sortie_statistics earlier{.objectives_completed{2}};
+  earlier.mark(home);
+  earlier.mark(landed);
+  career.finish_sortie(other, world::load_theatre(other), earlier);
+  auto const best{career.theatres()[*career.active_theatre()].pilot.best_sortie_score()};
+  check(best > 0 && best != career.active_pilot()->best_sortie_score(), std::format("the world's best score, {}, is the pilot's too", best));
   game::front_end started{assets, career, true, true};
   started.begin_flight();
   started.show_current_score({});
   started.render(frame);
   check(started.page_words().contains(worlds[*career.active_theatre()].title), "a flight from the command line isn't told of as in the active world");
+  check(started.page_words().contains(std::format("Best {}\n", best)), "a flight from the command line isn't told of beside the active world's record");
 }
 
 void check_ending(std::filesystem::path const &folder) {
@@ -754,6 +847,7 @@ int main(int const count, char const *const *const arguments) {
   check_radio(arguments[1]);
   check_keyboard(arguments[1]);
   check_hidden_briefing(arguments[1]);
+  check_long_words(arguments[1]);
   check_pad_words(arguments[2]);
   check_flight_pages(arguments[1]);
   check_ending_score(arguments[1]);

@@ -363,7 +363,12 @@ void front_end::render_briefing(render::framebuffer &target) const {
     canvas.card(area, chosen);
     canvas.text(20, halfway, "\x10", label, page_canvas::yellow);
     canvas.text(44, halfway, "Start there", label, chosen ? page_canvas::yellow : page_canvas::white);
-    canvas.text(area.right - 12, halfway, start.to.title, letters, page_canvas::cyan, right);
+    // A longer title is in smaller letters, or cut: all of it is in the text above.
+    int const room{area.right - 24 - (44 + 11 * canvas.letter(label))};
+    std::string title{start.to.title};
+    auto const lettering{static_cast<int>(title.size()) * canvas.letter(letters) <= room ? letters : small};
+    if(size_t const most{static_cast<size_t>(room / canvas.letter(lettering))}; title.size() > most) title = title.substr(0, most - 3) + "...";
+    canvas.text(area.right - 12, halfway, title, lettering, page_canvas::cyan, right);
     spot(area, n);
   }
   draw_scrolling(canvas, width - 14, places, first, end, length);
@@ -504,13 +509,20 @@ void front_end::render_career_report(render::framebuffer &target) const {
   canvas.text(across - 80, heads, "This flight", small, page_canvas::cyan, right);
   canvas.text(across - 8, heads, "Career", small, page_canvas::cyan, right);
   auto const flight{record.last_sortie()};
+  // In larger letters only where a letter's room stays between a name and its numbers.
+  auto const table{large && std::ranges::all_of(report_rows, [&](auto const &row){
+    int const letter{canvas.letter(label)};
+    int const now{across - 80 - static_cast<int>(std::to_string(row.value(flight)).size()) * letter};
+    int const ever{across - 8 - static_cast<int>(std::to_string(row.value(career)).size()) * letter};
+    return 16 + static_cast<int>(row.name.size() + 1) * letter <= now && across - 80 + letter <= ever;
+  }) ? label : small};
   for(unsigned int n{0}; n != report_rows.size(); ++n) {
     int const y{top + static_cast<int>(n) * pitch};
     int const halfway{y + pitch / 2};
     if(n % 2 == 0) canvas.fill({8, y, across, y + pitch}, page_canvas::chosen_paper);
-    canvas.text(16, halfway, report_rows[n].name, letters, n < enemies ? page_canvas::white : page_canvas::grey);
-    canvas.text(across - 80, halfway, std::to_string(report_rows[n].value(flight)), letters, page_canvas::yellow, right);
-    canvas.text(across - 8, halfway, std::to_string(report_rows[n].value(career)), letters, page_canvas::white, right);
+    canvas.text(16, halfway, report_rows[n].name, table, n < enemies ? page_canvas::white : page_canvas::grey);
+    canvas.text(across - 80, halfway, std::to_string(report_rows[n].value(flight)), table, page_canvas::yellow, right);
+    canvas.text(across - 8, halfway, std::to_string(report_rows[n].value(career)), table, page_canvas::white, right);
   }
   int const medals{across + 16};
   canvas.text(medals, heads, "Decorations", small, page_canvas::cyan);
