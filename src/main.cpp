@@ -548,8 +548,11 @@ auto main(int const argc, char const *const argv[])->int {
   glfwSetWindowUserPointer(window.get(), &state);
   glfwSetKeyCallback(window.get(), [](GLFWwindow *const window, int const key, int const /*scancode*/, int const action, int const modifiers){
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
-    if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(key == GLFW_KEY_UNKNOWN) {
+      state.pressed_key = corncob::platform::key::unbound;                     // It may type a letter all the same.
+      return;
+    }
     act(window, state, [&]{corncob::game::handle_key(state, key, static_cast<corncob::platform::key_action>(action), modifiers);});
     if(state.close_requested) glfwSetWindowShouldClose(window, GLFW_TRUE);
   });

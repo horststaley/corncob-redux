@@ -19,6 +19,7 @@ struct key_state {
   std::bitset<platform::key::last + 1> consumed_key_releases{};
   std::bitset<8> consumed_button_releases{};                                   // The same of the mouse's buttons, by GLFW's numbers.
   std::bitset<platform::key::last + 1> bound_keys{};                           // Those that controls just took, which do nothing else until they are let go.
+  int pressed_key{platform::key::unbound};                                     // The last pressed or repeated, whose letter comes next.
   bool frame_times_shown{false};                                               // Alt+F's frame-time readout.
   bool scripted{false};                                                        // A scene flies: only Alt+F and Escape, which ends it, reach the game.
   bool close_requested{false};                                                 // Escape ended the scene.
@@ -51,7 +52,7 @@ void walk_by_keys(input_state &input, walking_keys const &held) noexcept;
 
 // A key pressed, repeated or released, by its GLFW code, with GLFW's modifier bits.
 void handle_key(key_state &state, int key, platform::key_action change, int modifiers);
-// The letter that a key just pressed types, where the platform tells which key that is.
+// The letter that a key just pressed types: that of the last that handle_key had, where the platform doesn't tell which.
 void handle_letter(key_state &state, uint32_t codepoint, int key);
 // A mouse button pressed or released in flight, by its GLFW number.
 void handle_button(key_state &state, int button, platform::key_action change);

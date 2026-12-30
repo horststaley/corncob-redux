@@ -487,9 +487,19 @@ void check_keyboard(std::filesystem::path const &folder) {
   strike('x');
   game::handle_key(keys, held, corncob::platform::key_action::press, 0);
   game::handle_letter(keys, 'w', held);
-  // A computer gives the letters of its repeats without their key.
-  game::handle_letter(keys, 'w', corncob::platform::key::unbound);
+  // A computer gives each letter without its key, just after that was pressed or came again.
+  auto unnamed{[&](char const letter, corncob::platform::key_action const change){
+    game::handle_key(keys, corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A')), change, 0);
+    game::handle_letter(keys, static_cast<uint32_t>(letter), corncob::platform::key::unbound);
+  }};
+  unnamed('w', corncob::platform::key_action::repeat);
   check(!front.capturing_binding() && says("Roll left"), "a key held since it was bound chooses a tab after another was pressed");
+  // Any other types meanwhile.
+  unnamed('f', corncob::platform::key_action::press);
+  check(says("THROTTLE") && !says("Roll left"), "no other key's letter does anything while a key just bound is held");
+  unnamed('w', corncob::platform::key_action::repeat);
+  check(says("THROTTLE"), "a key held since it was bound acts again after another's letter");
+  game::handle_key(keys, corncob::platform::key::letter('F'), corncob::platform::key_action::release, 0);
   game::handle_key(keys, held, corncob::platform::key_action::release, 0);
   strike('w');
   check(says("FIRE"), "a letter chooses no tab after a key was bound");
