@@ -1861,7 +1861,7 @@ std::string name_of(menu_spot const &spot) {
     return "right";
   }
 }
-std::optional<std::string> front_end::tap(double const x, double const y, double const held) {
+std::optional<std::string> front_end::tap(double const x, double const y, double const held, bool const may_end) {
   /// On an original page a place between things to tap goes to the nearest, if that is near, and one where two meet to the one
   /// it starts. Other words beside one do nothing, so that a tap on a question isn't its answer. A page of buttons, which has no
   /// such words, takes a tap only on them
@@ -1887,7 +1887,7 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
     return "any";
   }
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
-  if(answer == menu_spot::tapped::acts_if_brief && held > longest_tap) return std::nullopt;
+  if((answer == menu_spot::tapped::acts_if_brief && held > longest_tap) || (!may_end && ends_for_good(act))) return std::nullopt;
   auto const name{name_of(*nearest)};
   ++acted;
   if(std::exchange(binding_capture, false)) {
@@ -1914,9 +1914,25 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
 std::span<menu_spot const> front_end::tappable() const noexcept {
   return shown_as_drawn() ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
 }
-bool front_end::asks_to_end() const noexcept {
-  using enum interface_page;
-  return page == quit_confirmation || page == pilot_delete || page == completed_theatre || page == score_delete_confirmation;
+void front_end::let_end(bool const ready) noexcept {
+  end_ready = ready;
+}
+bool front_end::ends_for_good(decltype(menu_spot::act) const &act) const {
+  /// The answer that can't be undone, on the pages that ask for one: to end, to delete, or to bring back from the dead
+  using answer = decltype(menu_spot::act);
+  switch(page) {
+  case interface_page::quit_confirmation:
+    return act == answer{0u};
+  case interface_page::pilot_delete:
+  case interface_page::pilot_resurrect:
+  case interface_page::score_delete_confirmation:
+    return act == answer{interface_command::accept};
+  case interface_page::completed_theatre:
+  case interface_page::unavailable_pilot:
+    return act == answer{'y'};
+  default:
+    return false;
+  }
 }
 unsigned int front_end::current_part() const noexcept {
   switch(page) {

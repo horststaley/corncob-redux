@@ -260,11 +260,12 @@ std::optional<front_end::page_question> front_end::page_asks() const {
   }
 }
 void front_end::draw_button(page_canvas &canvas, page_canvas::box const &area, page_button const &button) const {
-  /// A box with words alone, and at its end the key that does the same, for whoever has it
+  /// A box with words alone, and at its end the key that does the same, for whoever has it. It is dimmed while no tap on it counts
   int const halfway{(area.top + area.bottom) / 2};
-  canvas.card(area, button.entered);
-  canvas.text((area.left + area.right) / 2, halfway, button.words, label, button.entered ? page_canvas::yellow : page_canvas::white, middle);
-  if(!on_phone()) canvas.text(area.right - 12, halfway, button.key, small, page_canvas::grey, right);
+  bool const waits{!end_ready && ends_for_good(button.act)};
+  canvas.card(area, button.entered && !waits);
+  canvas.text((area.left + area.right) / 2, halfway, button.words, label, waits ? page_canvas::line : button.entered ? page_canvas::yellow : page_canvas::white, middle);
+  if(!on_phone()) canvas.text(area.right - 12, halfway, button.key, small, waits ? page_canvas::line : page_canvas::grey, right);
   spot(area, button.act, button.ends ? menu_spot::tapped::acts_if_brief : menu_spot::tapped::acts);
 }
 void front_end::draw_question(page_canvas &canvas, page_question const &asked) const {

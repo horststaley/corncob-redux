@@ -191,6 +191,7 @@ private:
   };
   roster_action pilot_action{roster_action::activate};
   unsigned int pilot_index{0};
+  bool end_ready{true};                                                        // As let_end has it.
   unsigned int asked_world{0};                                                 // The saved one that the question before deleting it is about.
   unsigned int score_list{0};
   std::optional<graphics::space_sequence> ending;
@@ -474,6 +475,7 @@ private:
   std::vector<page_choice> page_choices() const;
   void step_choices(int by, bool round);
   std::optional<page_question> page_asks() const;
+  bool ends_for_good(decltype(menu_spot::act) const &act) const;
   bool shows_list() const noexcept;
   bool shows_steps() const noexcept;                                           // How many enemies training has, or how strong.
   world::training_defence &chosen_defence() noexcept;
@@ -580,15 +582,16 @@ public:
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap, or something that ends the
   // sortie was held for longer than a tap that is meant.
   static double constexpr longest_tap{1.0};
-  std::optional<std::string> tap(double x, double y, double held = 0);
+  // One that may not end yet does nothing on an answer that can't be undone.
+  std::optional<std::string> tap(double x, double y, double held = 0, bool may_end = true);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
   // guide's chapters, the help's screens, the radio's messages, the list of worlds or the report over it, and a notice over
   // another.
   unsigned int current_part() const noexcept;
-  // Whether the page asks about what can't be undone.
-  bool asks_to_end() const noexcept;
+  // Whether what a tap can't undo, on a page that asks about it, may be answered yet: until then its box is dimmed.
+  void let_end(bool ready) noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;

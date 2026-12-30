@@ -46,7 +46,7 @@ void check_pointer() {
   pointer.press(100, 100, 10.25);
   check(pointer.release(100, 100), "one once it has settled is");
   check(!pointer.release(100, 100), "a press lifts once");
-  pointer.opened(20.0, game::menu_pointer::settling_longer);
+  pointer.opened(20.0, game::menu_pointer::settling_after_flight);
   pointer.press(100, 100, 20.9);
   check(!pointer.release(100, 100), "a page after flight settles for longer");
   pointer.press(100, 100, 30.0);
@@ -1120,18 +1120,21 @@ void check_next(workshop const &shop) {
   }
 }
 
+// As the iPhone's.
+corncob::graphics::menu_screen constexpr phone_screen{.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}};
+
 void check_second_taps(workshop const &shop) {
-  /// A second tap where the first led to a question about what can't be undone answers it only once it has shown for a second
+  /// A second tap where the first led to a question about what can't be undone doesn't answer it
   auto all{scenarios()};
   all.push_back({"the new paused menu", "pilots", [](menus &shown){shown.front.begin_flight(); shown.front.show_menu();}, interface_page::menu, {}});
   int asked{0};
   for(bool const fingers : {false, true}) {
-    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu"}) {
+    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu", "scores to delete", "pilots to delete"}) {
       auto const &chosen{*std::ranges::find(all, std::string_view{name}, &scenario::name)};
+      if(fingers && chosen.original) continue;
       auto open{[&]{
         auto shown{shop.open(chosen, "one", false)};
-        // As the iPhone's.
-        if(fingers) shown->front.use_screen({.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}});
+        if(fingers) shown->front.use_screen(phone_screen);
         shown->draw();
         return shown;
       }};
@@ -1145,23 +1148,102 @@ void check_second_taps(workshop const &shop) {
           render::frame_point const at{spot.left + across * (spot.right - spot.left), spot.top + down * (spot.bottom - spot.top)};
           auto tap{[&](double const now){
             touch.press(at, now);
-            return touch.release(at, now + 0.05).has_value();
+            touch.release(at, now + 0.05);
           }};
           touch.frame(0);
           tap(2);
-          if(!front.asks_to_end()) continue;
+          if(!std::set{interface_page::score_delete_confirmation, interface_page::pilot_delete, interface_page::completed_theatre, interface_page::quit_confirmation}.contains(front.current_page())) continue;
           ++asked;
-          auto const page{front.current_page()};
           auto const before{files_in(shown->folder)};
           shown->draw();
           touch.frame(2.1);
-          check(!tap(2.6) && !tap(3.0) && front.current_page() == page && files_in(shown->folder) == before, std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
-          check(tap(3.2), std::format("the question after item {} of {} takes no tap after a second", name_of(spot.act), name));
+          tap(2.4);
+          tap(2.65);
+          check(files_in(shown->folder) == before && !front.take_finish(), std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
         }
       }
     }
   }
   check(asked >= 40, std::format("only {} taps led to a question", asked));
+}
+
+void check_waiting(workshop const &shop) {
+  /// An answer that can't be undone counts once its page has shown for a while, and is dimmed until then, but on an original
+  /// page; the way out counts as soon as any tap does, and the keys at once
+  auto all{scenarios()};
+  auto const paused{[](menus &shown){shown.front.begin_flight(); shown.front.show_menu(); shown.type("e");}};
+  all.push_back({"ending the sortie, asked anew", "pilots", paused, interface_page::quit_confirmation, {}});
+  struct question {
+    std::string_view name;
+    std::string_view ends;
+    std::string_view back;
+  };
+  for(auto const &each : {question{"deleting a pilot, asked anew", "enter", "escape"}, {"resurrecting a pilot, asked anew", "enter", "escape"}, {"a dead pilot, asked anew", "y", "n"}, {"deleting a world begun", "y", "escape"},
+                          {"deleting a finished world, asked anew", "y", "escape"}, {"deleting scores, asked anew", "enter", "escape"}, {"ending the sortie, asked anew", "0", "1"}, {"deleting a pilot", "enter", "escape"},
+                          {"resurrecting a pilot", "enter", "escape"}, {"a dead pilot", "y", "n"}, {"deleting a finished world", "y", "escape"}, {"deleting scores", "enter", "escape"}, {"end of the sortie", "0", "1"}}) {
+    auto const &chosen{*std::ranges::find(all, each.name, &scenario::name)};
+    for(bool const fingers : {false, true}) {
+      if(fingers && chosen.original) continue;
+      std::string const about{std::format(" of {}{}", each.name, fingers ? " on a phone" : "")};
+      // The menus of a page that is on the screen from 10 seconds on, and what else is needed of them.
+      struct opened {
+        std::unique_ptr<menus> shown;
+        std::unique_ptr<game::menu_touch> touch;
+      };
+      auto open{[&](std::string_view const place){
+        auto shown{shop.open(chosen, place, false)};
+        if(fingers) shown->front.use_screen(phone_screen);
+        auto touch{std::make_unique<game::menu_touch>(shown->front)};
+        shown->draw();
+        touch->frame(10);
+        return opened{std::move(shown), std::move(touch)};
+      }};
+      auto spot_of{[&](menus const &shown, std::string_view const name){
+        auto const spots{shown.front.tappable()};
+        auto const found{std::ranges::find_if(spots, [&](game::menu_spot const &spot){return name_of(spot.act) == name;})};
+        if(found == spots.end()) throw std::runtime_error{std::format("nothing named {}{}", name, about)};
+        return *found;
+      }};
+      auto tap{[&](opened const &on, std::string_view const name, double const from, double const until){
+        auto const spot{spot_of(*on.shown, name)};
+        render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+        on.touch->press(at, from);
+        auto const took{on.touch->release(at, until)};
+        return took && took->item == name;
+      }};
+      auto const early{open("one")};
+      check(!tap(early, each.ends, 10.3, 10.35) && !tap(early, each.ends, 10.55, 10.8) && early.shown->front.current_page() == chosen.page, "a tap too early counts on the answer" + about);
+      check(tap(early, each.ends, 10.65, 10.7) && (early.shown->front.current_page() != chosen.page || early.shown->front.take_finish()), "the answer takes no tap once it has waited" + about);
+      auto const out{open("one")};
+      check(tap(out, each.back, 10.3, 10.35) && out.shown->front.current_page() != chosen.page, "the way out has to wait" + about);
+      auto const kept{open("one")};
+      kept.shown->front.command(cancel);
+      check(kept.shown->front.current_page() != chosen.page, "Escape has to wait" + about);
+      // Nothing changes but the box, and nothing at all once it is ready.
+      auto const pictured{open("one")};
+      auto const plain{shop.open(chosen, "two", false)};
+      if(fingers) plain->front.use_screen(phone_screen);
+      plain->draw();
+      auto const box{spot_of(*plain, each.ends)};
+      int const scale{fingers ? 2 : 1};
+      for(auto const &[now, ready] : {std::pair{10.0, false}, {10.55, false}, {10.65, true}}) {
+        pictured.touch->frame(now);
+        pictured.shown->draw();
+        auto const &frame{pictured.shown->frame};
+        int inside{0};
+        int outside{0};
+        for(unsigned int n{0}; n != frame.pixels.size(); ++n) {
+          auto const &a{frame.pixels[n]};
+          auto const &b{plain->frame.pixels[n]};
+          if(a.red == b.red && a.green == b.green && a.blue == b.blue) continue;
+          int const x{static_cast<int>(n % frame.width) / scale};
+          int const y{static_cast<int>(n / frame.width) / scale};
+          ++(x >= box.left && x < box.right && y >= box.top && y < box.bottom ? inside : outside);
+        }
+        check(outside == 0 && (inside != 0) == (!ready && !chosen.original), std::format("{} pixels of the box and {} others are drawn otherwise after {:.2f} seconds{}", inside, outside, now - 10, about));
+      }
+    }
+  }
 }
 
 void check_edges(workshop const &shop) {
@@ -1616,6 +1698,7 @@ int main(int const argc, char const *const argv[]) {
     check_rows(shop);
     check_next(shop);
     check_second_taps(shop);
+    check_waiting(shop);
     check_edges(shop);
     check_gaps(shop);
     check_words(shop);

@@ -255,11 +255,13 @@ void front_end::draw_heading(page_canvas &canvas, int const middle, std::string_
   if(ends + 8 + static_cast<int>(aside.size()) * canvas.letter(small) <= edge) canvas.text(edge, middle, aside, small, page_canvas::cyan, right);
 }
 void front_end::draw_choice(page_canvas &canvas, page_canvas::box const &area, unsigned int const index, std::string_view const name, std::string_view const about, bool const first, menu_spot::tapped const answer) const {
-  /// A box to choose, with a line on what it does; the first of its page is marked by an arrow, in larger letters
-  canvas.card(area, selection == index);
+  /// A box to choose, with a line on what it does; the first of its page is marked by an arrow, in larger letters. It is dimmed
+  /// while no tap on it counts
+  bool const waits{!end_ready && ends_for_good(index)};
+  canvas.card(area, selection == index && !waits);
   int const inset{first ? 60 : 14};
   int const halfway{(area.top + area.bottom) / 2};
-  canvas.lettered(area.left + inset, about.empty() ? halfway : halfway - (first ? 14 : 11), name, first ? page_canvas::size::title : label, selection == index ? page_canvas::yellow : page_canvas::white);
+  canvas.lettered(area.left + inset, about.empty() ? halfway : halfway - (first ? 14 : 11), name, first ? page_canvas::size::title : label, waits ? page_canvas::line : selection == index ? page_canvas::yellow : page_canvas::white);
   canvas.text(area.left + inset, halfway + (first ? 16 : 13), about.substr(0, static_cast<size_t>((area.right - area.left - inset - 6) / canvas.letter(small))), small, page_canvas::cyan);
   if(first) canvas.arrow(area.left + 12, halfway, page_canvas::yellow);
   spot(area, index, answer);

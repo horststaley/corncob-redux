@@ -6,6 +6,7 @@ namespace corncob::game {
 
 menu_touch::menu_touch(front_end &front) :
   front{front} {
+  front.let_end(false);
 }
 
 menu_touch::view menu_touch::current() const {
@@ -30,17 +31,24 @@ bool menu_touch::seen() const {
 
 void menu_touch::frame(double const now) {
   /// Every page settles before it takes a tap, as one meant for the page before may still be on its way. A flight's outcome,
-  /// however the flight ended, and the report after it settle as long as what follows a flight does; so does a question about
-  /// what can't be undone, whose answer may stand where a slow double tap led to it
+  /// however the flight ended, and the report after it settle as long as what follows a flight does. An answer that can't be
+  /// undone waits longer than the rest of its page, as it may stand where a slow double tap led to it
   seen_at = now;
-  if(follow()) return;
+  if(follow()) {
+    front.let_end(now >= ends_from);
+    return;
+  }
   bool const flown{front.current_page() == interface_page::outcome || (shown && (shown->page == interface_page::flight || shown->page == interface_page::outcome))};
-  pointer.opened(now, flown || front.asks_to_end() ? menu_pointer::settling_longer : menu_pointer::settling);
+  double const settling{flown ? menu_pointer::settling_after_flight : menu_pointer::settling};
+  pointer.opened(now, settling);
+  ends_from = now + std::max(settling, ending_waits);
+  front.let_end(false);
   shown = current();
 }
 
 void menu_touch::press(render::frame_point const at, double const now) {
   pressed_at = now;
+  may_end = now >= ends_from;
   if(follow() && shown->page != interface_page::flight) pointer.press(at.x, at.y, now, front.drag_row());
 }
 
@@ -56,7 +64,7 @@ std::optional<menu_gesture> menu_touch::release(render::frame_point const at, do
   move(at);
   menu_gesture gesture{.page{front.current_page()}, .item{}, .rows{std::exchange(scrolled, 0)}};
   if(!pointer.release(at.x, at.y)) return gesture.rows == 0 ? std::nullopt : std::optional{gesture};
-  gesture.item = front.tap(at.x, at.y, std::max(seen_at, now) - pressed_at).value_or("none");
+  gesture.item = front.tap(at.x, at.y, std::max(seen_at, now) - pressed_at, may_end).value_or("none");
   return gesture;
 }
 
