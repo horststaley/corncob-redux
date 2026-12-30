@@ -59,7 +59,7 @@ final class Game {
   /** A game controller's button: whether it is one. */
   static native boolean button(int code, boolean down);
   static native void axes(float x, float y, float z, float leftTrigger, float rightTrigger, float hatX, float hatY);
-  static native void controllers(boolean any);
+  static native void controllers(int count);
 
   static final int GRAVITY = 0;
   static final int ACCELERATION = 1;

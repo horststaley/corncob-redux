@@ -21,9 +21,9 @@ fail() {
   echo "$1" >&2
   exit 1
 }
-# The newest of a folder's versions.
+# The newest of a folder's versions, or nothing if there is no such folder.
 newest() {
-  find "$1" -mindepth 1 -maxdepth 1 -name "$2" 2> /dev/null | sort -V | tail -n 1
+  { find "$1" -mindepth 1 -maxdepth 1 -name "$2" 2> /dev/null || true; } | sort -V | tail -n 1
 }
 
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
@@ -65,6 +65,16 @@ cp "$root/assets/icon/corncob-icon-ios-1024.png" "$package/res/drawable-nodpi/ic
   --version-name "$version" --debug-mode -o "$package/unsigned.apk" "$package/resources.zip" "$package/icon.zip"
 
 find "$port/java" -name '*.java' -print0 | xargs -0 javac -Xlint:all,-options,-deprecation -Werror -source 17 -target 17 -classpath "$platform/android.jar" -d "$package/classes"
+# javac can't tell a call that the oldest Android doesn't have yet, on which the app would end there; Android's own lint can.
+lint=$sdk/cmdline-tools/latest/bin/lint
+if [[ -x $lint ]]; then
+  mkdir "$package/lint"
+  sed "s|^  <uses-feature android:glEsVersion|  <uses-sdk android:minSdkVersion=\"$oldest\" android:targetSdkVersion=\"$target\" />\n&|" "$port/AndroidManifest.xml" > "$package/lint/AndroidManifest.xml"
+  grep -q '<uses-sdk ' "$package/lint/AndroidManifest.xml" || fail "AndroidManifest.xml has no place for the versions"
+  "$lint" --quiet --exitcode --check NewApi --sdk-home "$sdk" --compile-sdk-version 36 --sources "$port/java" --resources "$port/res" --classpath "$package/classes" "$package/lint"
+else
+  echo "WARNING: not checked for calls that Android $oldest doesn't have, as the SDK has no command-line tools" >&2
+fi
 find "$package/classes" -name '*.class' -print0 | xargs -0 "$tools/d8" --release --min-api "$oldest" --lib "$platform/android.jar" --output "$package/apk"
 
 # The libraries as they are, for Android to use from within the APK without a copy, each at a 16 KB page's start.

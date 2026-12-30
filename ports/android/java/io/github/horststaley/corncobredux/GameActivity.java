@@ -2,11 +2,11 @@ package io.github.horststaley.corncobredux;
 
 import android.annotation.TargetApi;
 import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -102,14 +102,8 @@ public final class GameActivity extends Activity
     pad = new PadView(this);
     notice = new TextView(this);
     notice.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
-    notice.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
     notice.setTextColor(Color.BLACK);
     notice.setGravity(Gravity.CENTER);
-    notice.setPadding(pixels(20), pixels(14), pixels(20), pixels(14));
-    GradientDrawable ground = new GradientDrawable();
-    ground.setColor(AMBER);
-    ground.setCornerRadius(pixels(12));
-    notice.setBackground(ground);
     notice.setVisibility(View.GONE);
     screen.addView(picture);
     screen.addView(pad);
@@ -140,9 +134,7 @@ public final class GameActivity extends Activity
     getSystemService(InputManager.class).registerInputDeviceListener(this, handler);
     countControllers();
     Game.sensors(gravitySensor() != null);
-    if (Build.VERSION.SDK_INT >= 33) {
-      getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
-    }
+    if (Build.VERSION.SDK_INT >= 33) SinceAndroid13.tellOfBack(this);
   }
 
   /** Begins the making of the game, which says by itself if it fails: why that can't be begun, or null. */
@@ -289,6 +281,12 @@ public final class GameActivity extends Activity
     if (runs) Game.setSurface(null);
   }
 
+  // Android's setting for the size of things, or a folding phone's other screen, may change the pixels a point.
+  @Override public void onConfigurationChanged(Configuration now) {
+    super.onConfigurationChanged(now);
+    pad.post(this::measure);
+  }
+
   /** Tells the game of the screen as it now is, and starts it at the first. */
   private void measure() {
     WindowInsets insets = pad.getRootWindowInsets();
@@ -304,7 +302,9 @@ public final class GameActivity extends Activity
     }
     int gestures = WindowInsets.Type.systemGestures() | WindowInsets.Type.mandatorySystemGestures();
     Display.Mode mode = display.getMode();
-    Game.setScreen(pad.getWidth(), pad.getHeight(), getResources().getDisplayMetrics().density, sides(insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())),
+    float density = getResources().getDisplayMetrics().density;
+    pad.setDensity(density);
+    Game.setScreen(pad.getWidth(), pad.getHeight(), density, sides(insets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())),
       corners, sides(insets.getInsetsIgnoringVisibility(gestures)), display.getRotation(), display.getRefreshRate(), mode.getPhysicalWidth(), mode.getPhysicalHeight());
     if (begun) return;
     begun = true;
@@ -369,9 +369,11 @@ public final class GameActivity extends Activity
   }
 
   private void countControllers() {
-    boolean any = false;
-    for (int each : InputDevice.getDeviceIds()) any = any || isController(InputDevice.getDevice(each));
-    if (runs) Game.controllers(any);
+    int count = 0;
+    for (int each : InputDevice.getDeviceIds()) {
+      if (isController(InputDevice.getDevice(each))) ++count;
+    }
+    if (runs) Game.controllers(count);
   }
   @Override public void onInputDeviceAdded(int which) {
     countControllers();
@@ -416,6 +418,12 @@ public final class GameActivity extends Activity
 
   void announce(String words, double seconds) {
     handler.post(() -> {
+      GradientDrawable ground = new GradientDrawable();
+      ground.setColor(AMBER);
+      ground.setCornerRadius(pixels(12));
+      notice.setBackground(ground);
+      notice.setPadding(pixels(20), pixels(14), pixels(20), pixels(14));
+      notice.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 24);
       notice.setText(words);
       notice.setVisibility(View.VISIBLE);
       handler.removeCallbacks(hideNotice);
@@ -467,19 +475,26 @@ public final class GameActivity extends Activity
       Runnable shown = () -> {
         if (runs) Game.padShown(number);
       };
-      if (number != 0 && Build.VERSION.SDK_INT >= 31) tellOnceTaken(shown);
-      // Android 11 only tells that the drawing was handed over, which the GPU may take its time over still; and perhaps on a thread of its own.
+      if (number != 0 && Build.VERSION.SDK_INT >= 33) SinceAndroid13.tellOnceTaken(pad, handler, shown);
+      // Before Android 13 it only tells that the drawing was handed over, which the GPU may take its time over still; and perhaps on a thread of its own.
       else if (number != 0) pad.getViewTreeObserver().registerFrameCommitCallback(() -> handler.post(shown));
       pad.redraw();
     });
   }
 
-  /** Runs this once the screen has the window's next drawing: the GPU is done with it by then, and no picture given later comes before it. */
-  @TargetApi(31)
-  private void tellOnceTaken(Runnable shown) {
-    AttachedSurfaceControl window = pad.getRootSurfaceControl();
-    if (window == null) return;
-    window.applyTransactionOnDraw(new SurfaceControl.Transaction().addTransactionCommittedListener(handler::post, shown::run));
+  /** What names classes that Android has from 13 on, apart from the rest, so that an older one never looks for them. */
+  @TargetApi(33)
+  private static final class SinceAndroid13 {
+    static void tellOfBack(GameActivity game) {
+      game.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, game::goBack);
+    }
+
+    /** Runs this once the screen has the window's next drawing: the GPU is done with it by then, and no picture given later comes before it. */
+    static void tellOnceTaken(View drawn, Handler on, Runnable shown) {
+      AttachedSurfaceControl window = drawn.getRootSurfaceControl();
+      if (window == null) return;
+      window.applyTransactionOnDraw(new SurfaceControl.Transaction().addTransactionCommittedListener(on::post, shown::run));
+    }
   }
 
   boolean writeStill(ByteBuffer pixels, int width, int height, String file) {

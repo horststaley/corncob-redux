@@ -22,13 +22,14 @@ public:
   static float constexpr slack{0.12F};
 
 private:
-  bool connected{false};
+  int connected{0};
   ios::controller_state buttons;                                               // The buttons alone, as they were last pressed.
   axes moved;
 
 public:
-  // Whether any is connected; with none, nothing of it stays held.
-  void connect(bool any);
+  // How many are connected. As one goes, nothing stays held: what it held can't be told from another's, and its releases
+  // never come.
+  void connect(int count);
   // Whether it is a controller's button, which the app then keeps from Android: an unanswered B is taken for Back.
   bool button(int code, bool down);
   // The same, with nothing pressed or let go.

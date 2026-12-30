@@ -46,7 +46,9 @@ jobs:
           ports/android/emulator-test-checks.py
       # The image's newest NDK, whose C++ library has the most of C++26.
       - name: Build
-        run: ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ports/android/build-apk.sh build-android ${{ github.run_number }}
+        run: |
+          test -x "$ANDROID_HOME/cmdline-tools/latest/bin/lint"
+          ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ports/android/build-apk.sh build-android ${{ github.run_number }}
       - name: Upload the app
         uses: actions/upload-artifact@v7
         with:
@@ -77,11 +79,14 @@ jobs:
             folder: flight-tilt
             parts: flight,tilt
             screen: 1080x2400@420
-          - name: touches and leaving
+            android: 35
+          - name: touches and leaving, Android 12
             folder: touches-leaving
             parts: menus,controls,away
             # 800x360 points, a common size that is low enough for the buttons to need the top's edge.
             screen: 1080x2400@480
+            # Android 12, which lacks much that the newest has.
+            android: 31
     steps:
       - uses: actions/checkout@v6
         with:
@@ -97,9 +102,9 @@ jobs:
       # Under the licences that GitHub's image comes with: with nobody to answer, a new one to accept fails the step.
       - name: Install the emulator
         run: |
-          .github/scripts/retry.sh "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-35;default;x86_64' < /dev/null | tr '\r' '\n' | grep -v '%' || true
+          .github/scripts/retry.sh "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-${{ matrix.android }};default;x86_64' < /dev/null | tr '\r' '\n' | grep -v '%' || true
           test -x "$ANDROID_HOME/emulator/emulator"
-          test -d "$ANDROID_HOME/system-images/android-35/default/x86_64"
+          test -d "$ANDROID_HOME/system-images/android-${{ matrix.android }}/default/x86_64"
       - name: Let the emulator use the processor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -109,11 +114,11 @@ jobs:
       - name: Play
         run: |
           status=0
-          ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} || status=$?
+          ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} --android ${{ matrix.android }} || status=$?
           if (( status == 3 )); then
             echo "::warning::The emulator failed, so the test is run once more"
             status=0
-            ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}-again" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} || status=$?
+            ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}-again" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} --android ${{ matrix.android }} || status=$?
           fi
           exit "$status"
       - name: Upload what was played

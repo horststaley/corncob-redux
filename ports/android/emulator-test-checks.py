@@ -86,7 +86,11 @@ if "getprop sys.boot_completed" in line:
     print(1)
 elif "dumpsys SurfaceFlinger" in line:
     print("" if how == "has no graphics" else "GLES: a stand-in, OpenGL ES 3.0")
+    if how == "loses adb":
+        pathlib.Path(__file__).unlink()
 elif words[0] == "install":
+    if how == "hangs as the app is installed":
+        time.sleep(300)
     print("Failure [INSTALL_FAILED_NO_MATCHING_ABIS]" if how == "doesn't install" else "Success")
 elif words[:2] == ["logcat", "-c"]:
     log.write_text("")
@@ -144,9 +148,9 @@ elif "am start" in line:
                 for at in range(1, 5))
             session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
                                "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:cpu page=none\\n" + flown + "9.000 end\\n")
-elif "ls /sdcard" in line:
+elif " ls /data/media" in line:
     print("session-20261228-000000.log" if session.exists() and session.read_text() else "")
-elif words[1:2] == ["cat"]:
+elif " cat /data/media" in line:
     print(session.read_text(), end="")
 elif "screencap" in line:
     screen().save(sys.stdout.buffer, "PNG", compress_level=1)
@@ -189,6 +193,8 @@ CASES = (
     ("shows black from the start", 3, "the emulator has no graphics: Android's own Settings are black"),
     ("turns black", 3, "Android's own Settings are black too"),
     ("takes the emulator with it", 3, "emulator"),
+    ("hangs as the app is installed", 3, "adb install -r took over"),
+    ("loses adb", 3, "adb can't be run"),
 )
 
 
@@ -206,7 +212,9 @@ def begin(within, how):
     (state / "how").write_text(how)
     (folder / "app.apk").touch()
     # Waits that are to run out do so twenty times as fast, but not those for adb, which a busy computer may well need: subprocess has its clock by then.
+    # The wait for the app to be installed is a shorter one, as a stand-in's takes no time.
     fast = ("import runpy, subprocess, sys, time; real = time.monotonic; began = real(); time.monotonic = lambda: began + (real() - began) * 20; "
+            "run = subprocess.run; subprocess.run = lambda told, timeout=None, **how: run(told, timeout=20 if 'install' in told else timeout, **how); "
             "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
     return folder, subprocess.Popen([sys.executable, "-c", fast, str(TESTER), str(folder / "app.apk"), str(folder / "out"), "--parts", "flight"],
                                     env={**os.environ, "ANDROID_HOME": str(sdk), "STAND_IN": str(state)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

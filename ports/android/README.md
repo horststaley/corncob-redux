@@ -7,9 +7,9 @@ with the iPhone: how the tilt flies, where the buttons are and what a finger on
 them does are one and the same, in plain C++, in [ports/ios/src](../ios/src).
 What is Android's own is in [src/](src) and [java/](java).
 
-It needs Android 11 or later, on a 64-bit ARM device with OpenGL ES 3. The
-picture is drawn by the processor so far, in the original's look; the GPU's
-modern looks come later.
+It needs Android 11 or later, OpenGL ES 3 and a 64-bit processor, ARM as nearly
+every phone's is, or x86. The picture is drawn by the processor so far, in the
+original's look; the GPU's modern looks come later.
 
 The app asks for no permission, not even the internet's: nothing about you or
 your play leaves the device.
@@ -58,6 +58,9 @@ and what a game controller's buttons do are the iPhone's: see
 - Leaving the game, a call, or pulling down the notifications pauses the flight
   and lets go of everything held. The sound stops while you are away or another
   app has it.
+- A change of Android's own look, such as the shape of its icons, leaves the
+  flight as it is from Android 12 on. Android 11 starts the game again for it, at
+  the menu; the career is kept.
 - There is no **SEND** button: sessions that **LOG** records stay on the device,
   in `Android/data/io.github.horststaley.corncobredux/files/telemetry`, where a
   computer can read them.
@@ -78,16 +81,20 @@ adb install build-android/Corncob.apk
 It needs CMake 3.30+, Ninja, a JDK from version 17 on, `zip`, and Android's SDK
 with the platform `android-36`, build tools from version 36 on and the NDK,
 version 30 or later. It installs none of them: they come under Google's licence,
-which is yours to accept. There is no Gradle and no library but what the NDK and
-Android itself give. `build-android/symbols` has the libraries with the names
-that a crash's calls are told by, for `ndk-stack` or `llvm-symbolizer`; a
-session's record of a crash names the library by its build ID.
+which is yours to accept. With the SDK's command-line tools there too, Android's
+`lint` checks that the app calls nothing that Android 11 doesn't have; without
+them, the build says that it wasn't checked. There is no Gradle and no library
+but what the NDK and Android itself give. `build-android/symbols` has the
+libraries with the names that a crash's calls are told by, for `ndk-stack` or
+`llvm-symbolizer`; a session's record of a crash names the library by its build
+ID.
 
 ## Testing
 
-What is plain C++ is checked on every platform by the desktop build's tests:
-`android_parts` and `android_fingers` for Android's own parts, and those that
-begin with `ios_` for what the phones share.
+What is plain C++ is checked by the desktop build's tests: `android_parts`,
+`android_facts` and `android_fingers` for Android's own parts, and those that
+begin with `ios_` for what the phones share. `android_fingers`, which plays the
+whole game, isn't run on Windows.
 
 [emulator-test.py](emulator-test.py) plays the app itself on an emulated phone,
 by Android's own touches, keys, sensors and Home button, and checks what it did
@@ -103,17 +110,19 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `menus` | A finger, a keyboard and Back in the menus. |
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, and Back. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
-| `away` | The home screen and back, a camera's hole that Android puts into the screen in flight, and Android ending the app in the background. |
+| `away` | The home screen and back, a camera's hole that Android puts into the screen in flight, everything on the screen made smaller, and Android ending the app in the background. |
 
-It needs the emulator, the system image
-`system-images;android-35;default;x86_64`, a processor that the emulator may use
-(KVM on Linux) and Pillow. It ends with 1 if the game failed, and with 3 if the
-emulator did, which says nothing of the game; a part that wasn't played is never
-counted as passed. An app that never drew is told from one that says it draws while
-its picture is black, one colour or standing still: the test looks at the middle
-of the picture, where no button is, and at Android's own Settings, which tell
-whether the emulator can draw at all. [emulator-test-checks.py](emulator-test-checks.py) checks that
-on a stand-in for the SDK.
+The phone has Android 15, or another with `--android 31`, by the number of its
+system image: 31 is Android 12, and 30 is Android 11. It needs the emulator,
+that image, such as `system-images;android-35;default;x86_64`, a processor that
+the emulator may use (KVM on Linux) and Pillow. It ends with 1 if the game
+failed, and with 3 if the emulator did, which says nothing of the game; a part
+that wasn't played is never counted as passed. An app that never drew is told
+from one that says it draws while its picture is black, one colour or standing
+still: the test looks at the middle of the picture, where no button is, and at
+Android's own Settings, which tell whether the emulator can draw at all.
+[emulator-test-checks.py](emulator-test-checks.py) checks that on a stand-in for
+the SDK.
 
 An emulator shows whether the game works, and not how fast a phone runs it or
 how the tilt feels in the hand. Any speed it says is that computer's.
@@ -139,8 +148,9 @@ two seconds at most (`what=buttons late=2.00`): no scene shows under another's
 buttons.
 
 The [workflow](../../.github/workflows/android.yml) builds the APK and plays
-every part for each pull request that touches the game or this port. It uses
-Linux machines alone, and no Mac.
+every part for each pull request that touches the game or this port, some on
+Android 15 and the others on Android 12. It uses Linux machines alone, and no
+Mac.
 
 The app takes the iPhone app's [launch options](../ios/README.md#launch-options),
 separated by spaces, from `adb`, as it is a debuggable build:

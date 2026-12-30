@@ -634,8 +634,8 @@ void axes(JNIEnv *, jclass, jfloat const x, jfloat const y, jfloat const z, jflo
   have_game([=](android_app &game){game.sticks.move({x, y, z, left_trigger, right_trigger, hat_x, hat_y});});
 }
 
-void controllers(JNIEnv *, jclass, jboolean const any) {
-  have_game([=](android_app &game){game.sticks.connect(any == JNI_TRUE);});
+void controllers(JNIEnv *, jclass, jint const count) {
+  have_game([=](android_app &game){game.sticks.connect(count);});
 }
 
 void type(JNIEnv *, jclass, jint const character) {
@@ -712,7 +712,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *const loader, void *) {
     native("key", "(IIII)Z", &key),
     native("button", "(IZ)Z", &button),
     native("axes", "(FFFFFFF)V", &axes),
-    native("controllers", "(Z)V", &controllers),
+    native("controllers", "(I)V", &controllers),
     native("type", "(I)V", &type),
     native("back", "()V", &back),
     native("sensed", "(IFFFJ)V", &sensed),

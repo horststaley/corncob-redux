@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Plays the Android app on an emulated phone and checks what it did, by its own log and the session it records.
 
-    ports/android/emulator-test.py Corncob.apk OUTPUT_FOLDER [--parts flight,menus]
+    ports/android/emulator-test.py Corncob.apk OUTPUT_FOLDER [--parts flight,menus] [--android 35]
 
 The app is worked as a player would: by Android's own touches, keys, sensors and Home button. The output folder, which must
 be new or empty, gets each run's log, session and stills, the emulator's own log, and results.json. It needs Android's SDK
-at ANDROID_HOME with the emulator and the system image below, a processor the emulator can run on, and Pillow. It installs
+at ANDROID_HOME with the emulator and the system image of that Android, a processor the emulator can run on, and Pillow. It installs
 nothing. An emulator says whether the game works, and nothing of how fast a phone runs it.
 
 Exits with 0 if every part passed, 1 if the game failed, 2 if it was asked for something it can't do, and 3 if the emulator
@@ -30,8 +30,11 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 PACKAGE = "io.github.horststaley.corncobredux"
-IMAGE = "system-images;android-35;default;x86_64"
-FILES = f"/sdcard/Android/data/{PACKAGE}/files"
+# Each Android by its number, 35 being Android 15; the app is for 30, Android 11, and later.
+IMAGE = "system-images;android-{};default;x86_64"
+# The app's folder on the shared storage, where it really is. Android 11 lets not even adb into it, but such an image has su.
+FILES = f"/data/media/0/Android/data/{PACKAGE}/files"
+ROOT = ("su", "0")
 # The app's own word that it failed, or Android's that it crashed, which other apps may do too.
 BROKEN = rf"^(ERROR: .*|FATAL EXCEPTION.*\nProcess: {re.escape(PACKAGE)},.*|Fatal signal .*\(\S*corncobredux\).*)$"
 HERE = Path(__file__).resolve().parent
@@ -96,6 +99,7 @@ class Emulator:
 
     def __init__(self, out, sdk):
         self.sdk, self.out, self.process = sdk, out, None
+        self.android = 0
         self.home = out / "device"
         self.port = self.free_port()
         self.serial = f"emulator-{self.port}"
@@ -114,19 +118,20 @@ class Emulator:
                 continue
         raise EmulatorFailure("no port is free for an emulator")
 
-    def make(self, width, height, density):
-        """A phone with a screen of so many pixels, as it is mounted."""
-        image = self.sdk / IMAGE.replace(";", "/")
-        if not image.is_dir():
-            raise EmulatorFailure(f"the SDK has no {IMAGE}")
+    def make(self, android, width, height, density):
+        """A phone with that Android and a screen of so many pixels, as it is mounted."""
+        self.android = android
+        image = IMAGE.format(android)
+        if not (self.sdk / image.replace(";", "/")).is_dir():
+            raise EmulatorFailure(f"the SDK has no {image}")
         device = self.home / "phone.avd"
         device.mkdir(parents=True)
-        (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-35\n")
+        (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-{android}\n")
         (device / "config.ini").write_text("\n".join([
             "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
             "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=yes",
             "hw.lcd.density=%d" % density, "hw.lcd.height=%d" % height, "hw.lcd.width=%d" % width, "hw.mainKeys=no", "hw.ramSize=3072", "hw.sensors.orientation=yes",
-            f"image.sysdir.1={IMAGE.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256", ""]))
+            f"image.sysdir.1={image.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256", ""]))
 
     def boot(self):
         say(f"starting the emulator, {self.serial}")
@@ -176,10 +181,10 @@ class Emulator:
         if not self.process:
             return
         if self.process.poll() is None:
-            self.ask("emu", "kill")
             try:
+                self.tell("emu", "kill", timeout=20)
                 self.process.wait(30)
-            except subprocess.TimeoutExpired:
+            except (EmulatorFailure, subprocess.TimeoutExpired):
                 os.killpg(self.process.pid, signal.SIGKILL)
                 self.process.wait(30)
         self.process = None
@@ -187,19 +192,25 @@ class Emulator:
     def command(self, *arguments):
         return [self.sdk / "platform-tools" / "adb", "-s", self.serial, *arguments]
 
+    def tell(self, *arguments, timeout):
+        """What came of telling adb something: that it can't be, or has no answer in time, is the emulator's failure."""
+        try:
+            return subprocess.run(self.command(*arguments), capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise EmulatorFailure(f"adb {arguments[0]} {arguments[1] if len(arguments) > 1 else ''} took over {timeout} s") from None
+        except OSError as error:
+            raise EmulatorFailure(f"adb can't be run: {error}") from None
+
     def ask(self, *arguments, timeout=20):
         """What adb says, or nothing if it fails."""
         try:
-            return subprocess.run(self.command(*arguments), capture_output=True, text=True, errors="replace", timeout=timeout).stdout
-        except subprocess.TimeoutExpired:
+            return self.tell(*arguments, timeout=timeout).stdout.decode(errors="replace")
+        except EmulatorFailure:
             return ""
 
     def adb(self, *arguments, timeout=60, binary=False):
         """What adb says, which must work: where it doesn't, the emulator is what failed."""
-        try:
-            done = subprocess.run(self.command(*arguments), capture_output=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise EmulatorFailure(f"adb {arguments[0]} {arguments[1] if len(arguments) > 1 else ''} took over {timeout} s") from None
+        done = self.tell(*arguments, timeout=timeout)
         if done.returncode != 0:
             raise EmulatorFailure(f"adb {' '.join(map(str, arguments))[:120]} failed: {done.stderr.decode(errors='replace').strip()[:300]}")
         return done.stdout if binary else done.stdout.decode(errors="replace")
@@ -208,12 +219,13 @@ class Emulator:
         return self.process and self.process.poll() is None and self.ask("shell", "getprop", "sys.boot_completed").strip() == "1"
 
     def install(self, apk):
-        done = subprocess.run(self.command("install", "-r", str(apk)), capture_output=True, text=True, timeout=180)
-        if "Success" in done.stdout:
+        done = self.tell("install", "-r", str(apk), timeout=180)
+        said = (done.stdout + done.stderr).decode(errors="replace").strip()
+        if "Success" in said:
             return
         if not self.answers():
             raise EmulatorFailure("the emulator went away as the app was installed")
-        raise GameFailure(f"the app doesn't install: {(done.stdout + done.stderr).strip()[:500]}")
+        raise GameFailure(f"the app doesn't install: {said[:500]}")
 
 
 class Run:
@@ -223,7 +235,7 @@ class Run:
         self.phone, self.out, self.name, self.checks = phone, out, name, 0
         self.log_path = out / f"{name}.log"
         phone.adb("shell", "am", "force-stop", PACKAGE)
-        phone.adb("shell", "rm", "-rf", f"{FILES}/telemetry")
+        phone.adb("shell", *ROOT, "rm", "-rf", f"{FILES}/telemetry")
         phone.adb("logcat", "-c")
         self.reader = subprocess.Popen(phone.command("logcat", "-v", "raw", "-s", "Corncob:V", "AndroidRuntime:E", "libc:F", "DEBUG:F"), stdout=open(self.log_path, "wb"),
                                        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
@@ -296,11 +308,11 @@ class Run:
 
     def session(self):
         """The session's record so far, as it was last written out."""
-        names = self.phone.ask("shell", f"ls {FILES}/telemetry").split()
+        names = self.phone.ask("shell", *ROOT, "ls", f"{FILES}/telemetry").split()
         sessions = sorted(name for name in names if re.fullmatch(r"session-.*\.log", name))
         if not sessions:
             return ""
-        text = "".join(self.phone.adb("shell", "cat", f"{FILES}/telemetry/{name}") for name in sessions)
+        text = "".join(self.phone.adb("shell", *ROOT, "cat", f"{FILES}/telemetry/{name}") for name in sessions)
         (self.out / f"{self.name}-session.log").write_text(text)
         return text
 
@@ -595,23 +607,52 @@ def away(phone, out):
         run.key("BACK")
         run.wait_scene(r"white_sands:flying:", "the flight goes on")
         run.still("flies-on", flying=True)
+        smaller(run)
         # A change of the system's look, after which Android makes an activity anew that hasn't said it needn't be: the flight would be lost.
         phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", hole)
         run.wait(r"^screen: (\d+)x\d+ points at [\d.]+x, clear (?:[1-9]\d*,\d+ |0,\d+ (?!\1x))", 15, "a screen with a hole for a camera")
         time.sleep(3)
-        run.check(run.pid() == before and run.log().count("screen drawn with ") == 1, "the game goes on as Android's look changes")
+        # Android 11 makes every activity anew for it, whatever the app says, and there the game begins again.
+        begun = 1 if phone.android > 30 else 2
+        run.check(run.pid() == before and run.log().count("screen drawn with ") == begun, "the game goes on as Android's look changes, or on Android 11 begins again")
+        # Android 12's own bars keep failing beside such a hole, and nothing is in the background for as long.
+        phone.adb("shell", "cmd", "overlay", "disable", "--user", "0", hole)
+        time.sleep(3)
         run.key("HOME")
         time.sleep(3)
-        phone.adb("shell", "am", "kill", PACKAGE)
-        time.sleep(2)
+        until = time.monotonic() + 15
+        while run.pid() and time.monotonic() < until:
+            phone.adb("shell", "am", "kill", PACKAGE)
+            time.sleep(2)
         run.check(run.pid() == "", "Android can end the app in the background")
-        run.check(run.session().rstrip().endswith("app state=background"), "all that was recorded was kept")
+        # The screen may yet turn to how the home screen has it, which is noted.
+        run.check(re.search(r" app state=background\n([0-9.]+ layout .*\n)*\Z", run.session()), "all that was recorded was kept")
         saved = phone.adb("shell", "run-as", PACKAGE, "ls", "files/saves").split()
         run.check(bool(saved), "the careers are kept")
         return run.checks
     finally:
         phone.ask("shell", "cmd", "overlay", "disable", "--user", "0", hole)
         run.close()
+
+
+def smaller(run):
+    """Everything is made a little smaller in flight, as by Android's setting for the size of things or a folding phone's other screen: the buttons are drawn where a finger finds them."""
+    density = round(run.screen()[2] * 160 * 0.9)
+    presses = len(re.findall(r"^[0-9.]+ touch control=more held=", run.session(), re.MULTILINE))
+    run.phone.adb("shell", "wm", "density", str(density))
+    try:
+        run.wait(rf"^screen: \d+x\d+ points at {re.escape(format(density / 160, '.6g'))}x", 15, "a screen with smaller points")
+        time.sleep(3)
+        run.still("smaller", flying=True)
+        left, top, width, height = map(float, re.findall(r"^MORE: (.*)", run.log(), re.MULTILINE)[-1].split())
+        for each in (1, 2):
+            run.touch((left + width / 2, top + height / 2))
+            time.sleep(1.5)
+        known = len(re.findall(r"^[0-9.]+ touch control=more held=", run.session(), re.MULTILINE)) - presses
+        run.check(known == 2, f"two taps in the middle of MORE reach it, not {known}")
+    finally:
+        run.phone.ask("shell", "wm", "density", "reset")
+    time.sleep(3)
 
 
 PARTS = {part.__name__: part for part in (flight, menus, controls, tilt, away)}
@@ -623,12 +664,14 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--parts", default=",".join(PARTS), help=f"which to play, of {', '.join(PARTS)}")
     parser.add_argument("--screen", default="1080x2400@420", help="the phone's screen, as mounted: its pixels, and how many of them there are to an inch")
+    parser.add_argument("--android", type=int, default=35, help="which Android the phone has, by the number of its system image: 30 is Android 11")
     given = parser.parse_args()
     parts = given.parts.split(",")
     screen = re.fullmatch(r"(\d+)x(\d+)@(\d+)", given.screen)
     sdk = Path(os.environ.get("ANDROID_HOME", ""))
     problem = (f"there is no part {', '.join(set(parts) - set(PARTS))}" if set(parts) - set(PARTS) else "--screen is WIDTHxHEIGHT@DENSITY" if not screen
                else f"there is no {given.apk}" if not given.apk.is_file() else "ANDROID_HOME names no SDK with an emulator" if not (sdk / "emulator" / "emulator").is_file()
+               else "ANDROID_HOME names no SDK with adb" if not (sdk / "platform-tools" / "adb").is_file()
                else f"{given.out} has files in it already" if given.out.exists() and any(given.out.iterdir()) else "")
     if problem:
         print(problem, file=sys.stderr)
@@ -641,7 +684,7 @@ def main():
     status = 0
     try:
         phone = Emulator(out, sdk)
-        phone.make(*map(int, screen.groups()))
+        phone.make(given.android, *map(int, screen.groups()))
         try:
             phone.boot()
         except EmulatorFailure as trouble:

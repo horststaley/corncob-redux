@@ -87,7 +87,7 @@ void check_gamepad() {
   check(pad.button(96, true), "A is a controller's");
   check(!pad.state(), "though none is known of yet");
   check(android::gamepad::has(96) && !android::gamepad::has(29), "and is known for one, as a keyboard's A is not");
-  pad.connect(true);
+  pad.connect(1);
   check(pad.state() && pad.state()->a, "A is held");
   check(pad.button(96, false) && !pad.state()->a, "and let go");
   struct pressed {
@@ -125,10 +125,16 @@ void check_gamepad() {
   pad.let_go();
   check(!pad.state()->b && !pad.state()->throttle_up && !pad.state()->left, "nothing stays held as the app is left");
   pad.button(97, true);
-  pad.connect(false);
+  pad.connect(0);
   check(!pad.state(), "none once it has gone");
-  pad.connect(true);
+  pad.connect(1);
   check(!pad.state()->b, "and nothing held when it is back");
+  pad.button(97, true);
+  pad.connect(2);
+  check(pad.state()->b, "a second one takes nothing from the first");
+  pad.move({.y{1}});
+  pad.connect(1);
+  check(pad.state() && !pad.state()->b && pad.state()->stick_y == 0, "one of two that goes leaves nothing held");
 }
 
 // What was drawn, in order.

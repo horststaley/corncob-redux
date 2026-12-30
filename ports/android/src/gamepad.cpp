@@ -15,9 +15,9 @@ float past_slack(float const value) {
 
 } // anonymous namespace
 
-void gamepad::connect(bool const any) {
-  connected = any;
-  if(!any) let_go();
+void gamepad::connect(int const count) {
+  if(count < connected) let_go();
+  connected = count;
 }
 
 void gamepad::let_go() {
@@ -56,7 +56,7 @@ void gamepad::move(axes const &now) {
 }
 
 std::optional<ios::controller_state> gamepad::state() const {
-  if(!connected) return std::nullopt;
+  if(connected == 0) return std::nullopt;
   auto now{buttons};
   now.stick_x = past_slack(moved.x);
   now.stick_y = past_slack(moved.y);

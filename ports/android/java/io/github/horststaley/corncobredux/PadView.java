@@ -23,7 +23,7 @@ final class PadView extends View {
   private static final Typeface LETTERS = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
   private static final Typeface EVEN_LETTERS = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD);
 
-  private final float density;
+  private float density;  // Pixels a point, as the game was last told.
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Path path = new Path();
   private Canvas canvas;  // While the game draws on it.
@@ -35,6 +35,12 @@ final class PadView extends View {
     setFocusable(true);
     setFocusableInTouchMode(true);
     setDefaultFocusHighlightEnabled(false);
+  }
+
+  void setDensity(float now) {
+    if (now == density) return;
+    density = now;
+    invalidate();
   }
 
   @Override protected void onDraw(Canvas onto) {
