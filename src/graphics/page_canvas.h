@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <string_view>
 #include "graphics/interface.h"
 #include "graphics/menu_screen.h"
@@ -41,11 +42,14 @@ private:
   int left;
   int top;
   interface_canvas canvas;
+  std::string *said;
 
   int pixels(size letters) const noexcept;
+  void write(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour, align side);
 
 public:
-  page_canvas(render::framebuffer &target, std::span<uint8_t const> font, menu_screen const &screen);
+  // Everything written on the page goes to said as well, a line for each.
+  page_canvas(render::framebuffer &target, std::span<uint8_t const> font, menu_screen const &screen, std::string *said = nullptr);
   // How wide a letter is.
   int letter(size letters) const noexcept;
   void fill(box const &area, render::rgba_pixel colour);
@@ -54,6 +58,12 @@ public:
   void card(box const &area, bool chosen);
   // Words centred down on middle, from, about or up to x.
   void text(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour, align side = align::left);
+  // Words with a backslash before the letter that stands for them, which shows in yellow.
+  void lettered(int x, int middle, std::string_view words, size letters, render::rgba_pixel colour);
+  // The edge of a round button about there.
+  void ring(int x, int middle, int radius, render::rgba_pixel colour);
+  // A triangle pointing right, larger than the font's.
+  void arrow(int left, int middle, render::rgba_pixel colour);
 };
 
 } // namespace corncob::graphics

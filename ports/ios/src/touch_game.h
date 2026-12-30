@@ -4,6 +4,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 #include "flight_controls.h"
 #include "game/preferences.h"
 #include "graphics/menu_screen.h"
@@ -34,6 +36,7 @@ struct hands {
   bool brakes{false};
   std::optional<tilt_reading> tilt;                                           // None while the device measures no tilt.
   unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too.
+  bool keyboard{false};                                                        // A hardware keyboard connected.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
   float stick_y{0};                                                            // -1 to 1: down pulls back.
@@ -65,6 +68,10 @@ struct shown_frame {
   bool radio{false};                                                           // Out of flight for a radio message.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool back{true};                                                             // BACK does something on the page.
+  bool picture{false};                                                         // One of the original's pictures, with only the next to go to.
+  bool report{false};                                                          // A flight's, right after its outcome.
+  unsigned int message{0};                                                     // Which picture, of those one may follow another: the radio's by their number,
+  static unsigned int constexpr outcome{~0u};                                  // and a flight's outcome, which an ending goes before.
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
   bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame,
@@ -80,7 +87,7 @@ struct shown_frame {
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
   render::video_size size{0, 0};                                               // The frame's, in the menus too.
-  bool fills{false};                                                           // A menu that has the whole screen's shape,
+  bool fills{false};                                                           // A menu that has the whole screen's shape and its own buttons,
   render::video_size places{0, 0};                                             // and in what places on a menu are given.
 };
 
@@ -121,12 +128,22 @@ public:
   // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
   void touch_menu(render::frame_point at, double now);
   void move_on_menu(render::frame_point at);
-  void lift_from_menu(render::frame_point at, double held);
+  void lift_from_menu(render::frame_point at, double held, double now);
   void cancel_menu_touch();
+  // What the page last drawn has to tap, by the session's record's names, its middle in the frame's own places; none in flight.
+  struct menu_item {
+    std::string name;
+    render::frame_point middle;
+  };
+  std::vector<menu_item> to_tap() const;
+  // The page shown, as the record names it.
+  std::string_view page() const;
   // The frame just made, of the menus or of flight, is on the screen, at a time of frame()'s clock.
   void frame_seen(double now);
   // Or it could not be shown, so nothing on it can be tapped.
   void menu_unseen();
+  // Whether the page, or the flight, is still the one last on the screen.
+  bool page_seen() const;
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Closes the sound's device and keeps it closed, for a system that doesn't silence an app that is left or a call comes to;

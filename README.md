@@ -287,6 +287,9 @@ What Redux improves over the original:
   in groups, each with a line on what it does; and **More** for all the rest.
   **Classic menus**, among the options for the game, brings the original menus
   back.
+- The same large boxes while a flight is paused, for the tower's briefing, the
+  controls, the score so far and the reports after a flight. Ending a sortie
+  asks first, and says what it scores.
 - Reviewed manuals with corrected spelling, updated controls and more complete key
   descriptions. PDF export includes clickable contents and chapter bookmarks.
 - The 3D view is drawn on several processor cores at once, so that high

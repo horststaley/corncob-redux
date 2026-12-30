@@ -82,7 +82,7 @@ void activate_control(key_state &state, control_id const id) {
     break;
   case control_id::pause:
     if(match_over(state)) game.press(action::pause);                            // Another match begins.
-    else state.front.show_menu();
+    else state.front.show_menu(&game.world(), game.results());
     break;
   case control_id::bomb:
     game.press(action::drop_bomb);
@@ -96,6 +96,13 @@ void activate_control(key_state &state, control_id const id) {
   default:
     break;
   }
+}
+
+void handle_letter(key_state &state, uint32_t const codepoint, int const key) {
+  if(state.scripted || (key >= 0 && state.bound_keys.test(static_cast<unsigned int>(key)))) return;
+  // The briefing scrolls by the keypad's arrows as keys, and not again by the digits they type.
+  if(state.front.current_page() == interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
+  state.front.character(codepoint);
 }
 
 void handle_button(key_state &state, int const button, key_action const change) {
@@ -117,8 +124,14 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     if(key == keys::escape) state.close_requested = true;
     return;
   }
+  if(change != key_action::release) state.pressed_key = key;
   auto &game{state.game};
   auto &front{state.front};
+  if(key >= 0 && state.bound_keys.test(static_cast<unsigned int>(key))) {
+    // Held, it comes again as pressed where the platform tells no repeat from a press.
+    if(change != key_action::release) return;
+    state.bound_keys.reset(static_cast<unsigned int>(key));
+  }
   if(key >= 0 && change == key_action::release && state.consumed_key_releases.test(static_cast<unsigned int>(key))) {
     state.consumed_key_releases.reset(static_cast<unsigned int>(key));
     return;
@@ -133,7 +146,10 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   if(front.capturing_binding()) {
     if(change == key_action::press) {
       front.bind_input(key);
-      if(key >= 0) state.consumed_key_releases.set(static_cast<unsigned int>(key));
+      if(key >= 0) {
+        state.bound_keys.set(static_cast<unsigned int>(key));
+        state.consumed_key_releases.set(static_cast<unsigned int>(key));
+      }
     }
     return;
   }
@@ -349,7 +365,7 @@ void handle_key(key_state &state, int const key, key_action const change, int co
   }
   if(key == keys::escape) {
     if(match_over(state)) front.leave_sortie();
-    else front.show_menu();
+    else front.show_menu(&game->world(), game->results());
     return;
   }
   if(key == keys::function(1)) {
@@ -357,11 +373,12 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     return;
   }
   if(key == keys::function(2)) {
-    front.show_intelligence(game->world(), world::nearest_airfield(game->world(), game->camera().position));
+    front.show_intelligence(game->world(), world::nearest_airfield(game->world(), game->camera().position), game->player() == player_mode::in_aircraft);
     return;
   }
   if(key == keys::function(3)) {
-    front.show_current_score(game->results(), game->world().training);
+    auto const &world{game->world()};
+    front.show_current_score(game->results(), world.slalom ? "Slalom" : world.training ? "Training mission" : "");
     return;
   }
   if(key == keys::function(4)) {

@@ -83,6 +83,9 @@ void check_places() {
       for(auto const &[x, y] : {std::pair{0.0, 0.0}, {320.0, 200.0}, {640.0, 400.0}, {112.0, 316.5}}) {
         auto const back{render::point_in_frame(placed.x + x * placed.width / 640.0, placed.y + y * placed.height / 400.0, placed.x, placed.y, placed.width, placed.height, menu)};
         check(std::abs(back.x - x) < 1e-9 && std::abs(back.y - y) < 1e-9, std::format("{},{} of the menu isn't found again in a window of {}x{}", x, y, width, height));
+        auto const there{render::point_on_screen({x, y}, placed.x, placed.y, placed.width, placed.height, menu)};
+        check(std::abs(there.x - (placed.x + x * placed.width / 640.0)) < 1e-9 && std::abs(there.y - (placed.y + y * placed.height / 400.0)) < 1e-9,
+              std::format("{},{} of the menu is told elsewhere in a window of {}x{}", x, y, width, height));
       }
     }
   }
@@ -155,6 +158,17 @@ void press_keys(menus &shown, game::menu_spot const &spot) {
   if(auto const *const choice{std::get_if<unsigned int>(&spot.act)}) {
     if(front.current_page() == interface_page::mission) front.command(cancel);
     front.command(home);
+    if(front.current_page() == interface_page::briefing) {
+      // Enter takes the first start that shows.
+      auto shows{[&]{
+        shown.draw();
+        for(auto const &each : front.tappable()) if(auto const *const start{std::get_if<unsigned int>(&each.act)}) return *start == *choice;
+        return false;
+      }};
+      for(int n{0}; n != 200 && !shows(); ++n) front.command(down);
+      front.command(accept);
+      return;
+    }
     if(front.current_page() == interface_page::menu && front.fills_screen()) {
       // Two rows of two under the first.
       for(unsigned int n{0}; n != (*choice + 1) / 2; ++n) front.command(down);
@@ -218,6 +232,12 @@ struct scenario {
   std::string items;
   bool scrolled{false};                                                        // By a drag, which the arrows scroll otherwise than.
 };
+
+// Whether a page is only read, so that a place beside what there is to tap goes on too.
+bool only_read(scenario const &chosen) {
+  using enum interface_page;
+  return std::set{sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty";
+}
 
 std::function<void(menus &)> typed(std::string letters) {
   return [letters = std::move(letters)](menus &shown){shown.type(letters);};
@@ -453,8 +473,23 @@ std::vector<scenario> scenarios() {
     {"registration from more", "pilots", typed("rr"), registration, "enter escape"},
     {"manual from more", "pilots", typed("rm"), documentation, "enter escape"},
     {"information from more", "pilots", typed("ri"), menu_information, "enter escape"},
-    {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "f"},
-    {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "f"},
+    {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "enter f"},
+    {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "enter f"},
+    {"the new controls", "pilots", typed("oc\n"), bindings, numbers(12) + " +2 escape"},
+    {"the new controls' end", "pilots", dragged("oc\n", 100), bindings, numbers(12, 32) + " +2 escape", true},
+    {"the new score so far", "pilots", flying([](auto &front){front.show_current_score({});}), current_score, "enter"},
+    {"the new tower's briefing", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"));}), briefing, "0 escape"},
+    {"the new tower's briefing, on foot", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning"), world::central_airfield, false);}), briefing, "escape"},
+    {"the new tower's briefing, dragged", "pilots", flying([](auto &front){front.show_intelligence(world::load_theatre("morning")); front.drag(24);}), briefing, "1 escape", true},
+    {"the new tower's briefing, empty", "pilots", flying([](auto &front){
+      auto scenery{world::load_theatre("morning")};
+      scenery.briefing.clear();
+      front.show_intelligence(scenery);
+    }), briefing, "escape"},
+    {"the new sortie's summary", "pilots", report, sortie_summary, "enter"},
+    {"the new promotion", "general", promoted(career_announcement), career_announcement, "enter"},
+    {"the new career report", "general", promoted(post_mission_report), post_mission_report, "enter"},
+    {"the campaign's new victory", "general", promoted(campaign_victory), campaign_victory, "enter"},
     {"missions on Earth", "pilots", typed("m"), missions, "t e o p " + numbers(4) + " f a m escape"},
     {"missions in other worlds", "pilots", typed("mo"), missions, "t e o p " + numbers(12) + " f a m escape"},
     {"practice missions", "pilots", typed("mp"), missions, "t e o p " + numbers(3) + " f a m escape"},
@@ -561,8 +596,8 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
   } else {
     auto const beside{shop.open(chosen, "one")};
     auto const still{shop.open(chosen, "two")};
-    // Beside the way to fly again, any place goes on.
-    bool const goes_on{chosen.page == interface_page::sortie_summary || chosen.page == interface_page::post_mission_report};
+    // Beside what leads on from a page that is only read, any place does.
+    bool const goes_on{only_read(chosen)};
     check(beside->front.tap(2, 2) == (goes_on ? std::optional<std::string>{"any"} : std::nullopt), "a tap beside everything" + about + " is named otherwise");
     if(goes_on) still->front.command(accept);
     auto const differs{difference(*beside, *still)};
@@ -771,8 +806,7 @@ void check_bars(workshop const &shop) {
   for(auto const &each : scenarios()) {
     for(auto const &[x, y] : {std::pair{-300, 200}, {940, 200}, {320, -300}, {320, 700}}) {
       auto const shown{shop.open(each, "one")};
-      bool const report{each.page == interface_page::sortie_summary || each.page == interface_page::post_mission_report};
-      bool const any{report || (shown->front.tappable().empty() && each.page != interface_page::training_value)};
+      bool const any{only_read(each) || (shown->front.tappable().empty() && each.page != interface_page::training_value)};
       auto const took{shown->front.tap(x, y)};
       check(took == (any ? std::optional<std::string>{"any"} : std::nullopt), std::format("a tap beside the picture at {}, {} on the page of {} takes {}", x, y, each.name, took.value_or("nothing")));
     }
@@ -1042,8 +1076,8 @@ void check_gaps(workshop const &shop) {
   /// Beside the buttons of the menus' newer pages, on a heading or in a gap, a tap does nothing
   unsigned int tried{0};
   for(auto const &each : scenarios()) {
-    std::set const pages{interface_page::missions, interface_page::mission, interface_page::menu, interface_page::more, interface_page::leaving, interface_page::control_setup};
-    if(!pages.contains(each.page) || std::string_view{each.name} == "paused menu") continue;
+    std::set const pages{interface_page::missions, interface_page::mission, interface_page::menu, interface_page::more, interface_page::leaving, interface_page::control_setup, interface_page::bindings, interface_page::briefing};
+    if(!pages.contains(each.page) || std::string_view{each.name} == "paused menu" || each.name == "the new tower's briefing, empty") continue;
     for(double const thumb : {0.0, 44.0}) {
       auto const shown{shop.open(each, "one")};
       if(shown->front.options().classic_menus) continue;
@@ -1327,6 +1361,74 @@ void check_touch(workshop const &shop) {
   check(tap(place(0), 0).has_value() && front.in_flight(), "a tap after a flight of no frame at all is refused");
 }
 
+void check_after_flight(workshop const &shop) {
+  /// Thumbs on the controls as a flight ends choose nothing on its outcome or its report, held or still tapping, whose first
+  /// choice for a key or a controller is to go on
+  auto const all{scenarios()};
+  auto const shown{shop.open(*std::ranges::find(all, std::string_view{"main menu"}, &scenario::name), "after a flight")};
+  auto &front{shown->front};
+  shown->type("mef");
+  check(front.take_launch().has_value(), "no mission was flown");
+  front.begin_flight();
+  game::menu_touch touch{front};
+  double now{100};
+  touch.frame(now);
+  game::sortie_statistics result;
+  result.mark(game::sortie_status::landed);
+  render::frame_point const corner{600, 380};
+  touch.press(corner, now);
+  front.finish_sortie(result);
+  shown->draw();
+  touch.frame(now += 0.1);
+  check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a thumb held from the flight passed over its outcome");
+  touch.press(corner, now += 0.5);
+  check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a tap still meant for the flight passed over its outcome");
+  touch.press(corner, now += 1);
+  front.command(accept);
+  check(front.current_page() == interface_page::sortie_summary, "Enter doesn't go on from the outcome");
+  shown->draw();
+  touch.frame(now);
+  auto place{[&](std::string_view const what){
+    for(auto const &spot : front.tappable()) {
+      auto const *const letter{std::get_if<char>(&spot.act)};
+      auto const *const given{std::get_if<game::interface_command>(&spot.act)};
+      if((letter && what == "again") || (given && *given == accept && what == "on")) return render::frame_point{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+    }
+    throw std::runtime_error{"the report has no way on"};
+  }};
+  for(auto const what : {"again", "on"}) {
+    auto const at{place(what)};
+    // Held where the report has a choice since the outcome, which would take it.
+    front.show_outcome(0);
+    shown->draw();
+    touch.frame(now += 5);
+    touch.press(at, now += 2);
+    front.command(accept);
+    shown->draw();
+    touch.frame(now);
+    check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a thumb held from the outcome chose from the report");
+    touch.press(at, now + 0.6);
+    check(!touch.release(at) && front.current_page() == interface_page::sortie_summary && !front.take_launch(), "a quick tap after the outcome chose from the report");
+  }
+  front.command(accept);
+  check(front.current_page() != interface_page::sortie_summary && !front.take_launch(), "Enter on the report doesn't go on");
+  // Nor on an outcome that comes after a page: the question that ends a flight, or the campaign's ending.
+  for(bool const asked : {true, false}) {
+    std::string const after{asked ? " after the question before it" : " after the campaign's ending"};
+    if(asked) front.ask_to_end_sortie();
+    else front.begin_ending({}, {});
+    shown->draw();
+    touch.frame(now += 5);
+    front.show_outcome(0);
+    shown->draw();
+    touch.frame(now += 2);
+    touch.press(corner, now + 0.6);
+    check(!touch.release(corner) && front.current_page() == interface_page::outcome, "a quick tap passed over the outcome" + after);
+    touch.press(corner, now + 1.1);
+    check(touch.release(corner) && front.current_page() != interface_page::outcome, "a tap doesn't go on from the outcome" + after);
+  }
+}
+
 void check_two_players(workshop const &shop, std::string_view const from) {
   /// A press and its lift on the choice that starts a game for two, with a controller and without
   auto const all{scenarios()};
@@ -1410,6 +1512,7 @@ int main(int const argc, char const *const argv[]) {
   check_radio(shop);
   check_mission_drag(shop);
   check_touch(shop);
+  check_after_flight(shop);
   check_two_players(shop, "the original main menu");
   check_two_players(shop, "more");
   std::filesystem::remove_all(scratch);

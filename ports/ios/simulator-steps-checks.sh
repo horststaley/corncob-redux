@@ -4,14 +4,14 @@
 # to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was paused, one whose app
 # crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app
 # as the receiver fails too, on made-up tries, that the finger's places come out where they were meant on the menus, by
-# devicehubctl's arithmetic, and that nothing the app shows over the game clips, or has a mask, a shadow or a blur.
+# devicehubctl's arithmetic, that it goes from page to page as they come, and that nothing the app shows over the game clips, or has a mask, a shadow or a blur.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
 #
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches views)
+groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches walks views)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -1426,6 +1426,50 @@ touches() {
     is "236 230 299 230 758 227 100 194 100 265 100 309 100 172 "
   python3 -I -c "$flight_places" "$screen" > /dev/null 2>&1
   check "touches: and not at all by another line" "$(( $? != 0 ))" is 1
+}
+
+# A finger that goes from page to page, on a stand-in for the app that shows the next line of STAND_IN/pages at each touch,
+# or, at an empty one, nothing new.
+walks() {
+  local DEVICEHUBCTL=devicehubctl name=walk said
+  tap_waits=(0 1 3)
+  cat > "$stand_in/bin/devicehubctl" << 'STAND_IN'
+#!/usr/bin/env bash
+echo "${*:2}" >> "$STAND_IN/touched"
+line=$(sed -n "$(grep -c '' "$STAND_IN/touched")p" "$STAND_IN/pages")
+[[ -z $line ]] || echo "to tap: on $line" >> "$STAND_IN/runs/walk.log"
+STAND_IN
+  chmod +x "$stand_in/bin/devicehubctl"
+  # Walks through the steps after the pages that the touches bring, given as lines.
+  walk() {
+    printf '%s\n' "$1" > "$stand_in/pages"
+    shift
+    rm -f "$stand_in/touched" "$out/walk.touched" "$out/walk.over"
+    printf '%s\n' 'screen: 874x402 points at 3x, landscape left, size' 'presented: the first frame' 'to tap: on flight of 874x402 points; MENU 844.0 30.0' > "$out/walk.log"
+    said=$(finger_through "$name" "$@")
+  }
+  local paused='menu of 874x402 points; item 0 437.0 100.5; item 3 437.0 301.5; MENU 1.0 1.0' asked='quit_confirmation of 874x402 points; item 0 655.5 100.5'
+  walk "$paused"$'\n'"$asked"$'\nmenu of 874x402 points' flight:MENU 'menu:item 3' 'quit_confirmation:item 0' menu:
+  check "walks: each page's own is tapped where the app says it is" "$(cat "$stand_in/touched")" is "touch 0.9657 0.0746
+touch 0.5000 0.7500
+touch 0.7500 0.2500"
+  check "walks: and the last reached is all it was to do" "$(ls "$out"/walk.touched; grep -c warning <<< "$said")" is "$out/walk.touched
+0"
+  walk $'\n'"$paused" flight:MENU menu:
+  check "walks: a tap that did nothing is made again, and said" "$(grep -c '' "$stand_in/touched") $(ls "$out" | grep -c walk.touched) $said" \
+    matches "^2 1 .*the tap on flight:MENU did nothing, and is made again"
+  walk "" flight:MENU menu:
+  check "walks: but twice at most, and the walk isn't done" "$(grep -c '' "$stand_in/touched") $(ls "$out" | grep -c walk.touched) $said" \
+    matches "^3 0 .*menu: didn't show in 3 s: the app last had to tap: on flight of"
+  walk $'radio of 874x402 points; NEXT 800.0 201.0\n'"$paused"$'\n'"$asked" flight:MENU 'menu:item 3' quit_confirmation:
+  check "walks: a radio message that comes meanwhile is gone on from" "$(sed -n 2p "$stand_in/touched") $(ls "$out" | grep -c walk.touched)" is "touch 0.9153 0.5000 1"
+  walk "$asked" flight:MENU 'menu:item 0' menu:
+  check "walks: what another page has by the same name isn't tapped" "$(grep -c '' "$stand_in/touched") $(ls "$out" | grep -c walk.touched)" is "1 0"
+  walk "$paused" flight:MENU 'menu:item 7' menu:
+  check "walks: nor is anything for what the page lacks" "$(grep -c '' "$stand_in/touched") $(ls "$out" | grep -c walk.touched)" is "1 0"
+  touch "$out/walk.over"
+  said=$(finger_through "$name" 'menu:item 0' menu:)
+  check "walks: once the run has ended, nothing more is" "$(grep -c '' "$stand_in/touched") $(ls "$out" | grep -c walk.touched)" is "1 0"
 }
 
 "$1"

@@ -150,6 +150,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       options.no_controls = true;
     } else if(name == "show-more") {
       options.show_more = true;
+    } else if(name == "tell-taps") {
+      options.tell_taps = true;
     } else if(name == "show-slides") {
       needs_value();
       if(value != "open" && value != "brakes") throw std::invalid_argument{"--show-slides must be open or brakes"};

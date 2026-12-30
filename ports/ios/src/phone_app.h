@@ -53,6 +53,8 @@ public:
   virtual bool measures_tilt() = 0;
   // The game controller in use, if one is.
   virtual std::optional<controller_state> gamepad() = 0;
+  // Whether a hardware keyboard is connected, for the controls to show its keys.
+  virtual bool hardware_keyboard() {return false;}
 
   // Puts a frame on the screen, in the area, in the screen's pixels; false if it could not be.
   virtual bool present(shown_frame const &frame, frame_area const &area) = 0;
@@ -166,12 +168,14 @@ private:
   double on_menu_since{0};
   frame_area on_menu_area{};
   // The frame last shown, which it touches: its size, where it was placed, whether beside the menus' buttons or over the
-  // whole screen, with them on it, and in what places on it are given.
+  // whole screen, with them on it, how large one with only NEXT on it is, and in what places on it are given.
   render::video_size shown_size{0, 0};
   frame_area shown_area{};
   bool shown_beside{false};
   bool shown_filling{false};
+  render::video_size shown_picture{0, 0};
   render::video_size shown_places{0, 0};
+  std::string taps_told;                                                       // What --tell-taps last printed.
 
   bool was_flying{false};
   bool naming{false};                                                          // The last frame asked for a name.
@@ -214,6 +218,7 @@ private:
   frame_area clear_pixels();
   frame_area frame_pixels();
   render::frame_point place_of(double x, double y);
+  void tell_taps();
 };
 
 } // namespace corncob::ios

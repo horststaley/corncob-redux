@@ -258,12 +258,12 @@ frame_area phone_app::clear_pixels() {
 }
 
 frame_area phone_app::frame_pixels() {
-  /// Where the frame goes: a menu made to fill the screen on all of it, the others clear of their buttons, and all else, or
-  /// one without buttons, in the whole of what is clear
+  /// Where the frame goes: a menu made to fill the screen on all of it, a flight's outcome as large as it can be, the others
+  /// clear of their buttons, and all else, or one without buttons, in the whole of what is clear
   if(!shown_beside || (options.no_controls && !shown_filling)) return clear_pixels();
   auto const screen{system.screen()};
   if(shown_filling) return {0, 0, screen.width * screen.scale, screen.height * screen.scale};
-  auto const menu{lay_out_menus(screen.reach).menu};
+  auto const menu{shown_picture.width > 0 ? lay_out_picture(screen.reach, shown_picture.width, shown_picture.height, screen.scale) : lay_out_menus(screen.reach).menu};
   return {menu.left * screen.scale, menu.top * screen.scale, menu.width * screen.scale, menu.height * screen.scale};
 }
 
@@ -272,6 +272,10 @@ pad_scene phone_app::scene_of(shown_frame const &shown) {
   pad_scene scene{
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
     .typing{shown.menu_text},
+    .own_buttons{shown.fills},
+    .picture{shown.picture},
+    .report{shown.report},
+    .message{shown.message},
     .back{shown.back},
     .settings{shown.settings},
     .sensitivity{sensitivity_label()},
@@ -340,6 +344,22 @@ render::frame_point phone_app::place_of(double const x, double const y) {
   return render::point_in_frame(x * scale, y * scale, placed->left, placed->top, placed->width, placed->height, shown_places);
 }
 
+void phone_app::tell_taps() {
+  /// Prints what the frame shown has to tap, and where, whenever that has changed
+  auto targets{buttons.targets()};
+  auto const screen{system.screen()};
+  if(auto const placed{place_frame(shown_area, shown_size, shown_filling)}) {
+    for(auto const &[name, middle] : game->to_tap()) {
+      auto const at{render::point_on_screen(middle, placed->left, placed->top, placed->width, placed->height, shown_places)};
+      targets.push_back({"item " + name, at.x / screen.scale, at.y / screen.scale});
+    }
+  }
+  auto told{ios::tell_taps(game->page(), screen.width, screen.height, targets)};
+  if(told == taps_told) return;
+  std::cout << "to tap: " << told << std::endl;
+  taps_told = std::move(told);
+}
+
 void phone_app::drop_moved_finger() {
   /// Lets go of a finger once the screen has changed under it, as when a phone unfolds: it is over another place of the
   /// page. So is one that went down since, until a frame shows that was made for the screen as it is now
@@ -365,7 +385,7 @@ void phone_app::lift(finger_id const which, double const x, double const y, doub
   drop_moved_finger();
   if(on_menu != which) return;
   on_menu.reset();
-  attempt([&]{game->lift_from_menu(place_of(x, y), at - on_menu_since);});
+  attempt([&]{game->lift_from_menu(place_of(x, y), at - on_menu_since, at);});
 }
 
 void phone_app::cancel(finger_id const which) {
@@ -430,7 +450,8 @@ void phone_app::act_on(pad_tap const tap) {
     system.change_sending();
     break;
   default:
-    if(auto const key{key_of(tap.button)}) press_now(*key);
+    // For the page it stood beside, not one that another tap or a key has since led to.
+    if(auto const key{key_of(tap.button)}; key && game->page_seen()) press_now(*key);
     break;
   }
 }
@@ -478,6 +499,7 @@ bool phone_app::advance() {
     for(int const key : pressed.keys) press_now(key);
     if(pressed.view) change_view();
   }
+  held.keyboard = system.hardware_keyboard();
   double const now{system.time()};
   if(options.crash_at >= 0 && now - started >= options.crash_at) {
     std::cout << "Crashing, as --crash-at asks" << std::endl;
@@ -503,6 +525,7 @@ bool phone_app::advance() {
   was_flying = shown.flying;
   shown_beside = !shown.flying && !shown.radio;                                // A radio message shows over the flight's last frame.
   shown_filling = shown.fills;
+  shown_picture = shown.picture && !shown.back ? shown.size : render::video_size{0, 0};
   shown_places = shown.places;
   for(auto const &note : centre.take_notes()) {
     if(recorded) recorded->write("tilt", note);
@@ -518,12 +541,15 @@ bool phone_app::advance() {
   if(!seen) {
     game->drop_frame_timing();
     game->menu_unseen();
+    buttons.unseen();
   } else {
     game->frame_seen(system.time());
+    buttons.seen(system.time());
     shown_size = shown.size;
     shown_area = area;
     if(!presented) std::cout << "presented: the first frame" << std::endl;
     presented = true;
+    if(options.tell_taps) tell_taps();
   }
   if(!options.capture.empty() && !captured && game->ready_to_capture(now - started)) {
     captured = true;
