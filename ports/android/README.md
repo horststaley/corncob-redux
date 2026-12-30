@@ -83,11 +83,11 @@ with the platform `android-36`, build tools from version 36 on and the NDK,
 version 30 or later. It installs none of them: they come under Google's licence,
 which is yours to accept. With the SDK's command-line tools there too, Android's
 `lint` checks that the app calls nothing that Android 11 doesn't have; without
-them, the build says that it wasn't checked. There is no Gradle and no library
-but what the NDK and Android itself give. `build-android/symbols` has the
-libraries with the names that a crash's calls are told by, for `ndk-stack` or
-`llvm-symbolizer`; a session's record of a crash names the library by its build
-ID.
+them, the build says that it wasn't checked. There is no Gradle, and the app has
+no library but Android's own and those that the PC game is built with, which
+CMake downloads. `build-android/symbols` has the app's library with the names
+that a crash's calls are told by, for `ndk-stack` or `llvm-symbolizer`; a
+session's record of a crash names the library by its build ID.
 
 ## Testing
 
@@ -137,10 +137,11 @@ and all is written, for two seconds at the most in all.
 The game in turn never waits for the system without a limit. Android may hold up
 the screen, the GPU or the sound for as long as it likes, so each has a thread of
 its own, and the game goes on without one that is late: a frame that isn't on the
-screen after a quarter of a second is no longer waited for. The log and the
-session's record say so, in a `wait` line, `what=screen late=0.25`, and how long
-it took once it is over, `what=screen took=1.52`. `what=game` is a frame of the
-game's own, or anything else it does, that took over a second.
+screen after a quarter of a second is no longer waited for, or after a second if
+it is the first on a new surface. The log and the session's record say so, in a
+`wait` line, `what=screen late=0.25`, and how long it took once it is over,
+`what=screen took=1.52`. `what=game` is a frame of the game's own, or anything
+else it does, that took over a second.
 
 The game's picture and the buttons over it are two surfaces, which Android puts
 on the screen each when it is ready. So where a flight begins or a menu opens,

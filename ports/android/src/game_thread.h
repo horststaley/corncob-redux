@@ -8,7 +8,7 @@
 namespace corncob::android {
 
 // The game's own thread, so that Android's main one, which brings the touches and whose app Android ends if it doesn't
-// answer for 5 seconds, never waits for the game, or for what the game waits for. All that happens is given to it as work,
+// answer for 5 seconds, needn't wait for the game, or for what the game waits for. All that happens is given to it as work,
 // which is done in the order given, and before another frame begins; and a frame is asked for at each refresh. It may still
 // run once the game_thread is gone, and so its work must own all that it uses; and it must not throw. All here is for the
 // one thread that made it.

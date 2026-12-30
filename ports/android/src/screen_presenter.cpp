@@ -15,8 +15,8 @@ namespace corncob::android {
 
 namespace {
 
-// Seconds that the game waits for the screen, at the most: to start, before Android finds the app stuck; for a surface to
-// be let go of, or be drawn on for the first time; and for a frame, some fifteen refreshes.
+// Seconds that the game's thread waits for the screen, at the most: to start, or else the game says that it can't; for a
+// surface to be let go of, or be drawn on for the first time; and for a frame, some fifteen refreshes.
 double constexpr start_limit{8};
 double constexpr surface_limit{1};
 double constexpr frame_limit{0.25};

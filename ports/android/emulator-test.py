@@ -241,6 +241,9 @@ class Run:
         phone.adb("shell", "am", "force-stop", PACKAGE)
         phone.adb("shell", *ROOT, "rm", "-rf", f"{FILES}/telemetry")
         phone.adb("logcat", "-c")
+        # Android 11 may give an earlier run's last lines even so, and this one's begin after its own mark.
+        self.mark = f"test-{time.time_ns()}"
+        phone.adb("shell", "log", "-t", "Corncob", self.mark)
         self.reader = subprocess.Popen(phone.command("logcat", "-v", "raw", "-s", "Corncob:V", "AndroidRuntime:E", "libc:F", "DEBUG:F"), stdout=open(self.log_path, "wb"),
                                        stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         say(f"{name}: {' '.join(arguments) or 'no options'}")
@@ -277,7 +280,7 @@ class Run:
             say(f"{self.name}: the emulator kept the app waiting: {each}")
 
     def log(self):
-        return self.log_path.read_text(errors="replace")
+        return self.log_path.read_text(errors="replace").partition(f"{self.mark}\n")[2]
 
     def pid(self):
         return self.phone.look(f"pidof {PACKAGE}").strip()

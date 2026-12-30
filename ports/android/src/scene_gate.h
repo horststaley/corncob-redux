@@ -19,7 +19,7 @@ private:
   std::optional<double> took;
 
 public:
-  static double constexpr limit{2};                                            // An emulator takes up to 1.6 s over its first buttons.
+  static double constexpr limit{2};                                            // A busy emulator has taken 2.6 s over the first buttons of all.
 
   // The buttons are about to be drawn for a scene. If it is a new one, the drawing's number.
   std::optional<int> draws(ios::pad_context next, double now);

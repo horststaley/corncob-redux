@@ -93,7 +93,7 @@ elif words[0] == "install":
         time.sleep(300)
     print("Failure [INSTALL_FAILED_NO_MATCHING_ABIS]" if how == "doesn't install" else "Success")
 elif words[:2] == ["logcat", "-c"]:
-    log.write_text("")
+    log.write_text("presented: the first frame\\nended with status 1\\n" if how == "keeps an earlier run's log" else "")
     session.write_text("")
 elif words[:2] == ["logcat", "-d"]:
     if how == "loses the emulator at the end":
@@ -101,6 +101,9 @@ elif words[:2] == ["logcat", "-d"]:
     print("Skipped 40 frames!  The application may be doing too much work on its main thread.")
     if how == "keeps Android waiting" and "--pid=123" in words:
         print("Skipped 280 frames!  The application may be doing too much work on its main thread.")
+elif words[:2] == ["shell", "log"]:
+    with log.open("a") as into:
+        into.write(words[-1] + "\\n")
 elif words[0] == "logcat":
     at = 0
     while (state / "up").exists():
@@ -170,6 +173,7 @@ CASES = (
     ("plays", 0, "every part passed"),
     ("plays as another app crashes", 0, "every part passed"),
     ("starts at the second try", 0, "tried once more"),
+    ("keeps an earlier run's log", 0, "every part passed"),
     ("is slow with the buttons", 0, "the emulator kept the app waiting: what=buttons late=2.00"),
     ("keeps the menu's buttons", 1, "not so: flight has flight's buttons over it"),
     ("never has the buttons", 1, "not so: flight has flight's buttons over it"),
