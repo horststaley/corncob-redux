@@ -350,7 +350,7 @@ void front_end::draw_steps(page_canvas &canvas, page_canvas::box const &area, un
 }
 void front_end::draw_training(page_canvas &canvas) const {
   bool const strengths{page == interface_page::training_wickedness};
-  draw_heading(canvas, (heading_height() + gap) / 2, page_heading(), "Saved as you change them");
+  draw_heading(canvas, (heading_height() + gap) / 2, page_heading(), campaign.active_pilot() ? "Saved as you change them" : "Not kept without a pilot");
   int const top{heading_height() + 2 * gap};
   int const pitch{std::min((page_foot() + gap - top) / 3, 96)};
   std::array<std::string_view, 3> constexpr kinds{"Missile sites", "Ground vehicle sites", "AAA sites"};
