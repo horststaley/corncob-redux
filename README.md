@@ -407,8 +407,9 @@ GitHub has few Mac runners to give, so a pull request's pushes start only a
 light set of Mac jobs: `macos-arm64 / Release`, once the game has built and
 passed its tests on Linux, and `ios / simulator app` for a change to the
 iPhone app or the sources it shares. The build workflow starts no Mac job for
-a change that can't reach the Mac builds, such as one to `ports/n64/` or
-`ports/android/` alone; [mac-jobs.sh](.github/scripts/mac-jobs.sh) decides. The
+a change that can't reach the Mac builds, such as one to `ports/n64/` alone, or
+to files of `ports/android/` that no desktop test builds;
+[mac-jobs.sh](.github/scripts/mac-jobs.sh) decides. The
 jobs left out show as skipped. Run the full set once, on the pull request's
 final head, before marking it ready:
 

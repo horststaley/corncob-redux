@@ -126,6 +126,7 @@ public final class GameActivity extends Activity
     focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
       .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
       .setOnAudioFocusChangeListener(this, handler)
+      .setAcceptsDelayedFocusGain(true)  // After a call that was there before the game: without this, the sound would never come.
       .build();
     picture.getHolder().addCallback(this);
     screen.setOnApplyWindowInsetsListener((view, insets) -> {
@@ -179,7 +180,6 @@ public final class GameActivity extends Activity
     visible = true;
     if (!runs) return;
     Game.state("foreground");
-    holdSound();
     nextFrame();
   }
 
@@ -190,9 +190,14 @@ public final class GameActivity extends Activity
     for (Sensor each : new Sensor[] {gravitySensor(), sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)}) {
       if (each != null) sensors.registerListener(this, each, SENSOR_PERIOD, handler);
     }
-    silenced = audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-    holdSound();
+    askForSound();
     Game.state("active");
+  }
+
+  // Beside another app, whose sound may have ended the game's for good. Android 15 also refuses it to all but the app touched last.
+  @Override public void onTopResumedActivityChanged(boolean top) {
+    super.onTopResumedActivityChanged(top);
+    if (top && runs && silenced) askForSound();
   }
 
   @Override protected void onPause() {
@@ -248,6 +253,11 @@ public final class GameActivity extends Activity
     if (bars == null) return;
     bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     bars.hide(WindowInsets.Type.systemBars());
+  }
+
+  private void askForSound() {
+    silenced = audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    holdSound();
   }
 
   private void holdSound() {

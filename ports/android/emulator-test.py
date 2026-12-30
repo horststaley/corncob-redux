@@ -657,6 +657,7 @@ def away(phone, out):
         run.check(run.pid() == before, "the app went on, rather than started again")
         time.sleep(1)
         run.still("came-back", flying=False)
+        called(run)
         run.key("BACK")
         run.wait_scene(r"white_sands:flying:", "the flight goes on")
         run.still("flies-on", flying=True)
@@ -667,6 +668,39 @@ def away(phone, out):
         return run.checks
     finally:
         run.close()
+
+
+def called(run):
+    """The player takes a call away from the game, and comes back to it before the call ends: the sound is the call's until then, and the game's after."""
+    phone, caller = run.phone, "5550100"
+    opened = lambda: len(re.findall(r"^PCM output: ", run.log(), re.MULTILINE))
+
+    def calling(state, what, key=None):
+        until = time.monotonic() + 15
+        while not re.search(rf"mCallState={state}\b", phone.look("dumpsys telephony.registry")):
+            if time.monotonic() > until:
+                raise EmulatorFailure(f"Android's phone has no {what}")
+            # Android may miss a key that comes as soon as the phone rings.
+            if key:
+                run.key(key)
+            time.sleep(1)
+
+    run.key("HOME")
+    phone.adb("emu", "gsm", "call", caller)
+    try:
+        calling(1, "call that rings")
+        calling(2, "call that was taken", "CALL")
+        time.sleep(2)
+        before = opened()
+        run.start()
+        time.sleep(4)
+        run.check(PACKAGE in (front := run.front()), f"the game is in front during a call, not {front}")
+        run.check(opened() == before, "the game is silent during a call")
+    finally:
+        phone.ask("emu", "gsm", "cancel", caller)
+    calling(0, "end of a call")
+    run.wait(rf"(?:^PCM output: [\s\S]*?){{{before + 1}}}", 15, "the sound after a call")
+    run.still("after-a-call", flying=False)
 
 
 def smaller(run):

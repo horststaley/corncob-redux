@@ -59,7 +59,9 @@ and what a game controller's buttons do are the iPhone's: see
   upright, turn its screen like a wheel, and nearly flat, push a side away.
 - Leaving the game, a call, or pulling down the notifications pauses the flight
   and lets go of everything held. The sound stops while you are away or another
-  app has it.
+  app has it, and comes back after a call. Where another app has taken it for
+  good, as music beside the game does, leave the game and come back, or touch the
+  other app and then the game.
 - A change of Android's own look, such as the shape of its icons, leaves the
   flight as it is from Android 12 on. Android 11 starts the game again for it, at
   the menu; the career is kept.
@@ -112,7 +114,7 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `menus` | A finger, a keyboard and Back in the menus, and a career begun there, which is kept when Android ends the app. |
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, and Back. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
-| `away` | The home screen and back, everything on the screen made smaller, and Android ending the app in the background. |
+| `away` | The home screen and back, a call that ends after the player has come back to the game, everything on the screen made smaller, and Android ending the app in the background. |
 | `hole` | A camera's hole that Android puts into the screen in flight. |
 
 The phone has Android 15, or another with `--android 31`, by the number of its
