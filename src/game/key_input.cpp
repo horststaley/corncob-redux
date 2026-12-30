@@ -382,7 +382,7 @@ void handle_key(key_state &state, int const key, key_action const change, int co
     return;
   }
   if(key == keys::function(4)) {
-    front.show_flight_help(game->player() == player_mode::on_foot && !game->remote_control());
+    front.show_flight_help();
     return;
   }
   bool const walking{game->player() == player_mode::on_foot && !game->remote_control()};

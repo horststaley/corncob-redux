@@ -108,6 +108,14 @@ void front_end::set_keyboard_found(bool const found) noexcept {
   if(shown) choose_controls(touch_tab);
   else controls_tab = touch_tab;
 }
+void front_end::set_walking(bool const walking) noexcept {
+  on_foot = walking;
+}
+void front_end::choose_touch_tab() noexcept {
+  /// The controls open with those of whoever plays, or with the keys if those showed last
+  touch_tab = session_running && on_foot ? touch_controls::walking : touch_controls::flying;
+  if(controls_tab != touch_controls::keys) controls_tab = touch_tab;
+}
 bool front_end::shows_keys() const noexcept {
   /// A device with no keyboard has nothing to do with keys: its controls are those on its screen
   return !on_phone() || settings.classic_menus || (keyboard_found && controls_tab == touch_controls::keys);

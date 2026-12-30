@@ -224,6 +224,7 @@ private:
   static std::string_view constexpr control_tabs{"fwk"};
   touch_controls controls_tab{touch_controls::flying};
   touch_controls touch_tab{touch_controls::flying};                            // The last of them but the keys.
+  bool on_foot{false};
   bool keyboard_found{false};                                                  // Asked of a touch device alone.
   void adjust_setting(int direction);
   void choose_beside(int by);
@@ -395,6 +396,7 @@ private:
   // A flight's pages: its controls, the tower's briefing and its reports.
   bool roomy() const noexcept;                                                 // A screen of touch large enough for large letters on every line.
   bool shows_keys() const noexcept;                                            // The controls' page is that of the keys.
+  void choose_touch_tab() noexcept;
   void choose_controls(touch_controls tab);
   bool shows_control_tabs() const noexcept;
   void step_controls(int by);
@@ -484,6 +486,8 @@ public:
   // What a touch device's own controls are called and do, and whether it has a keyboard too, for the pages about them.
   void tell_touch(touch_words words);
   void set_keyboard_found(bool found) noexcept;
+  // Whether the flight's player is on foot, whose controls a touch device then shows first.
+  void set_walking(bool walking) noexcept;
   // Adds the game for two players on one screen to the main menu. It needs a controller, of which one may be connected.
   void offer_two_players(bool controller_connected) noexcept;
   void set_fullscreen(bool enabled);
@@ -542,7 +546,7 @@ public:
   void show_current_score(sortie_statistics const &result, std::string_view practised = {});
   void show_boss();
   std::optional<world::mission_start> take_relocation();
-  void show_flight_help(bool walking = false);
+  void show_flight_help();
   void ask_to_end_sortie();
   void show_outcome(unsigned int index);
   void render(render::framebuffer &target) const;

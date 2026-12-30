@@ -1348,6 +1348,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
   bool const boarded{s.player_before == game::player_mode::on_foot && in_aircraft};
   s.player_before = s.game->player();
+  front.set_walking(s.on_foot());
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();

@@ -264,7 +264,7 @@ void check_flight_pages(std::filesystem::path const &folder) {
     {"the question before ending", quit_confirmation, [&](auto &front, auto &){auto const world{fly(front)}; front.show_menu(&world, rich); front.character('e');}},
     {"the options of a paused flight", control_setup, [&](auto &front, auto &){auto const world{fly(front)}; front.show_menu(&world, rich); front.character('o'); front.character('c');}},
     {"the controls in flight", bindings, [&](auto &front, auto &){fly(front); front.show_flight_help();}},
-    {"the controls on foot", bindings, [&](auto &front, auto &){fly(front); front.show_flight_help(true);}},
+    {"the controls on foot", bindings, [&](auto &front, auto &){fly(front); front.set_walking(true); front.show_flight_help();}},
     {"the tower's briefing", briefing, [&](auto &front, auto &){front.show_intelligence(fly(front));}},
     {"the score so far", current_score, [&](auto &front, auto &){fly(front); front.show_current_score(rich);}},
     {"the sortie's report", sortie_summary, [&](auto &front, auto &career){report(front, career, sortie_summary, rich);}},
@@ -530,24 +530,58 @@ void check_keyboard(std::filesystem::path const &folder) {
   front.command(game::interface_command::cancel);
   check(front.in_flight(), "the controls don't lead back to the flight");
   front.set_keyboard_found(false);
-  front.show_flight_help(true);
+  front.set_walking(true);
+  front.show_flight_help();
   check(says("FIRE") && !says("THROTTLE"), "the controls on foot don't show once a keyboard has gone in flight");
   front.command(game::interface_command::cancel);
+  front.set_walking(false);
   front.show_flight_help();
   check(says("THROTTLE"), "the controls in flight don't show once a keyboard has gone");
   front.command(game::interface_command::cancel);
-  // One that goes while they do leads to those of whoever asked, on foot or in flight, though the keys were left open before.
+  // However they are opened, they are first those of who plays, on foot or in flight, and again once a keyboard goes as its
+  // keys show, which were left open before.
+  struct way_in {
+    std::string_view name;
+    std::function<void()> open;
+  };
+  std::vector<way_in> const ways{
+    {"in flight", [&]{front.show_flight_help();}},
+    {"from the paused menu", [&]{front.show_menu(); front.character('c');}},
+    {"by F4 from the paused menu", [&]{front.show_menu(); front.command(help);}},
+    {"by F4 from the score so far", [&]{front.show_current_score({}); front.command(help);}},
+    {"from the options", [&]{front.show_menu(); front.character('o'); front.character('c'); front.command(accept);}},
+  };
+  auto leave{[&]{
+    for(int n{0}; n != 5 && !front.in_flight(); ++n) front.command(cancel);
+    check(front.in_flight(), "the controls don't lead back to the flight they were opened from");
+  }};
   for(bool const walking : {true, false, true}) {
-    front.set_keyboard_found(true);
-    front.show_flight_help(!walking);
-    front.character('k');
-    front.command(game::interface_command::cancel);
-    front.show_flight_help(walking);
-    check(says("Roll left"), "the keys don't show again");
-    front.set_keyboard_found(false);
-    check(says("FIRE") == walking && says("THROTTLE") != walking, std::format("a keyboard that goes leaves the wrong controls {}", walking ? "on foot" : "in flight"));
-    front.command(game::interface_command::cancel);
+    for(auto const &way : ways) {
+      std::string const how{std::format(" {}, {}", way.name, walking ? "on foot" : "in an aircraft")};
+      front.set_walking(!walking);
+      front.show_flight_help();
+      leave();
+      front.set_walking(walking);
+      way.open();
+      check(says("FIRE") == walking && says("THROTTLE") != walking, "the wrong controls open" + how);
+      front.set_keyboard_found(true);
+      front.character('k');
+      leave();
+      way.open();
+      check(says("Roll left"), "the keys don't show again" + how);
+      front.set_keyboard_found(false);
+      check(says("FIRE") == walking && says("THROTTLE") != walking, "a keyboard that goes leaves the wrong controls" + how);
+      leave();
+    }
   }
+  // With no flight, nobody walks.
+  game::front_end grounded{assets, career, true};
+  grounded.tell_touch(ios::pad_words());
+  grounded.use_screen(ios::fill_screen(1210, 834, {0, 24, 1210, 790}));
+  grounded.set_walking(true);
+  grounded.command(help);
+  grounded.render(frame);
+  check(grounded.page_words().contains("THROTTLE"), "with no flight the controls open on foot");
   // The original page stays where it was as one comes and goes.
   front.options().classic_menus = true;
   front.show_flight_help();

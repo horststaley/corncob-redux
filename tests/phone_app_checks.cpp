@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -358,6 +360,38 @@ void check_menus(std::filesystem::path const &within) {
   check(run.tap_until([&]{return page() != was;}), "a tap on the menu chooses");
   check(run.session_text().contains("touch control=item"), "and is recorded");
   check(run.flying() || placed(), "and the next page is in its place");
+}
+
+void check_controls_page(std::filesystem::path const &within) {
+  /// The controls that the paused menu leads to are first those of whoever plays: a pilot on foot, or one in an aircraft
+  for(bool const aboard : {false, true}) {
+    auto arguments{parked};
+    if(!aboard) std::erase(arguments, "--parked");
+    running run{within, aboard ? "controls-aboard" : "controls-on-foot", arguments};
+    check(run.until([&]{return run.flying() && run.walking() != aboard;}), "a flight starts, on foot or parked");
+    run.steps(5);
+    run.app->press(keys::escape);
+    run.steps(2);
+    run.app->type(U'c');
+    run.steps(2);
+    // The page as it opens, and with the tab of each letter chosen.
+    auto drawn{[&]{
+      std::vector<uint32_t> picture;
+      for(auto const &pixel : run.phone.frame.pixels->pixels) picture.push_back(std::bit_cast<uint32_t>(pixel));
+      return picture;
+    }};
+    auto chosen{[&](char32_t const tab){
+      run.app->type(tab);
+      run.steps(2);
+      return drawn();
+    }};
+    check(!run.flying() && run.phone.frame.fills, "the paused menu leads to the controls");
+    auto const opened{drawn()};
+    auto const flying{chosen(U'f')};
+    auto const walking{chosen(U'w')};
+    check(flying != walking, "which have a tab in flight and one on foot");
+    check(opened == (aboard ? flying : walking), aboard ? "and open in flight aboard an aircraft" : "and open on foot for one who walks");
+  }
 }
 
 void check_typing(std::filesystem::path const &within) {
@@ -769,6 +803,7 @@ int main(int const argc, char *const argv[]) {
     check_keyboards(within);
     check_lost_keyboard(within);
     check_menus(within);
+    check_controls_page(within);
     check_typing(within);
     check_hands(within);
     check_guns(within);

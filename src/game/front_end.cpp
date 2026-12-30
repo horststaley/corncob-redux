@@ -564,6 +564,7 @@ void front_end::accept() {
     case interface_page::control_setup:
       if(chosen_option() == 0) {
         return_page = interface_page::control_setup;
+        choose_touch_tab();
         navigate(interface_page::bindings);
       } else if(chosen_option() == 33) {
         save_settings();
@@ -1129,7 +1130,10 @@ void front_end::command(interface_command const command) {
   case interface_command::help:
     if(page != interface_page::bindings) {
       // The controls' own notice leads back to them, and they to where they did before it.
-      if(page != interface_page::notice || notice_before != interface_page::bindings) return_page = page;
+      if(page != interface_page::notice || notice_before != interface_page::bindings) {
+        return_page = page;
+        choose_touch_tab();
+      }
       navigate(interface_page::bindings);
     }
     break;
@@ -1271,12 +1275,11 @@ void front_end::begin_flight() {
   page = interface_page::flight;
   flight_before = menu_before;
 }
-void front_end::show_flight_help(bool const walking) {
+void front_end::show_flight_help() {
   if(page == interface_page::bindings) return;
-  touch_tab = walking ? touch_controls::walking : touch_controls::flying;
-  if(controls_tab != touch_controls::keys) controls_tab = touch_tab;
   return_page = page;
   session_running = true;
+  choose_touch_tab();
   navigate(interface_page::bindings);
 }
 void front_end::ask_to_end_sortie() {
