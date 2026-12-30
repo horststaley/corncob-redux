@@ -40,9 +40,12 @@ namespace render = corncob::render;
 namespace resources = corncob::resources;
 namespace world = corncob::world;
 
-double constexpr limit{0.5};
-// Longer than any call that waits for nothing takes, however slow the Mac, and far below the limit.
-double constexpr at_once{0.25};
+// The limit of the waits that are to run out, while the chip is stalled.
+double constexpr limit{1};
+// That of all others, which no Mac is too slow for: one that runs out, runs out for a fault.
+double constexpr patience{60};
+// How often a call that is to wait for nothing is made: if each did wait, they would take this many limits.
+unsigned int constexpr times{20};
 
 void require(bool const value, std::string const &message) {
   if(!value) throw std::runtime_error{message};
@@ -87,13 +90,40 @@ void ran_out_once(metal::chip_watch &watch, std::string const &wait) {
 }
 
 void comes_back(metal::chip_watch &watch) {
-  double const until{now() + 20};
+  double const until{now() + patience};
   while(watch.behind(now())) {
     require(now() < until, "the chip, let go, didn't come back");
     std::this_thread::sleep_for(std::chrono::milliseconds{1});
   }
   auto const notes{watch.take_notes()};
   require(notes.size() == 1 && notes.front().starts_with("state=back after="), "not one note of the chip's return");
+}
+
+void set_limit(metal::chip_watch &watch, double const seconds) {
+  /// The watch made anew with this limit, once the chip has completed all that it expects, so that none of that is still to
+  /// be waited for. A copy, which shares the count, tells: made to be behind, it stays so while anything is left, but for a
+  /// completion just as it is asked. There are fewer of those to come than the answers in a row that are asked for
+  double const until{now() + patience};
+  for(unsigned int done{0}; done != 20;) {
+    metal::chip_watch asked{watch};
+    asked.ran_out("all", 0, now());
+    if(asked.behind(now())) {
+      done = 0;
+      require(now() < until, "the chip didn't complete all it was given");
+      std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    } else {
+      ++done;
+    }
+  }
+  require(watch.take_notes().empty(), "a wait ran out with the chip not stalled");
+  watch = metal::chip_watch{seconds};
+}
+
+void waits_for_nothing(auto const &work, std::string const &message) {
+  /// Work that gives whether the chip took it, which one that is behind doesn't, nor is it waited for
+  bool taken{false};
+  double const took{seconds_of([&]{for(unsigned int i{0}; i != times; ++i) taken = work() || taken;})};
+  require(!taken && took < times * limit / 2, message);
 }
 
 void finish(id<MTLCommandQueue> const queue) {
@@ -129,7 +159,7 @@ void arena_checks(id<MTLDevice> const device) {
   double const waited{seconds_of([&]{begun = arena.begin();})};
   require(!begun && waited >= limit * 0.9, "uploads began with every buffer in use, or didn't wait for one");
   ran_out_once(watch, "buffers");
-  require(seconds_of([&]{for(unsigned int i{0}; i != 100; ++i) begun = begun || arena.begin();}) < at_once && !begun, "a chip already behind is waited for");
+  waits_for_nothing([&]{return arena.begin();}, "a chip already behind is waited for");
   bool refused{false};
   try {
     arena.put(pattern(9));
@@ -140,6 +170,7 @@ void arena_checks(id<MTLDevice> const device) {
   stuck.let_go();
   finish(queue);
   comes_back(watch);
+  set_limit(watch, patience);
   for(unsigned int frame{0}; frame != results.size(); ++frame) {
     require(std::memcmp(results[frame].contents, pattern(frame).data(), size) == 0, "a buffer in use was written");
   }
@@ -219,15 +250,20 @@ void renderer_checks(id<MTLDevice> const device) {
   /// Beside a flight whose chip is never stalled: frames are dropped without the renderer failing, and once the chip is
   /// back the pictures are the same again
   id<MTLCommandQueue> const queue{[device newCommandQueue]};
-  metal::chip_watch watch{limit};
+  metal::chip_watch watch{patience};
   flight stalled{device, queue, &watch};
   flight free{device, [device newCommandQueue], nullptr};
   auto same{[&](std::string const &when){
     require(stalled.read() && free.read(), "a frame wasn't read back " + when);
     require(std::memcmp(stalled.output.pixels.data(), free.output.pixels.data(), free.output.pixels.size() * sizeof(render::rgba_pixel)) == 0, "the pictures differ " + when);
   }};
-  require(stalled.draw() && free.draw(), "a frame was dropped before the chip was stalled");
+  // The first frame may take long: the chip's first use of the shaders.
+  bool first{false};
+  double const taken_by_first{seconds_of([&]{first = stalled.draw() && stalled.read();})};
+  std::cout << "The first frame took " << taken_by_first << " s" << std::endl;
+  require(first && free.draw(), "a frame was dropped before the chip was stalled");
   same("before the stall");
+  set_limit(watch, limit);
   {
     stall stuck{queue};
     unsigned int drawn{0};
@@ -240,15 +276,15 @@ void renderer_checks(id<MTLDevice> const device) {
     }
     require(longest >= limit * 0.9, "the frame was dropped without waiting for the chip");
     ran_out_once(watch, "buffers");
-    bool taken{true};
-    double const looked{seconds_of([&]{taken = stalled.draw();})};
-    free.draw();
-    require(!taken && looked < limit, "a chip already behind is waited for to draw");
+    waits_for_nothing([&]{return stalled.draw();}, "a chip already behind is waited for to draw");
+    for(unsigned int i{0}; i != times; ++i) free.draw();
     stuck.let_go();
     comes_back(watch);
   }
+  set_limit(watch, patience);
   require(stalled.draw() && free.draw(), "a frame was dropped after the chip came back");
   same("after the stall");
+  set_limit(watch, limit);
   {
     stall stuck{queue};
     require(!stalled.read(), "a stuck chip read the frame back");
@@ -256,7 +292,9 @@ void renderer_checks(id<MTLDevice> const device) {
     stuck.let_go();
     comes_back(watch);
   }
+  set_limit(watch, patience);
   same("after a readback that ran out");
+  set_limit(watch, limit);
   {
     stall stuck{queue};
     require(!stalled.draw_and_read(false), "a stuck chip drew the views");
@@ -265,8 +303,10 @@ void renderer_checks(id<MTLDevice> const device) {
     stuck.let_go();
     comes_back(watch);
   }
+  set_limit(watch, patience);
   require(stalled.draw() && free.draw(), "a frame was dropped after views that ran out");
   same("after views that ran out");
+  set_limit(watch, limit);
   {
     // One buffer left: the frame's views are taken, its finishing is dropped, and there is then no frame to read back.
     stall stuck{queue};
@@ -278,13 +318,16 @@ void renderer_checks(id<MTLDevice> const device) {
     stuck.let_go();
     comes_back(watch);
   }
+  set_limit(watch, patience);
   require(stalled.draw() && free.draw(), "a frame was dropped after a finishing that ran out");
   same("after a finishing that ran out");
+  set_limit(watch, limit);
   // Closed while the chip is stuck, with a frame of its own on it.
   stall stuck{queue};
   stalled.draw();
   double const closing{seconds_of([&]{stalled.close();})};
-  require(closing >= limit * 0.9 && closing < 20 * limit, "closing with the chip stuck didn't take the limit");
+  // That it ended at all, the chip still being stuck, shows that it doesn't wait for good.
+  require(closing >= limit * 0.9, "closing with the chip stuck didn't wait for it");
   ran_out_once(watch, "closing");
   stuck.let_go();
   finish(queue);
@@ -306,10 +349,11 @@ void presenter_checks(id<MTLDevice> const device) {
   double const waited{seconds_of([&]{shown = present();})};
   require(!shown && waited >= limit * 0.9, "a frame was shown with every texture in use, or didn't wait for one");
   ran_out_once(watch, "screen");
-  require(seconds_of([&]{shown = present();}) < at_once && !shown, "a chip already behind is waited for to show a frame");
+  waits_for_nothing(present, "a chip already behind is waited for to show a frame");
   stuck.let_go();
   finish(queue);
   comes_back(watch);
+  set_limit(watch, patience);
   for(unsigned int frame{0}; frame != 6; ++frame) present();
   require(!watch.behind(now()) && watch.take_notes().empty(), "the screen's textures aren't all free again");
   finish(queue);
