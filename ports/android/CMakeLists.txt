@@ -19,6 +19,7 @@ add_library(corncob_android SHARED
   src/game_thread.h
   src/gamepad.cpp
   src/gamepad.h
+  src/line_buffer.h
   src/log_lines.cpp
   src/log_lines.h
   src/pad_drawing.cpp

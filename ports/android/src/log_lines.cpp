@@ -1,17 +1,31 @@
 #include "log_lines.h"
 #include <array>
 #include <cstdio>
+#include <iostream>
 #include <string>
 #include <thread>
 #include <android/log.h>
 #include <unistd.h>
+#include "line_buffer.h"
 
 namespace corncob::android {
+
+namespace {
+
+void log_line(std::string const &line) {
+  __android_log_write(ANDROID_LOG_INFO, "Corncob", line.c_str());
+}
+
+} // anonymous namespace
 
 void log_standard_output() {
   static bool done{false};
   if(done) return;
   done = true;
+  // The game's own streams, which its threads write to at once. Never gone, as they may be written to until the process is.
+  std::cout.rdbuf(new line_buffer{log_line});
+  std::cerr.rdbuf(new line_buffer{log_line});
+  // What is written past those, by C's own functions.
   std::array<int, 2> ends{};
   if(pipe(ends.data()) != 0) return;
   dup2(ends[1], STDOUT_FILENO);
@@ -30,7 +44,7 @@ void log_standard_output() {
           line += each;
           continue;
         }
-        __android_log_write(ANDROID_LOG_INFO, "Corncob", line.c_str());
+        log_line(line);
         line.clear();
       }
     }

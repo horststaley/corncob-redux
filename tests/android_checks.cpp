@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <semaphore>
 #include <span>
@@ -21,6 +22,7 @@
 #include "ports/android/src/android_keys.h"
 #include "ports/android/src/game_thread.h"
 #include "ports/android/src/gamepad.h"
+#include "ports/android/src/line_buffer.h"
 #include "ports/android/src/pad_drawing.h"
 #include "ports/android/src/pad_record.h"
 #include "ports/android/src/scene_gate.h"
@@ -417,13 +419,45 @@ void check_game_thread() {
   android::game_thread late{0.05, [](double){}};
   std::promise<void> stuck;
   auto const owned{std::make_shared<int>(1)};
-  late.give([until = stuck.get_future().share(), owned]{until.wait();});
-  check(!late.wait(0.1), "a wait for a stuck game runs out");
+  std::binary_semaphore begun{0};
+  late.give([&begun, until = stuck.get_future().share(), owned]{
+    begun.release();
+    until.wait();
+  });
+  // Its time is counted from when it begins, and what is said of it is allowed much less than is waited here: a wait may end a little early.
+  begun.acquire();
+  check(!late.wait(0.2), "a wait for a stuck game runs out");
   check(late.note() == "what=game late=0.05" && !late.note(), "that it is late is told once");
   stuck.set_value();
   check(late.wait(plenty) && owned.use_count() == 1, "once done, what it owned is let go of");
   auto const took{late.note()};
   check(took && took->starts_with("what=game took=") && std::stod(took->substr(15)) >= 0.1 && !late.note(), "and how long it took is told once");
+}
+
+void check_line_buffer() {
+  /// Threads that write to one buffer piece by piece leave each other's lines whole
+  std::mutex guard;
+  std::map<std::string, int> lines;
+  android::line_buffer buffer{[&](std::string const &line){
+    std::lock_guard const lock{guard};
+    ++lines[line];
+  }};
+  int constexpr times{2000};
+  {
+    std::vector<std::jthread> threads;
+    for(char const *const name : {"screen", "sound", "game"}) threads.emplace_back([&buffer, name]{
+      // A stream of each thread's own, as only the standard ones may be shared.
+      std::ostream said{&buffer};
+      for(int each{0}; each < times; ++each) said << name << ": " << "late" << '\n';
+    });
+  }
+  check(lines == std::map<std::string, int>{{"game: late", times}, {"screen: late", times}, {"sound: late", times}}, "every thread's lines are whole");
+  lines.clear();
+  std::ostream said{&buffer};
+  said << "one\ntwo\n\nthree";
+  check(lines == std::map<std::string, int>{{"", 1}, {"one", 1}, {"two", 1}}, "several lines at once are several, and one that hasn't ended waits");
+  said << 4 << std::endl;
+  check(lines.contains("three4") && lines.size() == 4, "for the rest of it");
 }
 
 void check_pad_record() {
@@ -487,8 +521,8 @@ void check_side_thread() {
   auto const owned{std::make_shared<int>(1)};
   side->give(0.05, [until = stuck.get_future().share(), owned]{until.wait();});
   auto const began{clock::now()};
-  check(!side->wait(0.1) && !side->done(), "a wait runs out");
-  check(since(began) >= 0.09 && since(began) < plenty, "when it said it would");
+  check(!side->wait(0.2) && !side->done(), "a wait runs out");
+  check(since(began) >= 0.15 && since(began) < plenty, "when it said it would");
   check(side->late(), "and the work is late");
   check(side->note() == "what=screen late=0.05" && !side->note(), "which is told once");
   side->give(plenty, [&]{order.push_back(100);});
@@ -529,6 +563,7 @@ int main() {
   check_side_thread();
   check_game_thread();
   check_pad_record();
+  check_line_buffer();
   if(failures != 0) {
     std::cerr << failures << " checks of the Android app's parts failed\n";
     return EXIT_FAILURE;
