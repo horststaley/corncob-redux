@@ -423,6 +423,65 @@ void christmas_checks() {
   require(walkers > 20, "nobody walks about");
 }
 
+void car_park_checks() {
+  /// The car parks are the bare ground, marked but not covered; the marks leave the runway clear, stop nothing and are lower than a walking pilot's eye
+  auto const mall{world::load_theatre(mall_name)};
+  auto const &scenery{*mall.scenery};
+  struct mark {
+    std::vector<vec3<double>> corners;
+    bool level;
+  };
+  std::vector<mark> marks;
+  for(auto const &piece : scenery.pieces) {
+    auto const &model{scenery.models[piece.model]};
+    if(!model.name.starts_with("marks_")) continue;
+    for(auto const &shape : model.shapes) {
+      auto const &face{std::get<resources::polygon>(shape)};
+      mark found{.corners{}, .level = std::ranges::all_of(face.vertices, [&](auto const &vertex){return vertex.z == face.vertices[0].z;})};
+      for(auto const &vertex : face.vertices) {
+        found.corners.emplace_back(piece.position.x + vertex.x * 2.0, piece.position.y + vertex.y * 2.0, piece.position.z + vertex.z * 2.0);
+        require(found.corners.back().z < on_foot_height, "a mark on the snow stands in a walking pilot's view");
+      }
+      marks.push_back(std::move(found));
+    }
+  }
+  require(marks.size() > 1'000 && std::ranges::any_of(marks, [](mark const &each){return !each.level;}), "the car parks have no marks or no ploughed edges");
+  auto runway{mall.objects | std::views::filter([](auto const &object){
+    return object.type == world::object_type::runway_end || object.type == world::object_type::runway_end_1 || object.type == world::object_type::runway_piece;
+  })};
+  auto const [west, east]{std::ranges::minmax(runway | std::views::transform([](auto const &object){return object.position.x;}))};
+  auto const middle{runway.front().position.y};
+  for(auto const &each : marks) {
+    for(auto const &corner : each.corners) {
+      // flat ones up to its sides, and ploughed snow not within 15 of the real mall's metres of its middle
+      if(corner.x > west - 25'000 && corner.x < east + 25'000) require(std::abs(corner.y - middle) > (each.level ? 7'500 : 24'000), "a mark lies on the runway, or snow is ploughed up beside it");
+    }
+  }
+  auto covered{[&](double const x, double const y){
+    return std::ranges::any_of(marks, [&](mark const &each){
+      bool left{false};
+      bool right{false};
+      for(size_t i{0}; i != each.corners.size(); ++i) {
+        auto const &a{each.corners[i]};
+        auto const &b{each.corners[(i + 1) % each.corners.size()]};
+        ((b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) > 0 ? left : right) = true;
+      }
+      return left != right;
+    });
+  }};
+  // the west car park, and the north one between the runway and the shops
+  struct {double west, south, east, north;} const car_parks[]{{640'000, 1'180'000, 760'000, 1'330'000}, {800'000, 1'580'000, 1'100'000, 1'615'000}};
+  for(auto const &park : car_parks) {
+    unsigned int marked{0};
+    for(unsigned int row{0}; row != 40; ++row) {
+      for(unsigned int column{0}; column != 40; ++column) {
+        marked += covered(std::lerp(park.west, park.east, (column + 0.5) / 40), std::lerp(park.south, park.north, (row + 0.5) / 40)) ? 1 : 0;
+      }
+    }
+    require(marked > 1'600 / 20 && marked < 1'600 * 3 / 10, "a car park isn't marked, or isn't bare snow");
+  }
+}
+
 void hidden_checks() {
   /// What the mall's screens and faces leave out is out of sight: the picture is the same without them, but for a stray pixel along a face's edge
   resources::geometry_bank geometry{resources::engine_data_asset()};
@@ -542,8 +601,9 @@ void hidden_checks() {
   for(auto const &piece : mall.scenery->pieces) {
     auto const &model{mall.scenery->models[piece.model]};
     auto const &[low, high]{model.bounds};
-    // half-way up it, over the piece's own place; the ground is too flat to be in
-    graphics::camera const view{.position{piece.position.x, piece.position.y, piece.position.z + static_cast<int32_t>(low.z + high.z)}, .cockpit{false}};
+    // half-way up it, over the piece's own place, or at a walker's eye over what is lower than that; the ground is too flat to be in
+    auto const top{piece.position.z + static_cast<int32_t>(high.z * 2)};
+    graphics::camera const view{.position{piece.position.x, piece.position.y, top < on_foot_height ? on_foot_height : piece.position.z + static_cast<int32_t>(low.z + high.z)}, .cockpit{false}};
     if(high.z - low.z < 100 || std::ranges::none_of(model.faces, [](auto const &face){return face.has_value();}) || resources::in_solid(*mall.scenery, view.position)) continue;
     if(!entered.insert(piece.model).second) continue;
     draw(mall, view, as_built);
@@ -697,6 +757,7 @@ int main() try {
   snowfall_checks();
   world_checks();
   christmas_checks();
+  car_park_checks();
   hidden_checks();
   rendering_checks();
   flight_checks();

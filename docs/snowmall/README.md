@@ -156,15 +156,34 @@ walking pilot, who keeps their own size.
 ## The snow
 
 The ground, the roofs and the trees are white or the pale blue of snow in shade.
-The walkways are dusted: snow has drifted along the feet of the shops' walls and
-lies in ragged patches between them, with the paving's grey showing through, so
-that a walkway still reads as one from the air. The sky is a grey-blue well below
+Each walkway has a path swept down its middle, with ragged edges and patches of
+snow blown back over it. On either side the snow lies up to the shops, where it
+has drifted along the feet of the walls. The sky is a grey-blue well below
 the snow's white, so that roofs, signs and the runway stand out against it in the
 CPU renderer too, which has no haze or lighting to part them. The ground's dots,
 black by day elsewhere, are grey here. The briefing's first line, with the sun,
 gravity, air, stars and atmosphere, is Morning's, from the original's
 `morning.twr`, but for a smaller and paler sun, so that the aircraft flies as it
 does there.
+
+**The car parks are the bare ground.** Nothing is laid over it, so that in GPU mode
+the [ground texture](../ground-texture) runs on across them, and beside the
+walkways' paths too: it draws on a world's ground alone, never on scenery. What
+makes them car parks is marked on the snow:
+
+- **Bays**: a pale line at the head of each row of bays and between the bays.
+- **Tyre tracks**: a pair wanders down the aisle before each row, worn through to
+  grey slush, and others turn off into the bays where cars stand or have left.
+- **Ploughed edges**: low, ragged banks of snow. They are at most 4.5 high, under a
+  walking pilot's eye, and stop nothing. None is within 15 of the real mall's
+  metres of the runway's middle.
+
+Neither renderer gives the ground a depth, so a mark close over it can't flicker
+against it, and marks of two colours lie at two heights. From 400, 1,000 and 2,200
+off, the marks round a place give way to plainer ones: the tracks lose their pale
+sides, then the bays the lines between them, and at last the lines at their heads.
+The tracks' grey stays the same at any distance, so that nothing jumps as it changes
+and the car parks still show from over the whole mall.
 
 [Falling snow](../world-scenery.md#falling-snow) says how the flakes are made.
 They fall in this world alone, whatever the settings.
@@ -185,18 +204,17 @@ Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 1,970 polygons for the long-walk still and 2,620 for the
+The CPU renderer draws about 2,180 polygons for the long-walk still and 2,730 for the
 overview, and the checks hold views much like them under 2,200 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
 draws 4,700 to 6,770 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
 
-- Buildings, trees, cars and the snow on the walkways have plainer models from afar.
+- Buildings, trees, cars and the marks on the snow have plainer models from afar.
 - Each building has [screens](../world-scenery.md#what-is-left-out) within its walls,
   so that what is wholly behind it isn't drawn.
 - Walls, roofs, signs and cars are drawn from their front alone, unless the eye is
-  in a building or among them, as in a car, and the ground is in slabs as large as
-  a model can be. What stands off a wall, such as an awning or a window, is drawn
+  in a building or among them, as in a car. What stands off a wall, such as an awning or a window, is drawn
   from both sides, as it can be seen past a corner.
 
 With the GPU renderer's looks on, most of the work outside the graphics card is
@@ -230,11 +248,15 @@ with it as without.
 
 ## Pictures
 
-GPU mode with the modern looks on the left, the CPU renderer on the right:
+GPU mode with the modern looks and the ground texture on the left, the CPU renderer on the right:
 
 A free flight's start on the runway, from the chase camera:
 
 ![A free flight's start on the runway, from the chase camera](start.jpg)
+
+A walking pilot's first steps from the runway towards the shops:
+
+![A walking pilot's first steps from the runway towards the shops](first-steps.jpg)
 
 The whole mall from the south-west, 2,600 up:
 
@@ -247,6 +269,10 @@ The mall from over the north road:
 The mall's sign over the north end of the long walk, 90 up:
 
 ![The mall's sign over the north end of the long walk, 90 up](long-walk.jpg)
+
+The path swept down the long walk, with snow either side up to the shops, 60 up:
+
+![The path swept down the long walk, with snow either side up to the shops, 60 up](swept-path.jpg)
 
 The east walkway from its north end, 90 up:
 
