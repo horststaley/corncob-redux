@@ -219,13 +219,14 @@ struct running {
     }
     return false;
   }
-  // The sessions' lines so far.
+  // How often the sessions' lines so far have this.
   unsigned int count(std::string_view const what) {
     std::string const text{session_text()};
     unsigned int found{0};
     for(auto at{text.find(what)}; at != std::string::npos; at = text.find(what, at + 1)) ++found;
     return found;
   }
+  // The sessions' lines so far.
   std::string session_text() {
     if(app && app->session()) app->session()->flush();
     std::string text;
@@ -708,6 +709,18 @@ void check_stuck_chip(std::filesystem::path const &within) {
     check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && run.phone.announced.size() == 1, "with no new GPU renderer to be made, the session and the screen say that the processor draws");
     run.steps(130);
     check(run.count(" drawing=cpu") == 1 && port_renderer::made == 1 && port_renderer::freed == 0, "which it does");
+  }
+  {
+    port_renderer::there = false;
+    running run{within, "without", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts without a GPU renderer");
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    port_renderer::there = true;
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && run.phone.announced.empty(), "set up again, the processor draws on, which is nothing new to the screen");
   }
   {
     running run{within, "stalled", arguments};

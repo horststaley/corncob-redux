@@ -542,9 +542,12 @@ public:
     return nullptr;
   }
   [self fit:over];
-  // Under the pad, and in place of the last one, but for the view's own.
-  [self.view.layer insertSublayer:over atIndex:0];
-  if(layer != self.view.layer) [layer removeFromSuperlayer];
+  // Under the pad and over the last one, whose picture stays in sight until this one has its first.
+  if(layer == self.view.layer) {
+    [self.view.layer insertSublayer:over atIndex:0];
+  } else {
+    [self.view.layer insertSublayer:over above:layer];
+  }
   layer = over;
   queue = fresh;
   return (__bridge void *)queue;

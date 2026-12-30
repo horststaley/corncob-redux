@@ -431,7 +431,7 @@ sent either.
   again, `state=back`, with the seconds `after`. In between, the game stands
   still and shows no frames. Where that lasts 5 seconds, the graphics are set up
   again, `state=renewed`, at most twice in a play, which `times` counts, the
-  second time, or if no new GPU renderer can be made, with `processor=1`: the
+  second time, or if there is no GPU renderer to be had, with `processor=1`: the
   processor draws until the app restarts, whatever the settings say, and they
   stay as they are. `state=not_renewed` if the way to the screen could not be
   set up;

@@ -939,6 +939,10 @@ bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
   return drew && !graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video);
 }
 
+bool touch_game::without_gpu() const {
+  return !self->gpu_problem.empty();
+}
+
 void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
 }
