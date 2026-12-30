@@ -723,6 +723,8 @@ void check_long_words(std::filesystem::path const &folder) {
   std::string const longer{"The Long and Winding Road to the Last of the Fuel Depots"};
   auto world{world::load_theatre("morning")};
   world.briefing.replace(world.briefing.find(named), named.size(), longer);
+  auto longest{world::load_theatre("morning")};
+  longest.briefing.replace(longest.briefing.find(named), named.size(), "The Long and Winding Road to the Very Last of the Enemy's Hidden Fuel Depots");
   for(auto const &each : screens) {
     auto const filled{ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height})};
     std::string const on{" on the " + std::string{each.name}};
@@ -762,6 +764,18 @@ void check_long_words(std::filesystem::path const &folder) {
     front.render(frame);
     check(front.page_words().contains("Start there") && front.page_words().contains("The Long and"), "the long mission's box doesn't show" + on);
     check(!among(frame, cyan, yellow, frame.width), "a long mission's name is over its box's words" + on);
+    // Words are told whole even where the page's edge cuts them, so each line is measured, by the smallest letters.
+    front.command(game::interface_command::cancel);
+    front.show_intelligence(longest);
+    std::string words;
+    do {
+      front.render(frame);
+      words += front.page_words();
+    } while(front.drag(4) != 0);
+    size_t most{0};
+    for(auto const &line : std::views::split(words, '\n')) most = std::max(most, static_cast<size_t>(std::ranges::distance(line)));
+    check(most * 8 <= static_cast<size_t>(filled.width - 38), std::format("a line of {} letters runs off the briefing{}", most, on));
+    check(words.contains("Depots"), "the end of a long mission's name is told nowhere" + on);
   }
 }
 

@@ -293,7 +293,7 @@ void pad::show(pad_scene const &next, double const now) {
     played = next.context;
   }
   if(next.settings && !scene.settings) guard.hidden();
-  if(next.picture && (!scene.picture || next.message != scene.message)) next_guard.hidden();
+  if((next.picture || next.report) && ((!scene.picture && !scene.report) || next.message != scene.message)) next_guard.hidden();
   scene = next;
   lay_out(now);
 }
@@ -684,8 +684,10 @@ bool pad::lift(finger_id const which, double const x, double const y, double con
   bool toggled{false};
   if(key && key->id == lifted.id && !key->held) {
     if(key->id.button == pad_button::more) toggled = true;
-    else if(auto const *const guarded{scene.picture ? &next_guard : changes_setting(key->id.button) ? &guard : nullptr};
-            !guarded || guarded->meant(lifted.began, at)) taps.push_back(lifted.id);
+    else if(scene.picture || scene.report) {
+      // Each leads on to another page, which no other finger's tap is for before it shows.
+      if(taps.empty() && next_guard.meant(lifted.began, at)) taps.push_back(lifted.id);
+    } else if(!changes_setting(key->id.button) || guard.meant(lifted.began, at)) taps.push_back(lifted.id);
   }
   note_press(lifted, at);
   fingers.erase(found);

@@ -276,13 +276,13 @@ void front_end::scroll_text(int const lines) {
 
 void front_end::write_briefing() {
   /// Its words as they are, without the rules and the empty lines between its missions, and a box to tap in place of each
-  /// line that says where one starts, as high as a thumb. In large letters its paragraphs are set anew, as they were for 72
-  /// letters a line
+  /// line that says where one starts, as high as a thumb. A line longer than the page goes on in the next; in large letters
+  /// its paragraphs are set anew, as they were for 72 letters a line
   tower_lines.clear();
   mission_starts.clear();
   bool const large{large_text()};
   int const line_height{large ? large_line : small_line};
-  size_t const columns{static_cast<size_t>((page_area().width - 38) / 12)};
+  size_t const columns{static_cast<size_t>((page_area().width - 38) / (large ? 12 : 8))};
   size_t constexpr full{58};                                                   // A line as long goes on in the next.
   bool goes_on{false};
   auto say{[&](std::string words){
@@ -290,7 +290,7 @@ void front_end::write_briefing() {
     goes_on = words.size() >= full;
     if(joins) tower_lines.back() += ' ' + words;
     else tower_lines.push_back(std::move(words));
-    while(large && tower_lines.back().size() > columns) {
+    while(tower_lines.back().size() > columns) {
       auto rest{std::move(tower_lines.back())};
       auto const space{rest.rfind(' ', columns)};
       size_t const end{space == std::string::npos || space <= rest.find_first_not_of(' ') ? columns : space};

@@ -1370,6 +1370,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.places = front.page_size();
     shown.naming = front.editing_name();
     shown.picture = front.shows_picture();
+    shown.report = front.current_page() == game::interface_page::sortie_summary;
     shown.message = shown.radio ? front.current_part() : front.current_page() == game::interface_page::outcome ? shown_frame::outcome : 0;
     shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;

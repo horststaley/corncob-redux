@@ -133,9 +133,10 @@ struct running {
   ios::pad pad;
   std::optional<ios::phone_app> app;
 
-  running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false) : folder{within / name} {
+  running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false, bool const classic = false) : folder{within / name} {
     std::filesystem::remove_all(folder);
-    std::filesystem::create_directories(folder);
+    std::filesystem::create_directories(folder / "saves");
+    if(classic) std::ofstream{folder / "saves" / "redux.cfg"} << "classic_menus 1\n";
     arguments.insert(arguments.end(), {"--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
@@ -630,6 +631,41 @@ void check_unseen_outcome(std::filesystem::path const &within, double const away
   check(!run.phone.frame.picture, "but does a second later");
 }
 
+void check_classic_report(std::filesystem::path const &within) {
+  /// The original's report after a flight, with the pad's OK where NEXT was, is left by no tap that was on its way before it
+  running run{within, "classic-report", parked, true, false, true};
+  check(run.until([&]{return run.flying();}), "a flight starts, to be ended");
+  run.app->press(keys::escape);
+  run.steps(2);
+  for(int const key : {keys::down, keys::down, keys::down, keys::enter}) run.app->press(key);
+  run.steps(2);
+  run.app->press(keys::up);
+  run.app->press(keys::enter);
+  run.steps(2);
+  check(run.phone.frame.picture, "ending it leads to its outcome");
+  if(!run.phone.frame.picture) return;
+  run.steps(70);
+  run.down(1, {pad_button::accept});
+  run.down(2, {pad_button::accept});
+  auto const [x, y]{[&]{
+    auto const &frame{run.find({pad_button::accept})->frame};
+    return std::pair{frame.left + frame.width / 2, frame.top + frame.height / 2};
+  }()};
+  static_cast<void>(run.pad.lift(1, x, y, run.phone.now, run.phone.now));
+  run.steps(2);
+  check(run.phone.frame.report && !run.phone.frame.fills && run.find({pad_button::accept}), "NEXT leads to the original's report, with OK");
+  static_cast<void>(run.pad.lift(2, x, y, run.phone.now, run.phone.now));
+  run.steps(2);
+  check(run.phone.frame.report, "which a finger still down from the outcome doesn't leave");
+  run.tap({pad_button::accept});
+  run.steps(2);
+  check(run.phone.frame.report, "nor a tap just after it shows");
+  run.steps(60);
+  run.tap({pad_button::accept});
+  run.steps(2);
+  check(!run.phone.frame.report, "but one a second later does");
+}
+
 void check_frames(std::filesystem::path const &within) {
   /// A frame that can't be shown is no frame, and one that fails the game stops it, saying why
   running run{within, "frames", aloft};
@@ -838,6 +874,7 @@ int main(int const argc, char *const argv[]) {
     check_settings(within);
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);
+    check_classic_report(within);
     check_frames(within);
     check_sound(within);
     check_captures(within);

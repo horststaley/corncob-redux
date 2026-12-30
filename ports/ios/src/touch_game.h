@@ -64,6 +64,7 @@ struct shown_frame {
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
   bool back{true};                                                             // BACK does something on the page.
   bool picture{false};                                                         // One of the original's pictures, with only the next to go to.
+  bool report{false};                                                          // A flight's, right after its outcome.
   unsigned int message{0};                                                     // Which picture, of those one may follow another: the radio's by their number,
   static unsigned int constexpr outcome{~0u};                                  // and a flight's outcome, which an ending goes before.
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.

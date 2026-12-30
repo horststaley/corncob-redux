@@ -233,6 +233,7 @@ pad_scene phone_app::scene_of(shown_frame const &shown) {
     .typing{shown.menu_text},
     .own_buttons{shown.fills},
     .picture{shown.picture},
+    .report{shown.report},
     .message{shown.message},
     .back{shown.back},
     .settings{shown.settings},
