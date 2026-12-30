@@ -1127,9 +1127,11 @@ void check_second_taps(workshop const &shop) {
   /// A second tap where the first led to a question about what can't be undone doesn't answer it
   auto all{scenarios()};
   all.push_back({"the new paused menu", "pilots", [](menus &shown){shown.front.begin_flight(); shown.front.show_menu();}, interface_page::menu, {}});
+  all.push_back({"the dead to bring back", "dead", typed("pe"), interface_page::pilots, {}});
+  all.push_back({"the dead to put on duty", "dead", typed("pa"), interface_page::pilots, {}});
   int asked{0};
   for(bool const fingers : {false, true}) {
-    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu", "scores to delete", "pilots to delete"}) {
+    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu", "the dead to bring back", "the dead to put on duty", "scores to delete", "pilots to delete"}) {
       auto const &chosen{*std::ranges::find(all, std::string_view{name}, &scenario::name)};
       if(fingers && chosen.original) continue;
       auto open{[&]{
@@ -1152,7 +1154,7 @@ void check_second_taps(workshop const &shop) {
           }};
           touch.frame(0);
           tap(2);
-          if(!std::set{interface_page::score_delete_confirmation, interface_page::pilot_delete, interface_page::completed_theatre, interface_page::quit_confirmation}.contains(front.current_page())) continue;
+          if(!std::set{interface_page::score_delete_confirmation, interface_page::pilot_delete, interface_page::completed_theatre, interface_page::quit_confirmation, interface_page::pilot_resurrect, interface_page::unavailable_pilot}.contains(front.current_page())) continue;
           ++asked;
           auto const before{files_in(shown->folder)};
           shown->draw();
@@ -1214,6 +1216,9 @@ void check_waiting(workshop const &shop) {
       auto const early{open("one")};
       check(!tap(early, each.ends, 10.3, 10.35) && !tap(early, each.ends, 10.55, 10.8) && early.shown->front.current_page() == chosen.page, "a tap too early counts on the answer" + about);
       check(tap(early, each.ends, 10.65, 10.7) && (early.shown->front.current_page() != chosen.page || early.shown->front.take_finish()), "the answer takes no tap once it has waited" + about);
+      auto const resting{open("one")};
+      auto const before{files_in(resting.shown->folder)};
+      check(!tap(resting, each.ends, 10.7, 12.5) && resting.shown->front.current_page() == chosen.page && files_in(resting.shown->folder) == before, "a thumb that rested on the answer gives it" + about);
       auto const out{open("one")};
       check(tap(out, each.back, 10.3, 10.35) && out.shown->front.current_page() != chosen.page, "the way out has to wait" + about);
       auto const kept{open("one")};
@@ -1243,6 +1248,20 @@ void check_waiting(workshop const &shop) {
         check(outside == 0 && (inside != 0) == (!ready && !chosen.original), std::format("{} pixels of the box and {} others are drawn otherwise after {:.2f} seconds{}", inside, outside, now - 10, about));
       }
     }
+  }
+}
+
+void check_ways_back(workshop const &shop) {
+  /// The way back from the worlds' pages leads back at once, whatever a pilot's records showed before
+  auto const all{scenarios()};
+  auto const &records{*std::ranges::find(all, std::string_view{"the new records"}, &scenario::name)};
+  for(auto const &[letters, page] : {std::pair{"mmoo", interface_page::new_theatre}, {"mma", interface_page::open_theatre}, {"mmd", interface_page::theatre_delete}, {"mmv", interface_page::theatre_records}, {"mmd\n", interface_page::completed_theatre}}) {
+    auto const shown{shop.open(records, "one", false)};
+    for(int n{0}; n != 5 && shown->front.current_page() != interface_page::menu; ++n) shown->front.command(cancel);
+    shown->type(letters);
+    check(shown->front.current_page() == page, std::format("'{}' doesn't open its page after a pilot's records", letters));
+    shown->front.command(cancel);
+    check(shown->front.current_page() == interface_page::theatres, std::format("the way back from '{}' leads nowhere after a pilot's records", letters));
   }
 }
 
@@ -1699,6 +1718,7 @@ int main(int const argc, char const *const argv[]) {
     check_next(shop);
     check_second_taps(shop);
     check_waiting(shop);
+    check_ways_back(shop);
     check_edges(shop);
     check_gaps(shop);
     check_words(shop);

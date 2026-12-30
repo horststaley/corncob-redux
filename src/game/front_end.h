@@ -454,7 +454,7 @@ private:
     decltype(menu_spot::act) act;
     std::string_view key{};                                                    // Which does the same.
     bool entered{false};                                                       // It is what Enter does.
-    bool ends{false};                                                          // It can't be undone, so that no resting thumb takes it.
+    bool ends{false};                                                          // It ends or deletes something, and stands small and in the middle.
   };
   struct page_question {
     std::string heading;
@@ -580,7 +580,7 @@ public:
   int drag(int rows);
   // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap, or something that ends the
-  // sortie was held for longer than a tap that is meant.
+  // sortie, or can't be undone, was held for longer than a tap that is meant.
   static double constexpr longest_tap{1.0};
   // One that may not end yet does nothing on an answer that can't be undone.
   std::optional<std::string> tap(double x, double y, double held = 0, bool may_end = true);

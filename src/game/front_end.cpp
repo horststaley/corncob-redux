@@ -1099,7 +1099,8 @@ void front_end::command(interface_command const command) {
     case interface_page::open_theatre:
     case interface_page::theatre_delete:
     case interface_page::theatre_records:
-      if(std::exchange(detailed_records, false) && fills_screen(page)) break;  // Its list is under it.
+      // A report's list is under it; a pilot's records may have left as much set.
+      if(std::exchange(detailed_records, false) && page == interface_page::theatre_records && fills_screen(page)) break;
       navigate(interface_page::theatres);
       break;
     case interface_page::training_counts:
@@ -1887,7 +1888,8 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
     return "any";
   }
   auto const [act, answer]{std::pair{nearest->act, nearest->answer}};
-  if((answer == menu_spot::tapped::acts_if_brief && held > longest_tap) || (!may_end && ends_for_good(act))) return std::nullopt;
+  bool const for_good{ends_for_good(act)};
+  if(((for_good || answer == menu_spot::tapped::acts_if_brief) && held > longest_tap) || (for_good && !may_end)) return std::nullopt;
   auto const name{name_of(*nearest)};
   ++acted;
   if(std::exchange(binding_capture, false)) {
