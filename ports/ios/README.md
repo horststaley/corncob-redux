@@ -429,7 +429,11 @@ sent either.
   3 seconds, `state=late`, with which, `buffers`, `screen`, `views`, `readback`
   or `closing`, and how long it `waited`; and the chip completing something
   again, `state=back`, with the seconds `after`. In between, the game stands
-  still and shows no frames;
+  still and shows no frames. Where that lasts 5 seconds, the graphics are set up
+  again, `state=renewed`, at most twice in a play, which `times` counts, the
+  second time with `processor=1`: the processor draws until the app restarts,
+  whatever the settings say, and they stay as they are. `state=not_renewed` if
+  that failed;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that

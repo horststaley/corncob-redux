@@ -393,6 +393,11 @@ def summarise(session):
     for seconds, fields in session.kind("chip"):
         if fields.get("state") == "late":
             print(f"  {seconds:9.1f} s  the graphics chip fell behind: the wait for {fields.get('wait')} ran out after {fields.get('waited')} s")
+        elif fields.get("state") == "renewed":
+            drawn = ", with the processor drawing from then on" if fields.get("processor") == "1" else ""
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, so the graphics were set up again{drawn}")
+        elif fields.get("state") == "not_renewed":
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, and the graphics could not be set up again")
         else:
             print(f"  {seconds:9.1f} s  the graphics chip came back, {fields.get('after')} s after that")
     states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]

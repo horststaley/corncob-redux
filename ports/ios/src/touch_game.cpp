@@ -923,6 +923,20 @@ touch_game::~touch_game() {
   self->write_summary();
 }
 
+bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
+  auto &s{*self};
+  drop_frame_timing();
+  s.timed_from_gpu = false;
+  // A frame kept on the old chip's side is lost.
+  if(s.flight_frame_kept) s.flight_frame_valid = s.flight_frame_kept = false;
+  s.renderer->attach(nullptr);
+  static_cast<void>(s.gpu_renderer.release());
+  s.queue = queue;
+  if(!on_processor) return false;
+  if(s.gpu_problem.empty()) s.gpu_problem = "the graphics chip stopped answering";
+  return s.preferences().gpu_drawing;
+}
+
 void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
 }

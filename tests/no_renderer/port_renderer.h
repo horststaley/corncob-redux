@@ -7,8 +7,8 @@
 #include "metal/chip_watch.h"
 #include "render/video_mode.h"
 
-// In place of an app's GPU renderer, for checks of the phones' app where there is no GPU: it can never draw, so the game
-// falls back to the processor.
+// In place of an app's GPU renderer, for checks of the phones' app where there is no GPU: it can't be made, so the game
+// falls back to the processor, unless a check has it made, and then it draws nothing.
 namespace corncob::ios {
 
 class port_renderer final : public graphics::world_backend {
@@ -17,7 +17,17 @@ private:
   std::string const none;
 
 public:
-  port_renderer(void *, void *, metal::chip_watch *) {throw std::runtime_error{"checks have no GPU"};}
+  static inline bool there{false};                                             // Whether one can be made,
+  static inline unsigned int made{0};                                          // how many were,
+  static inline unsigned int freed{0};                                         // how many of them have gone,
+  static inline void *last_queue{nullptr};                                     // and what the last was made with.
+
+  port_renderer(void *, void *const queue, metal::chip_watch *) {
+    if(!there) throw std::runtime_error{"checks have no GPU"};
+    ++made;
+    last_queue = queue;
+  }
+  ~port_renderer() {++freed;}
   bool take_dropped() noexcept {return false;}
   std::string const &device() const noexcept {return none;}
   std::string const &finishing_failure() const noexcept {return none;}

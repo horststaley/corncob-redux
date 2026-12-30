@@ -86,6 +86,9 @@ public:
   virtual bool write_still(render::framebuffer const &frame, std::filesystem::path const &file) = 0;
   // Keeps the graphics chip from finishing anything for so long, for --stall-chip.
   virtual void stall_gpu(double) {}
+  // Sets up the way to the screen and to the graphics chip again, the chip having been stuck for seconds: gives the new
+  // queue, or null if it could not. The old ones are left as they are, never freed, as the chip may still use them.
+  virtual void *renew_graphics() {return nullptr;}
   // The game failed, and runs no more: says why.
   virtual void stopped(std::string const &reason) = 0;
   // The game has ended, and the app with it.
@@ -100,7 +103,8 @@ public:
   using finger_id = pad::finger_id;
 
   // Throws std::exception saying why the game cannot start. device, queue and chip are the GPU renderer's, as touch_game has it. While
-  // the chip is behind, told by long_time's clock, the game's time stands still and no frame is made.
+  // the chip is behind, told by long_time's clock, the game's time stands still and no frame is made; stuck for 5 seconds,
+  // the graphics are set up again, twice in a play at most, the second time with the processor drawing for the rest of it.
   phone_app(phone_system &system, pad &buttons, launch_options options, std::filesystem::path documents, void *device, void *queue, metal::chip_watch *chip = nullptr);
   ~phone_app();
   phone_app(phone_app const &) = delete;
@@ -173,6 +177,9 @@ private:
   bool naming{false};                                                          // The last frame asked for a name.
   bool captured{false};
   bool stalled{false};                                                         // --stall-chip has stalled the graphics chip.
+  double stuck_at{0};                                                          // When the chip was last found behind, 0 if it isn't,
+  double stuck_for{0};                                                         // and for how long, in frames, not counting the time away.
+  unsigned int renewals{0};                                                    // How often the graphics were set up again.
   bool presented{false};                                                       // A frame has been shown, which the log says once.
   double started{0};
   double last_shown{0};                                                        // When the frame before was shown, 0 after a pause.
@@ -197,6 +204,7 @@ private:
   void stop_session();
   void end_session();
   void note_chip();
+  void outlast_chip();
   void label_recording();
 
   double sensitivity();

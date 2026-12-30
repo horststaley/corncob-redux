@@ -157,6 +157,21 @@ outlasted() {
     || { echo "::error::The flight of $1 did not stand still while the graphics chip was behind and go on after"; failed=1; }
 }
 
+# Whether the session of a run, stuck for long enough to have its graphics set up again twice, had them so, stood still
+# whenever the graphics chip was behind, and flew on after, drawn by the processor only since the second time.
+renewed() {
+  awk '
+    $2 == "chip" && $3 == "state=late" { late = 1; next }
+    $2 == "chip" && $3 == "state=back" { late = 0; next }
+    $2 == "chip" && $3 == "state=renewed" { late = 0; renewals++; if($4 != "times=" renewals) wrong++; next }
+    $2 == "flight" && late { wrong++ }
+    $2 == "flight" && renewals == 2 { after++ }
+    $2 == "context" && /=white_sands:flying/ && / drawing=cpu/ && renewals < 2 { wrong++ }
+    $2 == "context" && / drawing=cpu/ && / renderer=gpu/ && renewals == 2 { fell++ }
+    END { exit !(renewals == 2 && !wrong && after >= 3 && fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    || { echo "::error::The flight of $1 did not have its graphics set up again twice and go on, drawn by the processor"; failed=1; }
+}
+
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
 # open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
 # free flight starts without it, once Enter has put away the first radio message.
@@ -490,6 +505,14 @@ PYTHON
     recorded stalled 'chip state=back after=[0-9.]+$'
     recorded stalled 'end$'
     outlasted stalled
+    # Kept so for 18 seconds, each new queue too: the graphics are set up again after about 8 and 16, the second time with
+    # the processor drawing, and the flight goes on.
+    take stuck 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=18@12 --seconds=45 \
+      --no-sound --no-music
+    read_session stuck
+    recorded stuck 'chip state=renewed times=2 processor=1$'
+    recorded stuck 'end$'
+    renewed stuck
   fi
   if part menus; then
     tap_menus tapped-menus

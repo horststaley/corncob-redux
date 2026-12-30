@@ -25,6 +25,12 @@ std::string_view constexpr sensitivity_setting{"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 std::string_view constexpr telemetry_setting{"telemetry"};
 
+// How long the graphics chip may be stuck before the graphics are set up again, the most of it that one frame counts for,
+// as the app may have been away since the last, and how often in a play: what is set up again is never freed.
+double constexpr stuck_limit{5};
+double constexpr longest_step{0.1};
+unsigned int constexpr most_renewals{2};
+
 std::string names_of(std::vector<pad_tap> const &taps) {
   std::string names;
   for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
@@ -164,6 +170,30 @@ void phone_app::note_chip() {
   for(auto const &note : chip->take_notes()) {
     if(recorded) recorded->write("chip", note);
   }
+}
+
+void phone_app::outlast_chip() {
+  /// Counts how long the chip has been stuck, and after a while sets the graphics up again, the last time without the GPU
+  /// renderer, in case it was what the chip was stuck on
+  double const now{system.time()};
+  if(stuck_at > 0) stuck_for += std::clamp(now - stuck_at, 0.0, longest_step);
+  stuck_at = now;
+  if(stuck_for < stuck_limit || renewals == most_renewals) return;
+  stuck_for = 0;
+  bool const last{++renewals == most_renewals};
+  void *const queue{system.renew_graphics()};
+  if(!queue) {
+    if(recorded) recorded->line("chip", "state=not_renewed times={}", renewals);
+    return;
+  }
+  // What the old queue was given may never complete, or late, and counts for the old watch alone.
+  *chip = metal::chip_watch{};
+  stuck_at = 0;
+  bool const changed{game->renew_graphics(queue, last)};
+  if(recorded) recorded->line("chip", "state=renewed times={} processor={:d}", renewals, last);
+  if(changed) system.announce("GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART", 5);
+  // A stall that is still to go on is the chip's, not only the old queue's.
+  if(double const left{started + options.stall_at + options.stall_for - now}; stalled && left > 0) system.stall_gpu(left);
 }
 
 void phone_app::end_session() {
@@ -424,7 +454,11 @@ bool phone_app::advance() {
   // While the graphics chip is behind, none can be: the game's time stands still, so that nothing flies unseen.
   bool const behind{chip && chip->behind(system.long_time())};
   note_chip();
-  if(behind) return false;
+  if(behind) {
+    outlast_chip();
+    return false;
+  }
+  stuck_at = stuck_for = 0;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
   held.touched = buttons.held_controls();

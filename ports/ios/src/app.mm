@@ -168,6 +168,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)describe:(telemetry::recorder &)session;
 - (void)describeState:(telemetry::recorder &)session;
 - (void)stallChip:(double)seconds;
+- (void *)renewGraphics;
 - (void)stoppedFor:(std::string const &)reason;
 - (void)exitWith:(int)status;
 @end
@@ -238,6 +239,7 @@ public:
     return write_png(frame, [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]]);
   }
   void stall_gpu(double const seconds) override {[controller stallChip:seconds];}
+  void *renew_graphics() override {return [controller renewGraphics];}
   void stopped(std::string const &reason) override {[controller stoppedFor:reason];}
   void leave(int const status) override {[controller exitWith:status];}
 };
@@ -273,6 +275,7 @@ public:
   corncob::ios::launch_options options;
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
+  CAMetalLayer *layer;                                                         // The view's own, or a later one over it.
   CADisplayLink *link;
   CorncobTouchPad *pad;
   // The game's app, which uses the pad and the system and so goes before them.
@@ -313,7 +316,7 @@ public:
     if(!device) throw std::runtime_error{"this device has no Metal GPU"};
     queue = [device newCommandQueue];
     if(!queue) throw std::runtime_error{"the Metal GPU gave no command queue"};
-    auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
+    layer = static_cast<CAMetalLayer *>(self.view.layer);
     presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer, &chip);
     system = std::make_unique<uikit_system>(self);
     app = std::make_unique<corncob::ios::phone_app>(*system, [pad model], options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device,
@@ -523,6 +526,30 @@ public:
   [sender tryNow];
 }
 
+// A queue, a layer and a presenter in place of those the graphics chip is stuck with: the new queue, or null if there is
+// none to be had, and the old stay. The old presenter is never freed, and keeps its queue and layer, all of whose pictures
+// the chip may hold.
+- (void *)renewGraphics {
+  id<MTLCommandQueue> const fresh{[device newCommandQueue]};
+  if(!fresh) return nullptr;
+  auto *const over{[CAMetalLayer layer]};
+  try {
+    auto made{std::make_unique<corncob::ios::metal_presenter>(device, fresh, over, &chip)};
+    static_cast<void>(presenter.release());
+    presenter = std::move(made);
+  } catch(std::exception const &error) {
+    std::cerr << "WARNING: the graphics could not be set up again: " << error.what() << std::endl;
+    return nullptr;
+  }
+  [self fit:over];
+  // Under the pad, and in place of the last one, but for the view's own.
+  [self.view.layer insertSublayer:over atIndex:0];
+  if(layer != self.view.layer) [layer removeFromSuperlayer];
+  layer = over;
+  queue = fresh;
+  return (__bridge void *)queue;
+}
+
 // Work the graphics chip can't finish until these seconds are up, nor any of the app's after it.
 - (void)stallChip:(double)seconds {
   id<MTLSharedEvent> const event{[device newSharedEvent]};
@@ -622,13 +649,22 @@ public:
   return self.view.window.screen.nativeScale > 0 ? self.view.window.screen.nativeScale : UIScreen.mainScreen.nativeScale;
 }
 
+// Sizes a layer the game is shown in to the view, at once rather than gradually.
+- (void)fit:(CAMetalLayer *)shown {
+  CGFloat const scale{[self scale]};
+  CGSize const size{self.view.bounds.size};
+  [CATransaction begin];
+  CATransaction.disableActions = YES;
+  if(shown != self.view.layer) shown.frame = self.view.bounds;
+  shown.contentsScale = scale;
+  shown.drawableSize = CGSizeMake(size.width * scale, size.height * scale);
+  [CATransaction commit];
+}
+
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   [self noteLayout];
-  CGFloat const scale{[self scale]};
-  auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
-  layer.contentsScale = scale;
-  layer.drawableSize = CGSizeMake(self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
+  [self fit:layer];
   if(app) app->resized();
   [self reportScreen];
 }
