@@ -10,7 +10,7 @@ using enum game::touch_words::shape;
 // How the device flies and walks by its tilt. Kept apart, as these change with the tilt itself.
 control const flight_tilt{tilt, "TILT", "Turn the device like a wheel to roll. Tip its top towards you to climb, away to dive."};
 std::vector<control> const walking_tilt{
-  {tilt, "TURN", "Turn the device like a wheel, or swivel yourself with it, to turn that way."},
+  {tilt, "TURN", "Tilt to a side, or push one side away, and hold: you keep turning until level."},
   {tilt, "LOOK", "Tip its top towards you to look up, away to look down."},
 };
 control const level{button, "LEVEL", "Makes the way you hold the device now the middle of the tilt."};
