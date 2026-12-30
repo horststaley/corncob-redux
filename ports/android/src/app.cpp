@@ -270,6 +270,7 @@ private:
 
 public:
   android::gamepad sticks;
+  bool keyboard{false};                                                        // One with letters is connected.
 
   android_app(global_reference owner, std::shared_ptr<shown_state> shown, device_facts about, ios::launch_options options, std::filesystem::path const &documents) :
     kept{std::move(owner)},
@@ -296,6 +297,7 @@ public:
   std::optional<ios::motion_sample> motion() override {return moved.sample();}
   bool measures_tilt() override {return moved.measures();}
   std::optional<ios::controller_state> gamepad() override {return sticks.state();}
+  bool hardware_keyboard() override {return keyboard;}
   bool present(ios::shown_frame const &frame, ios::frame_area const &area) override {
     // The pad has the frame's scene by now. A frame held back is one the screen never showed, as one it took too long for is.
     if(auto const number{gate.draws(pad.context(), time())}) redraw_pad(*number);
@@ -638,6 +640,10 @@ void controllers(JNIEnv *, jclass, jint const count) {
   have_game([=](android_app &game){game.sticks.connect(count);});
 }
 
+void keyboard(JNIEnv *, jclass, jboolean const any) {
+  have_game([=](android_app &game){game.keyboard = any == JNI_TRUE;});
+}
+
 void type(JNIEnv *, jclass, jint const character) {
   have_game([=](android_app &game){game.type(static_cast<char32_t>(character));});
 }
@@ -713,6 +719,7 @@ extern "C" JNIEXPORT jint JNI_OnLoad(JavaVM *const loader, void *) {
     native("button", "(IZ)Z", &button),
     native("axes", "(FFFFFFF)V", &axes),
     native("controllers", "(I)V", &controllers),
+    native("keyboard", "(Z)V", &keyboard),
     native("type", "(I)V", &type),
     native("back", "()V", &back),
     native("sensed", "(IFFFJ)V", &sensed),

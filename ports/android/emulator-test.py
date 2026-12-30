@@ -129,7 +129,7 @@ class Emulator:
         (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-{android}\n")
         (device / "config.ini").write_text("\n".join([
             "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
-            "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=yes",
+            "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=no",
             "hw.lcd.density=%d" % density, "hw.lcd.height=%d" % height, "hw.lcd.width=%d" % width, "hw.mainKeys=no", "hw.ramSize=3072", "hw.sensors.orientation=yes",
             f"image.sysdir.1={image.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256", ""]))
 
@@ -439,6 +439,11 @@ class Run:
         else:
             self.phone.adb("shell", "input", "touchscreen", "swipe", *pixels, str(round(seconds * 1000)))
 
+    def tap(self, page, target):
+        """A tap on one of the page's own buttons, where the app said last that it is."""
+        told = self.wait(rf"^to tap: on {page} of [^;]*;(?:.*;)? {target} ([\d.]+) ([\d.]+)(?:;.*)?$(?![\s\S]*^to tap: )", 15, f"{target} on {page}")
+        self.touch((float(told.group(1)), float(told.group(2))))
+
     def key(self, name):
         self.phone.adb("shell", "input", "keyevent", f"KEYCODE_{name}")
 
@@ -558,7 +563,7 @@ def leave_and_end(run):
 
 def controls(phone, out):
     """The sliders and the guns under a finger, in an aircraft on the ground, and Back, which opens the menu."""
-    run = Run(phone, out, "controls", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--no-music", "--seconds=600")
+    run = Run(phone, out, "controls", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--tell-taps", "--no-music", "--seconds=600")
     try:
         number = r"([\d.]+)"
         place = " ".join([number] * 4)
@@ -586,9 +591,49 @@ def controls(phone, out):
         run.wait_scene(r"menu:menu$", "Back opens the menu")
         run.still("controls-menu", flying=False)
         run.check(run.pid() != "", "and doesn't leave the game")
+        keys_page(run)
         return run.checks
     finally:
         run.close()
+
+
+def keys_page(run):
+    """The page about the controls, opened by a finger from the paused flight, has the keyboard's keys while a keyboard is connected, and not once it is unplugged."""
+    phone, driver = run.phone, "/sys/bus/serio/drivers/atkbd"
+    # The PC's, which an emulator has whatever its settings say. With hw.keyboard it would have another, for good.
+    found = re.search(r"\bserio\d+\b", phone.look(f"{shlex.join(ROOT)} ls {driver}"))
+    if not found:
+        raise EmulatorFailure("the emulator has no keyboard to unplug")
+
+    def tell_driver(what):
+        """Plugs it in or out, as Android then has it: its keyboards with letters, but for the one it makes up."""
+        said = phone.adb("shell", f"{shlex.join(ROOT)} sh -c {shlex.quote(f'echo -n {found.group()} > {driver}/{what}')} 2>&1")
+        until = time.monotonic() + 15
+        while True:
+            devices = phone.look("dumpsys input")
+            (run.out / f"input-{what}.txt").write_text(devices)
+            keyboards = re.findall(r"^  Device \d+: (.*)\n(?:    .*\n)*?    KeyboardType: 2$", devices, re.MULTILINE)
+            if bool(keyboards) == (what == "bind"):
+                return
+            if time.monotonic() > until:
+                raise EmulatorFailure(f"the emulator's keyboard {found.group()} was told to {what}, and Android has {keyboards or 'none'}: {said.strip()}")
+            time.sleep(0.5)
+
+    time.sleep(1.5)
+    run.tap("menu", "item 2")
+    run.wait_scene(r"menu:bindings$", "a finger opens the page about the controls")
+    # What the app said last.
+    last = r"$(?![\s\S]*^to tap: )"
+    keys, no_keys = rf"^to tap: on bindings of .*; item k .*{last}", rf"^to tap: on bindings of (?!.*; item k ).*{last}"
+    run.wait(keys, 15, "the keyboard's keys on the page")
+    run.still("controls-keyboard", flying=False)
+    tell_driver("unbind")
+    try:
+        run.wait(no_keys, 15, "the page without a keyboard's keys, as it is unplugged")
+        run.still("controls-page", flying=False)
+    finally:
+        tell_driver("bind")
+    run.wait(keys, 15, "the keys again, as the keyboard is back")
 
 
 def top_edge(run):

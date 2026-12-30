@@ -60,6 +60,8 @@ final class Game {
   static native boolean button(int code, boolean down);
   static native void axes(float x, float y, float z, float leftTrigger, float rightTrigger, float hatX, float hatY);
   static native void controllers(int count);
+  /** Whether a keyboard with letters is connected, or built in. */
+  static native void keyboard(boolean any);
 
   static final int GRAVITY = 0;
   static final int ACCELERATION = 1;

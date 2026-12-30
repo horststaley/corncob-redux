@@ -49,6 +49,8 @@ add_library(corncob_android SHARED
   "${shared}/menu_settings.h"
   "${shared}/pad.cpp"
   "${shared}/pad.h"
+  "${shared}/pad_words.cpp"
+  "${shared}/pad_words.h"
   "${shared}/phone_app.cpp"
   "${shared}/phone_app.h"
   "${shared}/screen_turn.cpp"

@@ -138,7 +138,7 @@ public final class GameActivity extends Activity
     pad.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> view.post(this::measure));
     getSystemService(DisplayManager.class).registerDisplayListener(this, handler);
     getSystemService(InputManager.class).registerInputDeviceListener(this, handler);
-    countControllers();
+    countDevices();
     Game.sensors(gravitySensor() != null);
     if (Build.VERSION.SDK_INT >= 33) SinceAndroid13.tellOfBack(this);
   }
@@ -390,21 +390,31 @@ public final class GameActivity extends Activity
     return device.supportsSource(InputDevice.SOURCE_GAMEPAD) || device.supportsSource(InputDevice.SOURCE_JOYSTICK);
   }
 
-  private void countControllers() {
-    int count = 0;
+  /** A keyboard with letters, and not the one Android makes up for apps that type. */
+  private static boolean isKeyboard(InputDevice device) {
+    return device != null && !device.isVirtual() && device.isEnabled() && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+  }
+
+  private void countDevices() {
+    if (!runs) return;
+    int controllers = 0;
+    boolean keyboard = false;
     for (int each : InputDevice.getDeviceIds()) {
-      if (isController(InputDevice.getDevice(each))) ++count;
+      InputDevice device = InputDevice.getDevice(each);
+      if (isController(device)) ++controllers;
+      keyboard |= isKeyboard(device);
     }
-    if (runs) Game.controllers(count);
+    Game.controllers(controllers);
+    Game.keyboard(keyboard);
   }
   @Override public void onInputDeviceAdded(int which) {
-    countControllers();
+    countDevices();
   }
   @Override public void onInputDeviceRemoved(int which) {
-    countControllers();
+    countDevices();
   }
   @Override public void onInputDeviceChanged(int which) {
-    countControllers();
+    countDevices();
   }
 
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
