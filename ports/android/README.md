@@ -109,7 +109,7 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | Part | What is played |
 | --- | --- |
 | `flight` | A flight by a made-up tilt, with sound; its session is read by [read-telemetry.py](../ios/read-telemetry.py). Android was answered within four seconds throughout: it ends an app that keeps it waiting for five. |
-| `menus` | A finger, a keyboard and Back in the menus. |
+| `menus` | A finger, a keyboard and Back in the menus, and a career begun there, which is kept when Android ends the app. |
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, and Back. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
 | `away` | The home screen and back, everything on the screen made smaller, and Android ending the app in the background. |

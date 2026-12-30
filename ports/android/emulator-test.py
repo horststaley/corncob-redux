@@ -492,7 +492,7 @@ def flight(phone, out):
 
 
 def menus(phone, out):
-    """A finger, a keyboard and Android's Back in the menus."""
+    """A finger, a keyboard and Android's Back in the menus, and a career begun there, which is kept as Android ends the game."""
     run = Run(phone, out, "menus", "--skip-intro", "--telemetry=on", "--no-music", "--seconds=600")
     try:
         time.sleep(2)
@@ -510,9 +510,50 @@ def menus(phone, out):
         run.key("ENTER")
         run.wait_scene(r"(?!menu:menu$)", "a keyboard chooses a line of the menu")
         run.check(run.pid() != "", "the app runs on")
+        career(run)
         return run.checks
     finally:
         run.close()
+
+
+def career(run):
+    """From the page behind the main menu's last line, a pilot is made with the keyboard, and Android ends the app as soon as the player has left it: the career is in its file."""
+    name = "ada"
+    run.key("BACK")
+    run.wait_scene(r"menu:menu$", "Back leads to the main menu again")
+    for page, *keys in (("roster", "DPAD_UP", "DPAD_UP", "ENTER"), ("pilot_name", "ENTER"), ("pilot_activate", *name.upper(), "ENTER"), ("roster", "ENTER")):
+        for each in keys:
+            run.key(each)
+        run.wait_scene(rf"menu:{page}$", f"the keys {' '.join(keys)} lead to {page}")
+    run.still("career")
+    leave_and_end(run)
+    kept = pilots(run.phone.adb("exec-out", "run-as", PACKAGE, "cat", "files/saves/PILOT.SCR", binary=True))
+    run.check(name.encode() in kept, "the new pilot's career is kept")
+
+
+def pilots(file):
+    """What the original's file of pilots holds: after four bytes, whose last two are the seed, each byte is masked by the next of Borland's random numbers."""
+    state = int.from_bytes(file[2:4], "little")
+    plain = bytearray()
+    for byte in file[4:]:
+        state = (state * 0x015A4E35 + 1) % 2**32
+        plain.append(byte ^ ((state >> 16 & 0x7FFF) >> 7))
+    return bytes(plain)
+
+
+def leave_and_end(run):
+    """The player leaves for the home screen, and Android then ends the app."""
+    left = run.session().count(" app state=background\n")
+    run.key("HOME")
+    until = time.monotonic() + 15
+    while run.session().count(" app state=background\n") == left and time.monotonic() < until:
+        time.sleep(0.5)
+    run.check(run.session().count(" app state=background\n") > left, f"the app is left, with {run.front()} in front")
+    until = time.monotonic() + 15
+    while run.pid() and time.monotonic() < until:
+        run.phone.adb("shell", "am", "kill", PACKAGE)
+        time.sleep(2)
+    run.check(run.pid() == "", f"Android can end the app in the background, with {run.front()} in front")
 
 
 def controls(phone, out):
@@ -620,21 +661,9 @@ def away(phone, out):
         run.wait_scene(r"white_sands:flying:", "the flight goes on")
         run.still("flies-on", flying=True)
         smaller(run)
-        left = run.session().count(" app state=background\n")
-        run.key("HOME")
-        until = time.monotonic() + 15
-        while run.session().count(" app state=background\n") == left and time.monotonic() < until:
-            time.sleep(0.5)
-        run.check(run.session().count(" app state=background\n") > left, f"the app is left once more, with {run.front()} in front")
-        until = time.monotonic() + 15
-        while run.pid() and time.monotonic() < until:
-            phone.adb("shell", "am", "kill", PACKAGE)
-            time.sleep(2)
-        run.check(run.pid() == "", f"Android can end the app in the background, with {run.front()} in front")
-        # The screen may yet turn to how the home screen has it, which is noted.
-        run.check(re.search(r" app state=background\n([0-9.]+ layout .*\n)*\Z", run.session()), "all that was recorded was kept")
-        saved = phone.look(f"run-as {PACKAGE} ls files/saves").split()
-        run.check(bool(saved), "the careers are kept")
+        leave_and_end(run)
+        # The screen may yet turn to how the home screen has it, and a wait for it end, which are noted.
+        run.check(re.search(r" app state=background\n([0-9.]+ (?:layout|wait) .*\n)*\Z", run.session()), "all that was recorded was kept")
         return run.checks
     finally:
         run.close()
