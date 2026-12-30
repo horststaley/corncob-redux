@@ -152,15 +152,19 @@ walking_turned walking_steering::took(walking_turned const &asked, double const 
   return freely ? asked : walking_turned{};
 }
 
-bool walking_hint::frame(bool const begins, double const by_drag, double const by_tilt) {
+bool walking_hint::frame(double const now, bool const begins, double const by_drag, double const by_tilt) {
   bool changed{false};
   if(begins) {
     walking = seen < walks;
     dragged = tilted = 0;
-    if(walking) ++seen;
-    changed = walking;
+    since = now;
   }
-  if(!walking) return changed;
+  if(!walking) return false;
+  if(since && now - *since >= counts) {
+    since.reset();
+    ++seen;
+    changed = true;
+  }
   dragged += by_drag;
   tilted += by_tilt;
   if(std::max(dragged, tilted) < enough) return changed;

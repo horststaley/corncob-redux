@@ -110,19 +110,21 @@ private:
 class walking_hint {
 public:
   static unsigned int constexpr walks{5};                                      // How many walks it shows on at most,
+  static double constexpr counts{2.0};                                         // the seconds after which one counts, as some end at once,
   static double constexpr enough{15.0};                                        // and the degrees, by a finger or the tilt, that end it.
 
 private:
   unsigned int seen;                                                           // The walks it has shown on, all of them once it was learnt.
   bool walking{false};
+  std::optional<double> since;                                                 // When a walk not counted yet began.
   double dragged{0};
   double tilted{0};
 
 public:
   explicit walking_hint(unsigned int walks_seen) : seen{walks_seen} {}
-  // A frame on foot, a walk's first or a later one, and the degrees a finger and the tilt turned the view in it. Whether the
+  // A frame on foot at now, in seconds, a walk's first or a later one, and the degrees a finger and the tilt turned the view in it. Whether the
   // number of walks to keep changed.
-  bool frame(bool begins, double by_drag, double by_tilt);
+  bool frame(double now, bool begins, double by_drag, double by_tilt);
   bool shows() const {return walking;}
   unsigned int walks_seen() const {return seen;}
 };

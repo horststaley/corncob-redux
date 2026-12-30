@@ -1172,24 +1172,28 @@ void drag_checks() {
 }
 
 void hint_checks() {
-  /// The hint shows on the first five walks, and on none once either way has turned the view far enough
+  /// The hint shows on the first five walks that last, and on none once either way has turned the view far enough
+  double now{50};
   ios::walking_hint seen{0};
   require(!seen.shows(), "a hint shows before a walk");
   for(unsigned int walk{1}; walk <= 5; ++walk) {
-    require(seen.frame(true, 0, 0) && seen.shows() && seen.walks_seen() == walk, std::format("the hint doesn't show on walk {}", walk));
-    for(int frame{0}; frame != 100; ++frame) require(!seen.frame(false, 0.07, 0.07) && seen.shows(), "half as far each way ends the hint");
+    // One that ends at once, as beside an aircraft that the pilot climbs into, shows it but doesn't count.
+    require(!seen.frame(now += 10, true, 0, 0) && seen.shows() && !seen.frame(now += 0.1, false, 0, 0) && seen.walks_seen() == walk - 1, "a walk that ended at once counts");
+    require(!seen.frame(now += 10, true, 0, 0) && seen.shows() && !seen.frame(now += 1.9, false, 0, 0), std::format("the hint doesn't show on walk {}", walk));
+    require(seen.frame(now += 0.2, false, 0, 0) && seen.walks_seen() == walk, std::format("walk {} doesn't count", walk));
+    for(int frame{0}; frame != 100; ++frame) require(!seen.frame(now += 0.1, false, 0.07, 0.07) && seen.shows(), "half as far each way ends the hint");
   }
-  require(!seen.frame(true, 0, 0) && !seen.shows() && seen.walks_seen() == 5, "the hint shows a sixth time");
+  require(!seen.frame(now += 1, true, 0, 0) && !seen.shows() && !seen.frame(now += 5, false, 0, 0) && seen.walks_seen() == 5, "the hint shows a sixth time");
   for(bool const by_tilt : {false, true}) {
     ios::walking_hint learnt{1};
-    learnt.frame(true, 0, 0);
-    require(!learnt.frame(false, by_tilt ? 0 : 14, by_tilt ? 14 : 0) && learnt.shows(), "a little turn ends the hint");
-    require(learnt.frame(false, by_tilt ? 0 : 2, by_tilt ? 2 : 0) && !learnt.shows() && learnt.walks_seen() == ios::walking_hint::walks, "a turn doesn't end the hint for good");
-    require(!learnt.frame(true, 0, 0) && !learnt.shows(), "the hint is back on the next walk");
+    learnt.frame(now, true, 0, 0);
+    require(!learnt.frame(now + 1, false, by_tilt ? 0 : 14, by_tilt ? 14 : 0) && learnt.shows(), "a little turn ends the hint");
+    require(learnt.frame(now + 1.1, false, by_tilt ? 0 : 2, by_tilt ? 2 : 0) && !learnt.shows() && learnt.walks_seen() == ios::walking_hint::walks, "a turn doesn't end the hint for good");
+    require(!learnt.frame(now + 9, true, 0, 0) && !learnt.shows(), "the hint is back on the next walk");
   }
   ios::walking_hint last{4};
-  last.frame(true, 0, 0);
-  require(!last.frame(false, 20, 0) && !last.shows(), "a turn on the last walk doesn't end the hint");
+  last.frame(now, true, 0, 0);
+  require(last.frame(now + 3, false, 0, 0) && last.shows() && !last.frame(now + 4, false, 20, 0) && !last.shows(), "a turn on the last walk doesn't end the hint");
 }
 
 // How a hand tilts the device to the right, and comes back.

@@ -159,8 +159,9 @@ outlasted() {
 }
 
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
-# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
-# free flight starts without it, once Enter has put away the first radio message.
+# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot in the
+# mall, whose snow is the hardest ground to read white on. There the pilot starts beside an aircraft and climbs in at once,
+# which E leaves again once Enter has put away the first radio message.
 controls() {
   local more
   take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
@@ -170,10 +171,10 @@ controls() {
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music ${more:+--show-more}
   done
   # Every action's button, the hint and the stick in use.
-  take "$1-walking-slides" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --show-slides=open --seconds=1200 --no-sound --no-music
+  take "$1-walking-slides" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
 }
 
 # Stills as PREFIX of flight's sliders in use, in an aircraft parked on the ground: the throttle about half open with the

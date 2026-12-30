@@ -609,7 +609,6 @@ void check_on_foot(std::filesystem::path const &within) {
     steps(3);
     check(run.walking() && run.pad.stick_shown(), "stepping out doesn't bring the stick" + with);
     check(run.pad.hinted() == (tilting ? "Drag to look. Or tilt to turn." : "Drag to look."), "the hint says what turns: " + std::string{run.pad.hinted()} + with);
-    check(run.phone.settings["walkingHints"] == 1, "its first walk is counted");
     // Past the radio's welcome.
     for(int wait{0}; wait != 60; ++wait) {
       steps(10);

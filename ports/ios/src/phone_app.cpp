@@ -507,6 +507,8 @@ bool phone_app::advance() {
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
   show_hint(shown, held);
   buttons.show(scene_of(shown), system.time());
+  // Leaving the aircraft shut it, which a still of it on foot is after.
+  if(options.show_more && shown.stepped_out) buttons.show_more(true, system.time());
   buttons.read(shown.readings);
   system.draw_pad();
   auto const area{frame_pixels()};
@@ -535,9 +537,9 @@ bool phone_app::advance() {
 }
 
 void phone_app::show_hint(shown_frame const &shown, hands const &held) {
-  /// Each time on foot counts as a walk, however often it is paused. A still of the controls shows it always
+  /// Each time on foot is a walk, however often it is paused. A still of the controls shows it always
   if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
-  if(shown.flying && shown.walking && shown.pages && hint.frame(std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
+  if(shown.flying && shown.walking && shown.pages && hint.frame(system.time(), std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
     system.keep(hint_setting, hint.walks_seen());
     if(recorded) recorded->line("hint", "walks={} shown={:d}", hint.walks_seen(), hint.shows());
   }

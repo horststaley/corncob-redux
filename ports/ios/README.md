@@ -341,8 +341,9 @@ the view while it drags; from there the tilt then moves it on, until **LEVEL**
 levels it. The arrow keys go before a finger, which can't move the view up and
 down while one of them does.
 
-On the first few walks a line under the row says how to turn, until you have
-turned by about 15 degrees either way of doing it; then it is gone for good.
+On the first five walks of 2 seconds or more, a line under the row says how to
+turn, until you have turned by about 15 degrees either way of doing it; then it
+is gone for good.
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
@@ -783,7 +784,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
-| `--show-more` | opens the buttons' pop-out from the start |
+| `--show-more` | opens the buttons' pop-out from the start, and again on stepping out of an aircraft |
 | `--tell-taps` | prints the page shown and all there is to tap, each with its place in points, whenever that changes |
 | `--show-slides=open` or `brakes` | holds flight's sliders without a finger: the throttle about half open and the rudder fully right, or the brakes on; on foot, either pushes the stick forward and shows every action's button and the hint |
 | `--save-dir=PATH` | keeps saves and settings there |
