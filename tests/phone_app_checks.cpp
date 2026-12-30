@@ -724,6 +724,9 @@ void check_stuck_chip(std::filesystem::path const &within) {
   }
   {
     running run{within, "stalled", arguments};
+    // It begins late, after a slow frame.
+    run.step();
+    run.phone.now += 10;
     check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
     double const until{run.phone.stalled_until};
     run.phone.renewing = 2;

@@ -176,7 +176,7 @@ private:
   bool was_flying{false};
   bool naming{false};                                                          // The last frame asked for a name.
   bool captured{false};
-  bool stalled{false};                                                         // --stall-chip has stalled the graphics chip.
+  double stalled_until{0};                                                     // When --stall-chip's stall of the graphics chip ends, 0 before it.
   double stuck_at{0};                                                          // When the chip was last found behind, 0 if it isn't,
   double stuck_for{0};                                                         // and for how many seconds, not counting the time away.
   unsigned int renewals{0};                                                    // How often the graphics were set up again.
