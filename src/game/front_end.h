@@ -475,6 +475,7 @@ private:
   std::vector<page_choice> page_choices() const;
   void step_choices(int by, bool round);
   std::optional<page_question> page_asks() const;
+  bool deletes_unasked() const;
   bool ends_for_good(decltype(menu_spot::act) const &act) const;
   bool shows_list() const noexcept;
   bool shows_steps() const noexcept;                                           // How many enemies training has, or how strong.

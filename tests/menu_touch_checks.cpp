@@ -1172,7 +1172,8 @@ void check_second_taps(workshop const &shop) {
 
 void check_waiting(workshop const &shop) {
   /// An answer that can't be undone counts once its page has shown for a while, and is dimmed until then, but on an original
-  /// page; the way out counts as soon as any tap does, and the keys at once
+  /// page; the way out counts as soon as any tap does, and the keys at once. The original's list of worlds to delete, which
+  /// asks only about a finished one, has the wait itself, and no way out to tap
   auto all{scenarios()};
   auto const paused{[](menus &shown){shown.front.begin_flight(); shown.front.show_menu(); shown.type("e");}};
   all.push_back({"ending the sortie, asked anew", "pilots", paused, interface_page::quit_confirmation, {}});
@@ -1183,7 +1184,7 @@ void check_waiting(workshop const &shop) {
   };
   for(auto const &each : {question{"deleting a pilot, asked anew", "enter", "escape"}, {"resurrecting a pilot, asked anew", "enter", "escape"}, {"a dead pilot, asked anew", "y", "n"}, {"deleting a world begun", "y", "escape"},
                           {"deleting a finished world, asked anew", "y", "escape"}, {"deleting scores, asked anew", "enter", "escape"}, {"ending the sortie, asked anew", "0", "1"}, {"deleting a pilot", "enter", "escape"},
-                          {"resurrecting a pilot", "enter", "escape"}, {"a dead pilot", "y", "n"}, {"deleting a finished world", "y", "escape"}, {"deleting scores", "enter", "escape"}, {"end of the sortie", "0", "1"}}) {
+                          {"resurrecting a pilot", "enter", "escape"}, {"a dead pilot", "y", "n"}, {"deleting a finished world", "y", "escape"}, {"deleting scores", "enter", "escape"}, {"end of the sortie", "0", "1"}, {"worlds to delete", "enter", ""}}) {
     auto const &chosen{*std::ranges::find(all, each.name, &scenario::name)};
     for(bool const fingers : {false, true}) {
       if(fingers && chosen.original) continue;
@@ -1220,8 +1221,10 @@ void check_waiting(workshop const &shop) {
       auto const resting{open("one")};
       auto const before{files_in(resting.shown->folder)};
       check(!tap(resting, each.ends, 10.7, 12.5) && resting.shown->front.current_page() == chosen.page && files_in(resting.shown->folder) == before, "a thumb that rested on the answer gives it" + about);
-      auto const out{open("one")};
-      check(tap(out, each.back, 10.3, 10.35) && out.shown->front.current_page() != chosen.page, "the way out has to wait" + about);
+      if(!each.back.empty()) {
+        auto const out{open("one")};
+        check(tap(out, each.back, 10.3, 10.35) && out.shown->front.current_page() != chosen.page, "the way out has to wait" + about);
+      }
       auto const kept{open("one")};
       kept.shown->front.command(cancel);
       check(kept.shown->front.current_page() != chosen.page, "Escape has to wait" + about);

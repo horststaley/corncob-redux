@@ -729,8 +729,7 @@ void front_end::accept() {
       break;
     case interface_page::theatre_delete:
       asked_world = selection;
-      // The original asks only about a finished one, but a finger's tap is no surer of the rest.
-      if(saved_theatres[selection].objectives_remaining == 0 || fills_screen(page)) {
+      if(!deletes_unasked()) {
         navigate(interface_page::completed_theatre);
         break;
       }
@@ -1919,8 +1918,14 @@ std::span<menu_spot const> front_end::tappable() const noexcept {
 void front_end::let_end(bool const ready) noexcept {
   end_ready = ready;
 }
+bool front_end::deletes_unasked() const {
+  /// The original's list deletes a world with objectives left without a question. The new one asks about every world, as a
+  /// finger's tap is no surer of those
+  return page == interface_page::theatre_delete && !fills_screen(page) && selection < saved_theatres.size() && saved_theatres[selection].objectives_remaining != 0;
+}
 bool front_end::ends_for_good(decltype(menu_spot::act) const &act) const {
-  /// The answer that can't be undone, on the pages that ask for one: to end, to delete, or to bring back from the dead
+  /// What can't be undone: to end, to delete, or to bring back from the dead, as the answer on the pages that ask, and on the
+  /// one list that doesn't
   using answer = decltype(menu_spot::act);
   switch(page) {
   case interface_page::quit_confirmation:
@@ -1929,6 +1934,8 @@ bool front_end::ends_for_good(decltype(menu_spot::act) const &act) const {
   case interface_page::pilot_resurrect:
   case interface_page::score_delete_confirmation:
     return act == answer{interface_command::accept};
+  case interface_page::theatre_delete:
+    return act == answer{interface_command::accept} && deletes_unasked();
   case interface_page::completed_theatre:
   case interface_page::unavailable_pilot:
     return act == answer{'y'};
