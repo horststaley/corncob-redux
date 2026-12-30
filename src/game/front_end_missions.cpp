@@ -6,7 +6,6 @@
 #include <utility>
 #include "front_end.h"
 #include "game/report_format.h"
-#include "maths/integer.h"
 #include "resources/airfield_survey.h"
 #include "world/airfields.h"
 #include "world/theatre_catalog.h"
@@ -283,7 +282,7 @@ front_end::page_detail front_end::detail_of_list(size_t const columns, int const
   auto record{[&](pilot_record const &of){
     auto const career{of.career()};
     auto const peaks{of.individual_records()};
-    told.facts.push_back(plural(maths::word(career.objectives_completed), "objective") + " destroyed");
+    told.facts.push_back(plural(career.objectives_completed, "objective") + " destroyed");
     told.facts.push_back(std::format("Kills: {}, {} other", primary_kills(career), other_kills(career)));
     told.facts.push_back(std::format("In one flight: {}, {}", primary_kills(peaks), other_kills(peaks)));
     told.facts.push_back(std::format("Best score: {}", of.best_sortie_score()));
@@ -423,7 +422,8 @@ void front_end::render_list(render::framebuffer &target) const {
   }
   // What a screen has over a window's width, the two share.
   int const width{page_area().width};
-  int const panel{reading ? width - 6 : 380 + (width - 640) / 2};
+  // The airfields have the longest names.
+  int const panel{reading ? width - 6 : (page == interface_page::starting_airfield ? 398 : 380) + (width - 640) / 2};
   unsigned int const chosen{chosen_mission()};
   auto const rows{list_rows()};
   unsigned int const length{static_cast<unsigned int>(rows.size())};

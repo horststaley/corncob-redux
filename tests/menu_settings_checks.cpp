@@ -239,6 +239,7 @@ void check_each_screen(std::filesystem::path const &folder, std::span<opened_pag
   /// Each page on each screen: what is to tap is a thumb's size, on the screen and not under another, there is a way on or
   /// back, everything written fits, and no page names a key unless a keyboard is connected
   resources::collection const assets{resources::front_end_asset()};
+  render::framebuffer frame;                                                   // One for all, as a new one takes longer than drawing on it.
   for(auto const &each : screens) {
     ios::menu_place const area{each.left, each.top, each.width, each.height};
     auto const filled{ios::fill_screen(each.across, each.down, area)};
@@ -261,7 +262,6 @@ void check_each_screen(std::filesystem::path const &folder, std::span<opened_pag
       bool told{false};
       // To its end, each time by less than shows.
       for(int moved{1}, screens_read{0}; moved != 0 && screens_read != 1000; ++screens_read) {
-        render::framebuffer frame;
         front.render(frame);
         auto const spots{front.tappable()};
         if(spots.empty()) {
@@ -277,6 +277,18 @@ void check_each_screen(std::filesystem::path const &folder, std::span<opened_pag
           check(spot.left >= filled.left && spot.right <= filled.left + filled.width && spot.top >= filled.top && spot.bottom <= filled.top + filled.height, "something to tap is off the page" + at);
           for(auto const &other : spots) {
             check(&other == &spot || spot.right <= other.left || other.right <= spot.left || spot.bottom <= other.top || other.bottom <= spot.top, "two things to tap overlap" + at);
+          }
+        }
+        // Nothing written in a box crosses its sides, which are of one colour from end to end.
+        for(auto const &spot : spots) {
+          for(double const x : {static_cast<double>(spot.left), spot.right - 0.5}) {
+            auto colour_at{[&](double const y){
+              auto const &pixel{frame.pixels[static_cast<size_t>(y * 2) * frame.width + static_cast<size_t>(x * 2)]};
+              return std::tuple{pixel.red, pixel.green, pixel.blue};
+            }};
+            bool whole{true};
+            for(double y{spot.top + 2.0}; whole && y < spot.bottom - 2; y += 0.5) whole = colour_at(y) == colour_at(spot.top + 2.0);
+            check(whole, "something crosses the side of what is to tap" + at);
           }
         }
         // Beside Back is the heading, in white, and at the end of its line what stands beside it, in blue, which isn't over it.
@@ -492,6 +504,15 @@ void check_scores(std::filesystem::path const &folder) {
       career.open_theatre(longest, world);
       career.finish_sortie(longest, world, result);
       auto const number{std::to_string(static_cast<int16_t>(kills))};
+      // A pilot's and a world's record tell the career's, which doesn't run over there.
+      for(std::string_view const way : {"pa", "mma"}) {
+        game::front_end front{assets, career, true};
+        front.use_screen(filled);
+        for(char const letter : way) front.character(static_cast<unsigned char>(letter));
+        render::framebuffer frame;
+        front.render(frame);
+        check(front.page_words().contains(std::format("\n{} objectives destroyed\n", kills)), std::format("the record of {} objectives isn't told after '{}' on the {}", kills, way, each.name));
+      }
       for(char const list : {'s', 'c'}) {
         std::string const at{std::format(" for {} in list {} on the {}", number, list, each.name)};
         game::front_end front{assets, career, true};
@@ -1281,32 +1302,36 @@ void check_told_taps() {
 } // anonymous namespace
 
 int main(int const count, char const *const *const arguments) {
-  if(count != 2) {
-    std::cerr << "Usage: menu_settings_checks FOLDER\n";
+  /// All of it, or the part named, which ctest runs beside the others
+  std::string_view const part{count == 3 ? arguments[2] : ""};
+  if(count < 2 || count > 3 || !std::set<std::string_view>{"", "ground", "flight", "buttons"}.contains(part)) {
+    std::cerr << "Usage: menu_settings_checks FOLDER [ground|flight|buttons]\n";
     return EXIT_FAILURE;
   }
-  check_guard();
-  check_steps();
-  check_told_taps();
-  check_places();
-  check_pages(arguments[1]);
-  check_ending(arguments[1]);
-  check_pictures(arguments[1]);
-  check_radio(arguments[1]);
-  check_keyboard(arguments[1]);
-  check_slalom(arguments[1]);
-  check_hidden_briefing(arguments[1]);
-  check_long_words(arguments[1]);
-  check_low_missions(arguments[1]);
-  check_pad_words();
-  check_flight_pages(arguments[1]);
-  check_ground_pages(arguments[1]);
-  check_typing(arguments[1]);
-  check_scores(arguments[1]);
-  check_training_told(arguments[1]);
-  check_ending_score(arguments[1]);
-  check_no_screen();
-  check_folding(arguments[1]);
+  if(part.empty() || part == "ground") check_ground_pages(arguments[1]);
+  if(part.empty() || part == "flight") check_flight_pages(arguments[1]);
+  if(part.empty() || part == "buttons") {
+    check_guard();
+    check_steps();
+    check_told_taps();
+    check_places();
+    check_pages(arguments[1]);
+    check_ending(arguments[1]);
+    check_pictures(arguments[1]);
+    check_radio(arguments[1]);
+    check_keyboard(arguments[1]);
+    check_slalom(arguments[1]);
+    check_hidden_briefing(arguments[1]);
+    check_long_words(arguments[1]);
+    check_low_missions(arguments[1]);
+    check_pad_words();
+    check_typing(arguments[1]);
+    check_scores(arguments[1]);
+    check_training_told(arguments[1]);
+    check_ending_score(arguments[1]);
+    check_no_screen();
+    check_folding(arguments[1]);
+  }
   if(failures == 0) std::cout << "the menus' settings buttons: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

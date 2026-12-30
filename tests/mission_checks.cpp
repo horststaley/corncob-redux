@@ -174,24 +174,29 @@ std::optional<int> height_of(menus const &shown, std::string const &words, cornc
   graphics::page_canvas canvas{sample, font, graphics::menu_screen{}};
   // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes". The page's edge is one.
   canvas.text(0, middle, " " + words + " ", letters, colour);
-  int const wide{(static_cast<int>(words.size()) + 2) * canvas.letter(letters)};
-  int const tall{2 * canvas.letter(letters)};
-  auto inked{[&](corncob::render::framebuffer const &frame, int const x, int const y){
-    if(x < 0 || x >= static_cast<int>(frame.width)) return false;
-    auto const &at{frame.pixels[static_cast<unsigned int>(y) * frame.width + static_cast<unsigned int>(x)]};
-    return at.red == colour.red && at.green == colour.green && at.blue == colour.blue;
-  }};
-  auto stands{[&](int const left, int const top){
-    for(int y{0}; y != tall; ++y) {
-      for(int x{0}; x != wide; ++x) {
-        if(inked(sample, x, middle - tall / 2 + y) != inked(shown.frame, left + x, top + y)) return false;
-      }
+  int const letter{canvas.letter(letters)};
+  size_t const wide{(words.size() + 2) * static_cast<size_t>(letter)};
+  int const tall{2 * letter};
+  // Rows of what is in the colour and what isn't, as text, which is quick to search.
+  auto inked{[&](corncob::render::framebuffer const &frame, int const y){
+    std::string row(frame.width, ' ');
+    for(size_t x{0}; x != row.size(); ++x) {
+      auto const &at{frame.pixels[static_cast<size_t>(y) * frame.width + x]};
+      if(at.red == colour.red && at.green == colour.green && at.blue == colour.blue) row[x] = '#';
     }
-    return true;
+    return row;
   }};
-  for(int top{0}; top + tall <= static_cast<int>(shown.frame.height); ++top) {
-    for(int left{-canvas.letter(letters)}; left + wide <= static_cast<int>(shown.frame.width) + canvas.letter(letters); ++left) {
-      if(stands(left, top)) return top + tall / 2;
+  std::vector<std::string> wanted, page;
+  for(int y{0}; y != tall; ++y) wanted.push_back(inked(sample, middle - letter + y).substr(0, wide));
+  std::string const beside(static_cast<size_t>(letter), ' ');
+  for(int y{0}; y != static_cast<int>(shown.frame.height); ++y) page.push_back(beside + inked(shown.frame, y) + beside);
+  // By the row of theirs with the most in it.
+  auto const fullest{static_cast<size_t>(std::ranges::max_element(wanted, {}, [](std::string const &row){return std::ranges::count(row, '#');}) - wanted.begin())};
+  for(size_t top{0}; top + wanted.size() <= page.size(); ++top) {
+    for(auto at{page[top + fullest].find(wanted[fullest])}; at != std::string::npos; at = page[top + fullest].find(wanted[fullest], at + 1)) {
+      bool stands{true};
+      for(size_t y{0}; stands && y != wanted.size(); ++y) stands = page[top + y].compare(at, wide, wanted[y]) == 0;
+      if(stands) return static_cast<int>(top) + letter;
     }
   }
   return std::nullopt;
@@ -953,7 +958,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     {"the worlds", "mm", 0, "", 0x7b2ca547ee448f73, 0x3e74619434631e65, several},
     {"the worlds saved", "mma", 0, "", 0xb0b23747be15a896, 0xdd212aa25af2cd2f, several},
     {"the question before deleting a world", "mmd\n", 0, "", 0xacb9ad825c1e46dd, 0xad9feb7d9f9439b7, several},
-    {"the airfields", "moa", 0, "", 0xff9570bc3f5d94da, 0xe26f12e44f4e049d},
+    {"the airfields", "moa", 0, "", 0x37deb96b30fe71a3, 0x5039dffcf5ae2a7d},
     {"the training", "mtm", 0, "", 0x4a912014696d596b, 0xa5e64bb91a4b3592},
     {"the training's numbers", "mtmn", 0, "", 0x571c366675dfe139, 0x96ec448b2f779f04},
     {"the training's strengths", "mtmw", 0, "", 0x36923bcf8edf89e9, 0xcf7b43497ba24eee},

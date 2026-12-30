@@ -95,18 +95,31 @@ void check_places() {
   }
 }
 
+// The pictures of menus that are gone, for the next to draw on: a new one for each takes longer than drawing on it.
+std::vector<render::framebuffer> spare_frames;
+
+render::framebuffer spare_frame() {
+  if(spare_frames.empty()) return {};
+  auto frame{std::move(spare_frames.back())};
+  spare_frames.pop_back();
+  return frame;
+}
+
 // The menus over a career of their own, in a folder of theirs.
 struct menus {
   std::filesystem::path folder;
   corncob::resources::collection assets{corncob::resources::front_end_asset()};
   game::campaign_store career;
   game::front_end front;
-  render::framebuffer frame;
+  render::framebuffer frame{spare_frame()};
 
   explicit menus(std::filesystem::path const &folder) :
     folder{folder},
     career{folder},
     front{assets, career, true} {
+  }
+  ~menus() {
+    spare_frames.push_back(std::move(frame));
   }
   menus(menus const &) = delete;
   menus &operator=(menus const &) = delete;
@@ -233,6 +246,7 @@ struct scenario {
   interface_page page;
   std::string items;
   bool scrolled{false};                                                        // By a drag, which the arrows scroll otherwise than.
+  bool original{false};                                                        // One of the pages of 1992.
 };
 
 // Whether a page is only read, so that a place beside what there is to tap goes on too.
@@ -445,6 +459,7 @@ std::vector<scenario> scenarios() {
     {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
   };
   for(auto &each : all) {
+    each.original = true;
     each.open = [open = std::move(each.open)](menus &shown){
       shown.front.options().classic_menus = true;
       open(shown);
@@ -558,14 +573,15 @@ struct workshop {
   std::filesystem::path careers;
   std::filesystem::path bench;
 
-  std::unique_ptr<menus> open(scenario const &chosen, std::string_view const place) const {
+  // What is only to be compared, or gets keys alone, needn't be drawn yet.
+  std::unique_ptr<menus> open(scenario const &chosen, std::string_view const place, bool const drawn = true) const {
     auto const folder{bench / place};
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder.parent_path());
     std::filesystem::copy(careers / chosen.career, folder, std::filesystem::copy_options::recursive);
     auto made{std::make_unique<menus>(folder)};
     chosen.open(*made);
-    made->draw();
+    if(drawn) made->draw();
     return made;
   }
 };
@@ -598,7 +614,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
             std::format("items {} and {}{} overlap", name_of(spot.act), name_of(next.act), about));
     }
     auto const tapped{shop.open(chosen, "one")};
-    auto const keyed{shop.open(chosen, "two")};
+    auto const keyed{shop.open(chosen, "two", false)};
     check(tapped->tap(spot) == name_of(spot.act), "a tap on item " + name_of(spot.act) + about + " is named otherwise");
     bool const same_menus{tapped->front.options().classic_menus == first->front.options().classic_menus};
     if(std::holds_alternative<unsigned int>(spot.act) && tapped->front.current_page() == chosen.page && !tapped->front.quitting() && same_menus) {
@@ -636,7 +652,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
   if(spots.empty()) {
     // Any key goes on, but where something is typed.
     auto const tapped{shop.open(chosen, "one")};
-    auto const keyed{shop.open(chosen, "two")};
+    auto const keyed{shop.open(chosen, "two", false)};
     bool const typing{chosen.page == interface_page::training_value};
     check(tapped->front.tap(320, 200) == (typing ? std::nullopt : std::optional<std::string>{"any"}), "a tap anywhere" + about + " is named otherwise");
     if(!typing) keyed->front.command(accept);
@@ -644,7 +660,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
     check(differs.empty(), "a tap anywhere" + about + " does other than Enter: " + differs);
   } else {
     auto const beside{shop.open(chosen, "one")};
-    auto const still{shop.open(chosen, "two")};
+    auto const still{shop.open(chosen, "two", false)};
     // Beside what leads on from a page that is only read, any place does.
     bool const goes_on{only_read(chosen)};
     check(beside->front.tap(2, 2) == (goes_on ? std::optional<std::string>{"any"} : std::nullopt), "a tap beside everything" + about + " is named otherwise");
@@ -1532,39 +1548,46 @@ void check_two_players(workshop const &shop, std::string_view const from) {
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
-  /// Taps, clicks, drags and the wheel on every page of the menus, against the keys
+  /// Taps, clicks, drags and the wheel on every page of the menus, against the keys: all of it, or the part named, which
+  /// ctest runs beside the others
   if(argc < 2) throw std::invalid_argument{"menu_touch_checks requires a scratch directory"};
   std::filesystem::path const scratch{argv[1]};
   if(scratch.filename() != "menu-touch-checks") throw std::invalid_argument{"menu touch check directory must be named menu-touch-checks"};
+  std::string_view const part{argc > 2 ? argv[2] : ""};
+  if(!std::set<std::string_view>{"", "pages", "originals", "moves"}.contains(part)) throw std::invalid_argument{"menu_touch_checks has no such part"};
   std::filesystem::remove_all(scratch);
-  check_pointer();
-  check_places();
   workshop const shop{.careers{scratch / "careers"}, .bench{scratch / "bench"}};
   make_careers(shop.careers);
   std::set<interface_page> seen;
-  for(auto const &each : scenarios()) check_page(shop, each, seen);
-  check_scrolling(shop);
-  check_lists(shop);
-  check_twice(shop);
-  check_stale(shop);
-  check_rows(shop);
-  check_next(shop);
-  check_edges(shop);
-  check_gaps(shop);
-  check_words(shop);
-  check_backslashes(shop);
-  check_names(shop);
-  check_deleting(shop);
-  check_bars(shop);
-  check_story(shop);
-  check_radio(shop);
-  check_mission_drag(shop);
-  check_touch(shop);
-  check_after_flight(shop);
-  check_two_players(shop, "the original main menu");
-  check_two_players(shop, "more");
+  for(auto const &each : scenarios()) {
+    if(part.empty() || part == (each.original ? "originals" : "pages")) check_page(shop, each, seen);
+  }
+  if(part.empty() || part == "moves") {
+    check_pointer();
+    check_places();
+    check_scrolling(shop);
+    check_lists(shop);
+    check_twice(shop);
+    check_stale(shop);
+    check_rows(shop);
+    check_next(shop);
+    check_edges(shop);
+    check_gaps(shop);
+    check_words(shop);
+    check_backslashes(shop);
+    check_names(shop);
+    check_deleting(shop);
+    check_bars(shop);
+    check_story(shop);
+    check_radio(shop);
+    check_mission_drag(shop);
+    check_touch(shop);
+    check_after_flight(shop);
+    check_two_players(shop, "the original main menu");
+    check_two_players(shop, "more");
+  }
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
-  std::cout << std::format("taps, clicks, drags and the wheel: all checks passed, on {} pages\n", seen.size());
+  std::cout << std::format("taps, clicks, drags and the wheel{}{}: all checks passed, on {} pages\n", part.empty() ? "" : ", ", part, seen.size());
   return EXIT_SUCCESS;
 }
