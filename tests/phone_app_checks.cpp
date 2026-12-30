@@ -752,9 +752,15 @@ void check_dropped_frames(std::filesystem::path const &within) {
   for(int frame{0}; frame != 300; ++frame) step();
   check(run.flying() && !run.walking(), "a parked flight starts on a GPU");
   run.pad.show_more(true, run.phone.now);
+  // FAST, under a finger as the pilot steps out, is let go of before the first frame on foot, dropped as it is.
+  run.down(2, {pad_button::control, control_id::fast_forward});
+  std::vector<bool> fast;
+  ios::gpu_draws = [&]{fast.push_back(run.pad.held_controls().test(static_cast<std::size_t>(control_id::fast_forward)));};
   ios::gpu_drops = 4;                                                          // The one the pilot steps out in among them.
   run.tap({pad_button::control, control_id::eject});
+  ios::gpu_draws = nullptr;
   check(ios::gpu_drops == 2 && !run.walking(), "the frames as the pilot steps out are shown");
+  check(fast == std::vector{true, false}, "FAST goes on into the first frame on foot, or ends before it");
   for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
   check(run.walking() && !run.pad.hinted().empty(), "a walk that begins in a dropped frame has no hint");
   for(int frame{0}; frame != 60 * 12; ++frame) {

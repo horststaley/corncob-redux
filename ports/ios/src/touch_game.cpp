@@ -1004,6 +1004,10 @@ bool touch_game::chasing() const noexcept {
   return self->game && self->game->chasing();
 }
 
+std::optional<bool> touch_game::walking() const {
+  return self->game && self->front->in_flight() ? std::optional{self->on_foot()} : std::nullopt;
+}
+
 void touch_game::control(game::control_id const id) {
   /// As a bound key's release does, where it would act
   auto &s{*self};

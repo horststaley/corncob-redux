@@ -124,6 +124,8 @@ public:
   void control(game::control_id id);
   // Whether the view is from outside, however it was chosen.
   bool chasing() const noexcept;
+  // Whether the pilot is on foot, in flight; none in the menus.
+  std::optional<bool> walking() const;
   // A finger on the menus, off the pad's buttons, in the pixels of the frame shown, at a time of frame()'s clock: a tap
   // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
   void touch_menu(render::frame_point at, double now);

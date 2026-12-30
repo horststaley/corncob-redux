@@ -454,6 +454,9 @@ bool phone_app::advance() {
   note_chip();
   if(behind) return false;
   for(auto const tap : buttons.take_taps()) act_on(tap);
+  // Out of the aircraft by that or by a key, or in or out in a frame that was dropped: the pad still shows what the pilot has left,
+  // whose fingers do nothing to what comes.
+  if(auto const afoot{game->walking()}; afoot && (*afoot ? buttons.flying().has_value() : buttons.walking().has_value())) buttons.let_go(system.time());
   hands held;
   // The walking hand pushes the pad's stick as a finger would.
   if(options.tilt_walk) buttons.push_stick(game->hand_push(), std::numeric_limits<double>::infinity(), system.time());

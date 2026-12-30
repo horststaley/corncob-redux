@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -12,7 +13,8 @@
 namespace corncob::ios {
 
 inline bool made_up_gpu{false};                                                // Whether there is one that draws nothing,
-inline unsigned int gpu_drops{0};                                              // and how many of its next frames it drops.
+inline unsigned int gpu_drops{0};                                              // how many of its next frames it drops,
+inline std::function<void()> gpu_draws;                                        // and what to do as it draws each.
 
 class port_renderer final : public graphics::world_backend {
 private:
@@ -23,7 +25,8 @@ public:
   port_renderer(void *, void *, metal::chip_watch *) {
     if(!made_up_gpu) throw std::runtime_error{"checks have no GPU"};
   }
-  bool take_dropped() noexcept {
+  bool take_dropped() {
+    if(gpu_draws) gpu_draws();
     if(gpu_drops == 0) return false;
     --gpu_drops;
     return true;
