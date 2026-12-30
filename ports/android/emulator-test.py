@@ -660,6 +660,17 @@ def smaller(run):
     time.sleep(3)
 
 
+def holed(phone, seconds):
+    """Whether Android's window manager, which tells the apps, comes to have a hole in the screen."""
+    until = time.monotonic() + seconds
+    while True:
+        if any(int(side) for sides in re.findall(r"mDisplayCutout=.*?insets=Rect\((\d+), (\d+) - (\d+), (\d+)\)", phone.look("dumpsys window displays")) for side in sides):
+            return True
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.5)
+
+
 def hole(phone, out):
     """Android puts a camera's hole into the screen in flight, which goes on. Android 12's own bars keep failing beside such a hole, after which Home may do nothing, so it is a part of its own, and the last."""
     look = "com.android.internal.display.cutout.emulation.hole"
@@ -668,12 +679,20 @@ def hole(phone, out):
         run.recorded(r"context scene=white_sands:flying:", "a flight")
         before = run.pid()
         # A change of the system's look, after which Android makes an activity anew that hasn't said it needn't be: the flight would be lost.
-        phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", look)
+        # Android 11's window manager misses the hole in one time of three, and then no app can know of it.
+        for _ in range(6):
+            phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", look)
+            if holed(phone, 5):
+                break
+            phone.adb("shell", "cmd", "overlay", "disable", "--user", "0", look)
+            time.sleep(3)
+        else:
+            raise EmulatorFailure("Android puts no camera's hole into its windows' screen")
         run.wait(r"^screen: (\d+)x\d+ points at [\d.]+x, clear (?:[1-9]\d*,\d+ |0,\d+ (?!\1x))", 15, "a screen with a hole for a camera")
         time.sleep(3)
         # Android 11 makes every activity anew for it, whatever the app says, and there the game begins again.
-        begun = 1 if phone.android > 30 else 2
-        run.check(run.pid() == before and run.log().count("screen drawn with ") == begun, "the game goes on as Android's look changes, or on Android 11 begins again")
+        begun = run.log().count("screen drawn with ")
+        run.check(run.pid() == before and (begun == 1 if phone.android > 30 else begun > 1), "the game goes on as Android's look changes, or on Android 11 begins again")
         # Android 12's failing bars take the front from the game now and then, which pauses it.
         run.still("hole", flying=True if phone.android > 32 else None)
         return run.checks
