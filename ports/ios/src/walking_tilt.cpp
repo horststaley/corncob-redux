@@ -87,8 +87,8 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     unheld = true;
   }
   // With no tilt to hold it, a view that keys raised is where a stick or a swing has since moved it: the tilt goes on from
-  // there, rather than raise it from its own place again.
-  if(!tilt && raised != 0) {
+  // there, rather than raise it from its own place again. One that a finger has while a reading goes missing stays the finger's.
+  if(!tilt && (raised != 0 || (drag.held && !unheld))) {
     moved = true;
     raised = 0;
   }

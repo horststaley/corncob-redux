@@ -811,7 +811,6 @@ void touch_game::state::describe_controls(shown_frame &shown) {
   /// gauges its lowest 150 rows
   bool const mapping{game->in_map()};
   shown.available = actable_controls();
-  shown.pages = !keys->scripted && !game->in_builder() && !mapping;
   if(shown.walking) {
     // Only while they can do something.
     if(!charge_waits()) shown.available.reset(static_cast<std::size_t>(game::control_id::detonate));
@@ -1459,7 +1458,11 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();
-  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, which the tilt goes by.
+  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, as what follows: the tilt and the hint go by it.
+  shown.pages = front.in_flight() && !s.keys->scripted && !s.game->in_builder() && !s.game->in_map();
+  shown.walked = walk_shown;
+  shown.dragged = drag_shown;
+  shown.tilted = tilt_shown;
   shown.flight_started = flight_started;
   shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;
@@ -1516,9 +1519,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.size = {s.frame.width, s.frame.height};
   }
   s.describe_controls(shown);
-  shown.walked = walk_shown;
-  shown.dragged = drag_shown;
-  shown.tilted = tilt_shown;
   // The frame's record ends as the next begins, once the frame has been presented and its display waited for, as the
   // desktop's ends after its swap and wait.
   s.timed_from_gpu = from_gpu;

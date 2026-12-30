@@ -588,6 +588,33 @@ void check_new_layout() {
   check(held.pad.held_controls().none() && held.notes.size() == 1, "the menu lets go of a flight's buttons");
 }
 
+void check_climbing() {
+  /// Climbing in or out lets go of every finger, also on the buttons that both have at the same places, and none of them taps
+  for(auto const &[from, to] : {std::pair{pad_context::flight, pad_context::walking}, {pad_context::walking, pad_context::flight}}) {
+    for(pad_tap const each : {of(control_id::fast_forward), {pad_button::recentre}, {pad_button::more}, {pad_button::view}, {pad_button::menu}}) {
+      std::string const name{ios::pad_name(each)};
+      held_pad held{screens[3], scene_of(from)};
+      held.down(1, each);
+      check(held.pad.holding(each), name + " isn't held");
+      held.show(scene_of(to), held.now);
+      check(held.find(each) && !held.pad.holding(each) && held.pad.held_controls().none(), name + " is held on into the other's buttons");
+      held.up(1, each);
+      check(held.pad.take_taps().empty() && !held.pad.tray(), name + " taps as a finger from before lifts");
+      check(held.notes.size() == 1, name + "'s finger isn't recorded once");
+    }
+  }
+}
+
+void check_posed() {
+  /// Posed for a still on foot, the stick is pushed forward, with no finger
+  for(auto const which : {ios::slides_shown::none, ios::slides_shown::open, ios::slides_shown::brakes}) {
+    held_pad held{screens[3], scene_of(pad_context::walking)};
+    held.pad.pose(which);
+    held.pad.slides(held.now);
+    check(held.ways() == (which == ios::slides_shown::none ? "" : "forward"), "the stick posed walks " + held.ways());
+  }
+}
+
 void check_settings() {
   /// TILT, LOG and SEND, which only a touch that was meant works, and with no room around them
   auto scene{scene_of(pad_context::menus)};
@@ -793,6 +820,11 @@ void check_outlines() {
   check(written(ios::weapon_drawing::missile) == "M20,-20 L17,-10 L-7,14 L-7,22 L-13,17 L-20,20 L-17,13 L-22,7 L-14,7 L10,-17 ", "the missile has its fins: " + written(ios::weapon_drawing::missile));
   check(written(ios::weapon_drawing::cannon) == "M-9,20 L-9,-4 Q-8,-17 0,-24 Q8,-17 9,-4 L9,20 ", "the cannon is a shell: " + written(ios::weapon_drawing::cannon));
   check(written(ios::weapon_drawing::bomb) == "M-13,-24 L13,-24 L4,-10 C14,0 12,17 0,22 C-12,17 -14,0 -4,-10 ", "the bomb is nose down: " + written(ios::weapon_drawing::bomb));
+  // The pilot's own.
+  check(written(ios::weapon_drawing::jump) == "M0,-24 L17,-4 L7,-4 L7,11 L-7,11 L-7,-4 L-17,-4 L0,-24 M-17,17 L17,17 L17,22 L-17,22 ", "jumping is an arrow up: " + written(ios::weapon_drawing::jump));
+  check(written(ios::weapon_drawing::drop) == "M0,22 L-16,3 L-6,3 L-6,-24 L6,-24 L6,3 L16,3 L0,22 M-21,-14 L-10,-14 L-10,-9 L-21,-9 L-21,-14 M10,-14 L21,-14 L21,-9 L10,-9 ", "dropping is one down through a floor: " + written(ios::weapon_drawing::drop));
+  check(written(ios::weapon_drawing::charge) == "M5,-10 L12,-20 L22,-22 L22,-18 L14,-16 L10,-7 C23,3 17,22 0,22 C-20,22 -23,-8 5,-10 ", "the charge is round with a fuse: " + written(ios::weapon_drawing::charge));
+  check(ios::weapon_outline(ios::weapon_drawing::blast).size() == 16 && written(ios::weapon_drawing::blast).starts_with("M0,-24 L4,-10 L17,-17 L10,-4 "), "its blast is a star: " + written(ios::weapon_drawing::blast));
 }
 
 void check_any_fingers() {
@@ -893,6 +925,8 @@ int main() {
   check_taps();
   check_more();
   check_new_layout();
+  check_climbing();
+  check_posed();
   check_settings();
   check_pages();
   check_sliders();

@@ -505,10 +505,10 @@ bool phone_app::advance() {
   }
   // Each time on foot is a walk, however often it is paused, and also one that a dropped frame begins.
   if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
+  show_hint(shown, held);
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
-  show_hint(shown, held);
   buttons.show(scene_of(shown), system.time());
   // Leaving the aircraft shut it, which a still of it on foot is after.
   if(options.show_more && shown.stepped_out) buttons.show_more(true, system.time());

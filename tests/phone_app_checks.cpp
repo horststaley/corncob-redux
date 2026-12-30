@@ -144,6 +144,7 @@ struct running {
   ios::pad pad;
   corncob::metal::chip_watch chip;
   std::optional<ios::phone_app> app;
+  std::vector<std::string> given;
 
   running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false, bool const classic = false) : folder{within / name} {
     std::filesystem::remove_all(folder);
@@ -152,7 +153,14 @@ struct running {
     arguments.insert(arguments.end(), {ios::made_up_gpu ? "--renderer=gpu" : "--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
-    app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr, &chip);
+    given = std::move(arguments);
+    launch();
+  }
+
+  // The app begun, or begun again.
+  void launch() {
+    app.reset();
+    app.emplace(phone, pad, ios::parse_launch_options(given), folder, nullptr, nullptr, &chip);
     pad.resize(phone.part.width, phone.part.height, phone.part.reach, phone.now);
     app->resized();
     app->start();
@@ -714,8 +722,21 @@ void check_dropped_frames(std::filesystem::path const &within) {
     step();
   }
   check(run.walking() && run.phone.settings["walkingHints"] == 1, "nor does it count");
+  // A drag in a dropped frame teaches it as well as any, and the next run keeps to that.
+  run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
+  run.pad.move(1, 506, 180, run.phone.now, run.phone.now);
+  ios::gpu_drops = 1;
+  step();
+  check(ios::gpu_drops == 0 && run.phone.settings["walkingHints"] == 5 && run.pad.hinted().empty(), "a drag in a dropped frame doesn't end the hint");
+  run.pad.cancel(1, run.phone.now, run.phone.now);
   check(run.session_text().contains("event=middle"), "with a frame a second dropped the hold never settles");
-  ios::gpu_drops = 0;
+  run.launch();
+  for(int frame{0}; frame != 300; ++frame) step();
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
+  check(run.walking() && run.pad.hinted().empty(), "the next run shows a hint that was learnt");
   ios::made_up_gpu = false;
 }
 

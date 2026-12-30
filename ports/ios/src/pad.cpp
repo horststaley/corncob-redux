@@ -266,6 +266,8 @@ void pad::resize(double const across, double const down, menu_place const &clear
 
 void pad::show(pad_scene const &next, double const now) {
   if(next == scene && laid_out) return;
+  // The menus, leaving the aircraft and climbing into one let go of everything, also of a button that is there in both.
+  if(next.context != scene.context) let_go(now);
   // The pop-out is for the buttons it was opened among: leaving the aircraft or climbing into one closes it.
   if(next.context != pad_context::menus) {
     if(played != pad_context::menus && next.context != played) more = false;

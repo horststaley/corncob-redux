@@ -1198,6 +1198,18 @@ void drag_checks() {
   waiting.hold_for(1.0 / 60, flat, {}, false, 0, 0);
   waiting.hold_for(0.2, 0, 40);
   require(std::abs(waiting.view() - 20) < 0.05, std::format("a reading missed under a finger took the view from 20 to {:+.2f}", waiting.view()));
+  // So does one missed under a finger that only turns, the view level, however the device tips meanwhile.
+  steered_walk turning{phone(TILT_LANDSCAPE_RIGHT), geometry};
+  turning.step_out(0, 40);
+  turning.drag = {.by{.right{5}}, .held{true}};
+  turning.hold_for(0.2, 0, 40);
+  turning.drag = {.held{true}};
+  turning.hold_for(1.0 / 60, [](double){return held(0, 50);}, {}, false, 0, 0);
+  turning.hold_for(0.5, 0, 50);
+  require(std::abs(turning.view()) < 0.05, std::format("a reading missed under a finger that turned took the view from level to {:+.2f}", turning.view()));
+  turning.drag = {};
+  turning.hold_for(0.5, 0, 55);
+  require(std::abs(turning.view() + 10) < 0.1, std::format("tipped 5 degrees forward after that the view was {:+.2f}, not 10 down", turning.view()));
   // LEVEL levels the view under a finger at rest while no tilt is measured too, which is for the tilt to do once one is.
   waiting.hold_for(0.2, flat, {}, false, 0, 0);
   waiting.device.centre.level(waiting.device.now);
