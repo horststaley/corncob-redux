@@ -52,6 +52,8 @@ public:
   void cancel();
   // The frame just drawn never reached the screen: nothing it has can be meant, until it has shown long enough.
   void unseen();
+  // The screen changed its shape, as when a phone unfolds: what the page shown has stands elsewhere, and settles as long.
+  void resized();
 };
 
 } // namespace corncob::game

@@ -418,6 +418,20 @@ void check_pages() {
   check(tilt(5.5) == 0, "and not at all after a frame that couldn't");
   held.pad.seen(shown + 10);
   check(tilt(10.5) == 0 && tilt(11.5) == 1, "until a second after the first that could");
+  // Unfolded, the buttons stand elsewhere, and must show for a second there.
+  held.pad.resize(screens[6].width, screens[6].height, screens[6].area(), shown + 20);
+  held.show(scene, shown + 20);
+  held.pad.seen(shown + 20);
+  check(tilt(20.5) == 0 && tilt(21.5) == 1, "a screen of a new shape starts TILT's second anew");
+  scene.settings = false;
+  scene.picture = true;
+  shown += 50;
+  held.show(scene, shown);
+  check(tap(1.5, 1.6) == 1, "NEXT has shown long enough");
+  held.pad.resize(screens[2].width, screens[2].height, screens[2].area(), shown + 2);
+  held.show(scene, shown + 2);
+  held.pad.seen(shown + 2);
+  check(tap(2.5, 2.6) == 0 && tap(3.5, 3.6) == 1, "and so does it NEXT's");
 }
 
 void check_sliders() {

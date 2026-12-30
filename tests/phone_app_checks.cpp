@@ -666,6 +666,39 @@ void check_classic_report(std::filesystem::path const &within) {
   check(!run.phone.frame.report, "but one a second later does");
 }
 
+void check_unfolding(std::filesystem::path const &within) {
+  /// A page takes no tap in the first second after the phone unfolds, as its boxes stand elsewhere
+  running run{within, "unfolding", parked};
+  check(run.until([&]{return run.flying();}), "a flight starts, to be paused");
+  run.app->press(keys::escape);
+  run.steps(70);
+  check(!run.flying() && run.phone.frame.fills, "the paused menu shows");
+  run.phone.part.width = 951;
+  run.phone.part.height = 669;
+  run.phone.part.reach = {0, 0, 951, 635};
+  run.pad.resize(run.phone.part.width, run.phone.part.height, run.phone.part.reach, run.phone.now);
+  run.app->resized();
+  run.step();
+  auto const since{run.phone.now};
+  // Resume is the first and biggest, across the page's middle.
+  auto resume{[&]{
+    auto const &[left, top, width, height]{run.phone.area};
+    double const x{(left + width / 2) / run.phone.part.scale};
+    for(double const part : {0.2, 0.25, 0.3, 0.35}) {
+      double const y{(top + height * part) / run.phone.part.scale};
+      run.app->touch(5, x, y, run.phone.now);
+      run.step();
+      run.app->lift(5, x, y, run.phone.now);
+      run.step();
+      if(run.flying()) return true;
+    }
+    return false;
+  }};
+  while(run.phone.now < since + 0.8) check(!resume(), "a tap just after the phone unfolds does nothing");
+  run.steps(20);
+  check(resume(), "but one a second later goes on with the flight");
+}
+
 void check_frames(std::filesystem::path const &within) {
   /// A frame that can't be shown is no frame, and one that fails the game stops it, saying why
   running run{within, "frames", aloft};
@@ -875,6 +908,7 @@ int main(int const argc, char *const argv[]) {
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);
     check_classic_report(within);
+    check_unfolding(within);
     check_frames(within);
     check_sound(within);
     check_captures(within);

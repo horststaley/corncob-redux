@@ -282,6 +282,7 @@ void pad::resize(double const across, double const down, menu_place const &clear
   width = across;
   height = down;
   area = clear;
+  unseen();                                                                    // NEXT and the settings' buttons show elsewhere now.
   lay_out(now);
 }
 

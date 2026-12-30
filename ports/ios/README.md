@@ -181,7 +181,8 @@ at ×1.
 **TILT**, and **LOG** and **SEND** below it, change a setting, so they are kept
 from stray touches. They show on that menu alone, not on radio messages or other
 pages, far from where **MENU** is in play. A touch counts only if it begins a
-second or more after the menu shows and lasts no more than a second: a thumb at
+second or more after the menu shows, or shows anew as an iPhone Duo is folded or
+unfolded, and lasts no more than a second: a thumb at
 rest, or a quick second tap after **MENU**, changes nothing. Nor does one beside
 the button.
 

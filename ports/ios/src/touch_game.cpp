@@ -911,7 +911,9 @@ void touch_game::set_view_size(render::video_size const pixels) {
 }
 
 void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  auto const acts{self->front->acts()};
   self->front->use_screen(screen);
+  if(self->front->acts() != acts) self->menu->resized();
 }
 
 void touch_game::key(int const code, key_action const change, int const modifiers) {

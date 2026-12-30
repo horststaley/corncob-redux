@@ -66,4 +66,8 @@ void menu_touch::unseen() {
   shown = view{.page{interface_page::flight}};
 }
 
+void menu_touch::resized() {
+  if(shown) unseen();
+}
+
 } // namespace corncob::game
