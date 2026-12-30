@@ -208,7 +208,7 @@ std::optional<front_end::page_question> front_end::page_asks() const {
       .buttons{{.words{"Put on duty"}, .act{0u}, .key{"Y"}, .entered{selection == 0}}, {.words{"Only add to the pilots"}, .act{1u}, .key{"N"}, .entered{selection == 1}}},
     };
   case interface_page::completed_theatre: {
-    auto const &world{saved_theatres[selection]};
+    auto const &world{saved_theatres[asked_world]};
     std::vector<std::string> lines{world.title};
     if(world.objectives_remaining == 0) {
       lines.emplace_back("It is finished, and once deleted no longer counts towards Combat Master.");
@@ -487,7 +487,8 @@ void front_end::draw_scores(page_canvas &canvas) const {
       int const halfway{line(entry.name, entry.retired != 0, entry.points, entry.statistics)};
       auto const world{score_text(entry.theatre)};
       int const number{static_cast<int>(std::to_string(maths::word(entry.statistics.objectives_completed)).size()) * canvas.letter(letters)};
-      canvas.text(points + 16, halfway, world, fitting(world, goals - number - 8 - points - 16), page_canvas::white);
+      int const room{goals - number - 8 - points - 16};
+      canvas.text(points + 16, halfway, world.substr(0, static_cast<size_t>(room / canvas.letter(small))), fitting(world, room), page_canvas::white);
     }
   } else {
     for(auto const &entry : score_list == 1 ? tables.best_careers() : tables.fastest_careers()) {

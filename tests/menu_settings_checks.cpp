@@ -518,7 +518,8 @@ void check_scores(std::filesystem::path const &folder) {
           unsigned int first{x};
           for(; x != 0 && first - x < 6; --x) if(written(x)) first = x;
           double const wide{(last - first) / 2.0};
-          check(wide > 8.0 * static_cast<double>(number.size()) - 6 && wide <= 12.0 * static_cast<double>(number.size()), std::format("number {} from the end is {} wide{}", n, wide, at));
+          double const small{8.0 * static_cast<double>(number.size())};        // Or half as wide again, in large letters.
+          check((wide > small - 6 && wide <= small) || (wide > 1.5 * small - 9 && wide <= 1.5 * small), std::format("number {} from the end is {} wide{}", n, wide, at));
         }
       }
     }

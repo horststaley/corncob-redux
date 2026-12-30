@@ -745,8 +745,7 @@ void check_scrolling(workshop const &shop) {
   check(activated->career.active_pilot() && activated->career.active_pilot()->name() == "Somebody", "the wheel over the question left a new pilot inactive");
   // The question is about the second world, wherever the wheel turns meanwhile.
   auto const asked{shop.open(named("deleting a finished world"), "one")};
-  asked->front.wheel(-3);
-  asked->front.wheel(3);
+  asked->front.wheel(-1);
   asked->type("y");
   auto const left{asked->career.theatres()};
   check(left.size() == 1 && left.front().definition == "dusk", "the wheel over the question had another world deleted");

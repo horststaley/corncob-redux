@@ -191,6 +191,7 @@ private:
   };
   roster_action pilot_action{roster_action::activate};
   unsigned int pilot_index{0};
+  unsigned int asked_world{0};                                                 // The saved one that the question before deleting it is about.
   unsigned int score_list{0};
   std::optional<graphics::space_sequence> ending;
   std::optional<graphics::title_sequence> title;

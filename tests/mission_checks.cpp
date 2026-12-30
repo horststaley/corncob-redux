@@ -1026,6 +1026,18 @@ void check_originals(std::filesystem::path const &scratch) {
     if(!shown->front.quitting()) hash = picture_of(*shown, hash);
     check(!shown->front.fills_screen(), std::format("after '{}' the original menus show a new page", way));
   }
+  // The saved worlds, which are listed anew as a campaign is selected, and the question about a finished one.
+  for(std::string_view const way : {"s\n~d", "s\n~a", "s\n~v", "s\n~v\n"}) {
+    auto const shown{begin("originals")};
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+    shown->front.command(down);
+    hash = picture_of(*shown, hash);
+    if(!way.ends_with('d')) continue;
+    shown->type("\n");
+    check(shown->front.current_page() == interface_page::completed_theatre, "the original menus don't ask about a finished world");
+    hash = picture_of(*shown, hash);
+  }
   // With whoever died, and the airfields of a world that has them all.
   for(std::string_view const way : {"da\n", "de\n", "de\n\n", "so\nf", "so\nf\n"}) {
     auto const shown{begin("originals")};
@@ -1060,7 +1072,7 @@ void check_originals(std::filesystem::path const &scratch) {
     }
     hash = picture_of(*shown, hash);
   }
-  check(hash == 0xcd3f98961d4d1bf0ull, std::format("an original page is drawn otherwise: {:#x}", hash));
+  check(hash == 0xc90188d9217489f2ull, std::format("an original page is drawn otherwise: {:#x}", hash));
 }
 
 void check_older_careers(std::filesystem::path const &scratch) {
@@ -1174,25 +1186,37 @@ void check_unkept_options(std::filesystem::path const &scratch) {
 }
 
 void check_asked_world(std::filesystem::path const &scratch) {
-  /// A notice over the question whether to delete a world leaves it the same world's
-  for(bool const fingers : {false, true}) {
-    menus shown{fresh(scratch / "asked-world"), fingers};
-    shown.career.create_pilot("Avery");
-    for(std::string_view const each : {"morning", "dusk", "white_sands"}) shown.career.open_theatre(each, world::load_theatre(each));
-    auto const before{shown.career.theatres()};
-    shown.type("mmd");
-    shown.tap(2u);
-    if(shown.front.current_page() == interface_page::theatre_delete) shown.type("\n");
-    check(shown.front.current_page() == interface_page::completed_theatre, "deleting a world isn't asked about");
-    std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");         // A folder in the way of the settings' file.
-    shown.front.set_fullscreen(true);
-    check(shown.front.current_page() == interface_page::notice, "nothing tells of settings that can't be kept");
-    shown.type("\n");
-    shown.front.render(shown.frame);
-    check(shown.front.current_page() == interface_page::completed_theatre && shown.front.page_words().contains(before[2].title), "after a notice another world is asked about");
-    shown.type("y");
-    auto const after{shown.career.theatres()};
-    check(after.size() == 2 && after[0].title == before[0].title && after[1].title == before[1].title, "after a notice another world is deleted");
+  /// The question whether to delete a world stays the same world's under a notice and whatever the wheel does, in the original
+  /// menus too, which ask about a finished one alone
+  for(int const with : {0, 1, 2}) {
+    bool const classic{with == 2};
+    for(int const meanwhile : {0, -1, 1}) {
+      menus shown{fresh(scratch / "asked-world"), with == 1};
+      shown.front.options().classic_menus = classic;
+      shown.career.create_pilot("Avery");
+      shown.career.open_theatre("morning", world::load_theatre("morning"));
+      finish(shown, "dusk");
+      shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+      std::string const at{std::format(" with menus {} after {}", with, meanwhile == 0 ? "a notice" : "the wheel")};
+      auto const before{shown.career.theatres()};
+      shown.type(classic ? "s\n~d" : "mmd");
+      shown.front.command(down);
+      shown.type("\n");
+      check(shown.front.current_page() == interface_page::completed_theatre, "deleting a world isn't asked about" + at);
+      auto const asked{picture_of(shown)};
+      if(meanwhile != 0) {
+        shown.front.wheel(meanwhile);
+      } else {
+        std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");     // A folder in the way of the settings' file.
+        shown.front.set_fullscreen(true);
+        check(shown.front.current_page() == interface_page::notice, "nothing tells of settings that can't be kept" + at);
+        shown.type("\n");
+      }
+      check(shown.front.current_page() == interface_page::completed_theatre && picture_of(shown) == asked, "another world is asked about" + at);
+      shown.type("y");
+      auto const after{shown.career.theatres()};
+      check(after.size() == 2 && after[0].title == before[0].title && after[1].title == before[2].title, "another world is deleted" + at);
+    }
   }
 }
 

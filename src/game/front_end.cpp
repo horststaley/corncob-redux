@@ -728,16 +728,15 @@ void front_end::accept() {
     }
       break;
     case interface_page::theatre_delete:
+      asked_world = selection;
       // The original asks only about a finished one, but a finger's tap is no surer of the rest.
       if(saved_theatres[selection].objectives_remaining == 0 || fills_screen(page)) {
-        unsigned int const chosen{selection};
         navigate(interface_page::completed_theatre);
-        selection = chosen;
         break;
       }
       [[fallthrough]];
     case interface_page::completed_theatre:
-      campaign.delete_theatre(selection);
+      campaign.delete_theatre(asked_world);
       saved_theatres = campaign.theatres();
       navigate(interface_page::theatres);
       break;
@@ -1538,7 +1537,6 @@ unsigned int front_end::choice_count() const {
     return static_cast<unsigned int>(world::theatres(group).size());
   case interface_page::open_theatre:
   case interface_page::theatre_delete:
-  case interface_page::completed_theatre:                                      // Which of them it asks about.
   case interface_page::theatre_records:
     return std::max(1u, static_cast<unsigned int>(saved_theatres.size()));
   case interface_page::high_score_menu:

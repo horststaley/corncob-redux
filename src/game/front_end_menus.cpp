@@ -273,8 +273,9 @@ void front_end::render_menus(render::framebuffer &target) const {
     : about_airfield ? interface_page::starting_airfield
     : beneath == interface_page::completed_theatre ? interface_page::theatre_delete
     : beneath == interface_page::unavailable_pilot || beneath == interface_page::resurrect_activate ? interface_page::pilots : beneath};
-  // What the page has selected, or had as a notice was raised over it; beneath a question about an airfield, that one.
-  unsigned int const marked{about_airfield ? starting_airfield : selected(beneath)};
+  // What the page has selected, or had as a notice was raised over it; beneath a question about an airfield or a world, that
+  // one.
+  unsigned int const marked{about_airfield ? starting_airfield : beneath == interface_page::completed_theatre ? asked_world : selected(beneath)};
   screen.frame("Main Menu");
   screen.text(10, 6, "Use arrow keys or type highlighted letter to choose action:", 11);
   options(27, 8, main_choices, selected(interface_page::menu));
