@@ -406,9 +406,49 @@ void check_controls_page(std::filesystem::path const &within) {
   }
 }
 
+// A finger that taps what the app, run with --tell-taps, says there is.
+class finger {
+private:
+  running &run;
+  std::ostringstream told;
+  std::unique_ptr<std::streambuf, void (*)(std::streambuf *)> const console{std::cout.rdbuf(told.rdbuf()), [](std::streambuf *const was){std::cout.rdbuf(was);}};
+
+public:
+  explicit finger(running &run) : run{run} {}
+  // The last line of what there is to tap.
+  std::string line() const {
+    std::string const text{told.str()};
+    auto const last{text.rfind("to tap: ")};
+    return last == std::string::npos ? std::string{} : text.substr(last, text.find('\n', last) - last);
+  }
+  // Where that is on the page named, if it is what shows.
+  std::optional<std::pair<double, double>> place(std::string const &page, std::string const &target) const {
+    std::string const all{line() + ";"};
+    if(!all.starts_with("to tap: on " + page + " of 844x390 points")) return std::nullopt;
+    if(target.empty()) return std::pair{0.0, 0.0};
+    auto const at{all.find("; " + target + " ")};
+    if(at == std::string::npos) return std::nullopt;
+    std::istringstream numbers{all.substr(at + target.size() + 3)};
+    std::pair<double, double> found;
+    numbers >> found.first >> found.second;
+    return found;
+  }
+  void touch(std::pair<double, double> const &at) {
+    auto const [x, y]{at};
+    bool const pads{run.pad.takes(x, y)};
+    if(pads) run.pad.touch(9, x, y, run.phone.now, run.phone.now);
+    else run.app->touch(9, x, y, run.phone.now);
+    run.steps(3);
+    if(!pads) run.app->lift(9, x, y, run.phone.now);
+    else if(run.pad.lift(9, x, y, run.phone.now, run.phone.now)) run.pad.toggle_more(run.phone.now);
+    run.step();
+  }
+};
+
 void check_typing(std::filesystem::path const &within) {
   /// A pilot's name, typed on the on-screen keyboard and then on a hardware one
-  running run{within, "typing", {"--skip-intro"}};
+  running run{within, "typing", {"--skip-intro", "--tell-taps"}};
+  finger hand{run};
   check(run.until([&]{return run.phone.frame.settings;}), "the main menu shows");
   // The main menu's third choice is the pilots, whose first makes a new one.
   auto const letter{[&](int const code, char32_t const typed){
@@ -423,11 +463,15 @@ void check_typing(std::filesystem::path const &within) {
   bool const asked{run.app->wants_capitals()};
   check(asked, "a page asks for a name");
   if(!asked) return;
-  run.tap({pad_button::keyboard});
-  check(run.phone.keyboard, "ABC puts the keyboard up");
-  run.tap({pad_button::keyboard});
-  check(!run.phone.keyboard, "and away");
-  run.tap({pad_button::keyboard});
+  check(run.phone.keyboard, "and puts the keyboard up");
+  run.phone.keyboard = false;                                                  // As its own key puts it away.
+  run.steps(20);
+  check(!run.phone.keyboard, "which stays away once put away");
+  auto const name{hand.place("pilot_name", "item any")};
+  check(name.has_value(), "the name is there to tap");
+  if(!name) return;
+  hand.touch(*name);
+  check(run.phone.keyboard, "until the name is tapped");
   for(char32_t const letter : std::u32string_view{U"ZEDX"}) run.app->type(letter);
   run.app->press(keys::backspace);
   letter(keys::letter_a + 1, U'B');
@@ -435,7 +479,11 @@ void check_typing(std::filesystem::path const &within) {
   run.steps(5);
   check(!run.app->wants_capitals(), "a new line ends the name");
   check(!run.phone.keyboard, "and puts the keyboard away");
-  run.tap({pad_button::accept});                                               // Activated.
+  run.steps(70);
+  auto const activated{hand.place("pilot_activate", "item 0")};
+  check(activated.has_value(), "and leads to whether the pilot is to fly");
+  if(!activated) return;
+  hand.touch(*activated);
   game::campaign_store const saved{run.folder / "saves"};
   check(saved.pilots().size() == 1 && saved.pilots().front().name() == "ZEDB", "and the pilot is saved with it");
 }
@@ -913,65 +961,39 @@ walk read_walk(std::filesystem::path const &script, std::string const &name) {
   return found;
 }
 
-void check_pages(std::filesystem::path const &within, std::filesystem::path const &script) {
+void check_pages(std::filesystem::path const &within, std::filesystem::path const &script, std::string const &walk) {
   /// The walk that the simulator's finger takes: each page comes, and its own buttons, tapped where the app says they are,
   /// lead on to the next. NEXT takes no tap in its first second
-  auto const [steps, options]{read_walk(script, "tap_pages")};
-  check(steps.size() > 10 && !options.empty(), "the simulator's script has a walk through the pages");
+  auto const [steps, options]{read_walk(script, walk)};
+  check(steps.size() > 10 && !options.empty(), "the simulator's script has the walk " + walk);
   auto arguments{options};
   arguments.insert(arguments.end(), {"--tell-taps", "--telemetry=on"});
-  running run{within, "pages", arguments};
-  std::ostringstream said;
-  std::unique_ptr<std::streambuf, void (*)(std::streambuf *)> const console{std::cout.rdbuf(said.rdbuf()), [](std::streambuf *const was){std::cout.rdbuf(was);}};
-  // Where that is on the page named, if it is what shows.
-  auto place{[&](std::string const &page, std::string const &target)->std::optional<std::pair<double, double>> {
-    std::string const text{said.str()};
-    auto const last{text.rfind("to tap: ")};
-    if(last == std::string::npos) return std::nullopt;
-    std::string const line{text.substr(last, text.find('\n', last) - last) + ";"};
-    if(!line.starts_with("to tap: on " + page + " of 844x390 points")) return std::nullopt;
-    if(target.empty()) return std::pair{0.0, 0.0};
-    auto const at{line.find("; " + target + " ")};
-    if(at == std::string::npos) return std::nullopt;
-    std::istringstream numbers{line.substr(at + target.size() + 3)};
-    std::pair<double, double> found;
-    numbers >> found.first >> found.second;
-    return found;
-  }};
-  auto touch{[&](std::pair<double, double> const &at){
-    auto const [x, y]{at};
-    bool const pads{run.pad.takes(x, y)};
-    if(pads) run.pad.touch(9, x, y, run.phone.now, run.phone.now);
-    else run.app->touch(9, x, y, run.phone.now);
-    run.steps(3);
-    if(!pads) run.app->lift(9, x, y, run.phone.now);
-    else if(run.pad.lift(9, x, y, run.phone.now, run.phone.now)) run.pad.toggle_more(run.phone.now);
-    run.step();
-  }};
+  running run{within, walk, arguments};
+  finger hand{run};
   for(auto const &step : steps) {
     auto const colon{step.find(':')};
     std::string const page{step.substr(0, colon)};
     std::string const target{step.substr(colon + 1)};
     std::optional<std::pair<double, double>> at;
     bool const came{run.until([&]{
-      if(auto const next{place("radio", "NEXT")}) {
+      if(auto const next{hand.place("radio", "NEXT")}) {
         run.steps(70);
-        touch(*next);
+        hand.touch(*next);
       }
-      at = place(page, target);
+      at = hand.place(page, target);
       return at.has_value();
     })};
-    check(came, std::format("{} comes with {} to tap: {}", page, target, said.str().substr(said.str().rfind("to tap: "))));
+    check(came, std::format("{} comes with {} to tap: {}", page, target, hand.line()));
     if(!came) return;
     if(target.empty()) continue;
     if(target == "NEXT") {
       run.steps(20);
-      touch(*at);
+      hand.touch(*at);
       run.steps(10);
-      check(place(page, target).has_value(), "NEXT takes no tap in its first second");
+      check(hand.place(page, target).has_value(), "NEXT takes no tap in its first second");
     }
     run.steps(70);
-    touch(*at);
+    hand.touch(*at);
     if(page == "flight" || page == "outcome") continue;
     check(run.session_text().contains(std::format(" page={} item={}\n", page, target.substr(5))), std::format("the record tells of {} on {}", target, page));
   }
@@ -1011,7 +1033,7 @@ int main(int const argc, char *const argv[]) {
     check_chip(within);
     check_sound(within);
     check_captures(within);
-    check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh");
+    for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);
   } else {
     check_walk(within, *mounted);
   }
