@@ -295,7 +295,7 @@ def summarise(session):
     walks = collections.defaultdict(list)
     for _, fields in session.kind("walk"):
         walks[fields.get("source", "?")].append(fields)
-    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel included.
+    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel or swing included.
     turners = collections.Counter(fields["by"] for samples in walks.values() for fields in samples if "by" in fields)
     if turners:
         print("  turned on foot, in seconds sampled: " + ", ".join(f"by {by.replace('+', ' and ')} {count}" for by, count in sorted(turners.items())))
@@ -307,11 +307,38 @@ def summarise(session):
         print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "
               f"mean turn {sum(abs(turn) for turn in turns) / len(turns):.1f} deg/s, fastest {max(abs(turn) for turn in turns):.1f}; "
               f"looking {min(looks):+.1f} to {max(looks):+.1f} degrees")
-        # Builds before GEN-203 measured no swivel.
+        # Since GEN-273 the swing about the vertical only strengthens the lean.
+        shares = [(number(sample.get("lean_turn")), number(sample.get("swing_turn")), number(sample.get("swing"))) for sample in samples if "swing_turn" in sample]
+        if shares:
+            against = sum(1 for lean, swing, _ in shares if lean * swing < 0)
+            print(f"    the tilt turned the pilot {sum(abs(lean) for lean, _, _ in shares):.0f} degrees by the device's lean and {sum(abs(swing) for _, swing, _ in shares):.0f} more by its swing, "
+                  f"one against the other in {against} seconds; the device swung {sum(abs(swung) for _, _, swung in shares):.0f} degrees in all")
+        # Builds from GEN-203 to GEN-273 turned the pilot as far as the device swivelled.
         swivels = [(number(sample.get("swivel")), number(sample.get("swivel_turn"))) for sample in samples if "swivel" in sample]
         if swivels:
             print(f"    the device swivelled {sum(abs(swivel) for swivel, _ in swivels):.0f} degrees in all, a second at a time, at most {max(abs(swivel) for swivel, _ in swivels):.0f} in one, "
                   f"which turned the pilot {sum(abs(turn) for _, turn in swivels):.0f}")
+    # Since GEN-273 each time the tilt starts or stops turning the pilot, or turns them to the other side.
+    begun = collections.Counter()
+    opposed = []
+    turning = stopped = None
+    for seconds, kind, fields in session.lines:
+        # A play's next part begins after an absence that isn't in the times. A pause or the map leaves the walk, and the turn,
+        # as they were.
+        if kind == "session" or kind == "context" and (fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1"):
+            turning = stopped = None
+        elif kind == "turn":
+            if turning:
+                stopped = seconds, turning
+            turning = fields.get("side") if fields.get("side") in ("left", "right") else None
+            if turning:
+                begun[turning] += 1
+                if stopped and turning != stopped[1] and seconds - stopped[0] <= 1:
+                    opposed.append((seconds, number(fields.get("lean")), number(fields.get("swing"))))
+    if begun:
+        print(f"  the tilt began to turn the pilot {begun['left']} times to the left and {begun['right']} to the right, {len(opposed)} of them within a second of a turn to the other side")
+        for seconds, lean, swing in opposed[:10]:
+            print(f"    {seconds:9.1f} s  leaning {lean:+.1f} degrees, the swing kept {swing:+.1f}")
     # The pilot's own turning, from any cause, between one second and the next on foot, with no change of context between
     # them. Half a turn or more in a second reads as less, so it is the least there was.
     facing = 0

@@ -679,7 +679,7 @@ void check_walk(std::filesystem::path const &within, mounting const &screen) {
     if(line.contains(": as meant")) ++meant;
     else std::cerr << line << '\n';
   }
-  check(meant == 16, std::format("all 16 stretches of the walk go as meant, and not {}", meant));
+  check(meant == 18, std::format("all 18 stretches of the walk go as meant, and not {}", meant));
 }
 
 } // anonymous namespace
