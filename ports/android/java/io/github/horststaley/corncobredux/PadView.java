@@ -15,6 +15,7 @@ import android.view.View;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,6 +29,7 @@ final class PadView extends View {
   private final Path path = new Path();
   private Canvas canvas;  // While the game draws on it.
   private boolean takesText;
+  private String held = "";  // A word that the on-screen keyboard is still composing.
 
   PadView(Context context) {
     super(context);
@@ -122,6 +124,7 @@ final class PadView extends View {
     switch (event.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
       case MotionEvent.ACTION_POINTER_DOWN:
+        endWord();  // It may be OK that is touched.
         pass(Game.FINGER_DOWN, event, index, at);
         break;
       case MotionEvent.ACTION_MOVE:
@@ -146,9 +149,24 @@ final class PadView extends View {
     Game.touch(what, event.getPointerId(index), event.getX(index) / density, event.getY(index) / density, at);
   }
 
-  /** Whether the on-screen keyboard is to type here. */
+  /** Whether the on-screen keyboard is to type here. A word not finished by then is dropped, as it would go to another page. */
   void setTakesText(boolean takes) {
     takesText = takes;
+    held = "";
+  }
+
+  /** Gives the game the word that the on-screen keyboard is still composing, as it is. */
+  void finishWord() {
+    String word = held;
+    held = "";
+    word.codePoints().forEach(Game::type);
+  }
+
+  /** The same before something else the player does, which the keyboard must be told: it would go on with the word. */
+  void endWord() {
+    if (held.isEmpty()) return;
+    finishWord();
+    getContext().getSystemService(InputMethodManager.class).restartInput(this);
   }
 
   @Override public boolean onCheckIsTextEditor() {
@@ -163,65 +181,49 @@ final class PadView extends View {
     return new Typing();
   }
 
-  /** What the on-screen keyboard types goes to the game at once, and nothing is kept here for it to change. */
+  /**
+   * What the on-screen keyboard types goes to the game, and nothing is kept here for it to change. Most keyboards type letter by letter, as they are asked to.
+   * One that composes words, as for Chinese, has the game given each once it is finished: the game can't say which characters it left out, so none could be taken back.
+   */
   private final class Typing extends BaseInputConnection {
-    private String composed = "";  // What the game was given of a word the keyboard is still composing.
-
     Typing() {
       super(PadView.this, false);
     }
 
-    private void backspace(int times) {
+    private boolean backspace(int times) {
       for (int each = 0; each < times; ++each) {
         Game.key(KeyEvent.KEYCODE_DEL, Game.KEY_DOWN, 0, 0);
         Game.key(KeyEvent.KEYCODE_DEL, Game.KEY_UP, 0, 0);
       }
-    }
-
-    /** What of a text the game is given: no accented letter or other sign that its prompts leave out, or taking that back would take one that they have. */
-    private String given(CharSequence text) {
-      StringBuilder kept = new StringBuilder();
-      text.chars().filter(each -> each >= ' ' && each <= '~' || each == '\n').forEach(each -> kept.append((char) each));
-      return kept.toString();
-    }
-
-    /** Brings what the game was given of the word up to it: the end that differs is taken back, and typed as it is now. */
-    private void compose(CharSequence text) {
-      String now = given(text);
-      int same = 0;
-      while (same < composed.length() && same < now.length() && composed.charAt(same) == now.charAt(same)) ++same;
-      backspace(composed.length() - same);
-      now.substring(same).chars().forEach(Game::type);
-      composed = now;
+      return true;
     }
 
     @Override public boolean setComposingText(CharSequence text, int cursor) {
-      compose(text);
+      held = text.toString();
       return true;
     }
 
     @Override public boolean commitText(CharSequence text, int cursor) {
-      compose(text);
-      composed = "";
-      return true;
+      held = text.toString();
+      return finishComposingText();
     }
 
     @Override public boolean finishComposingText() {
-      composed = "";
+      finishWord();
       return true;
     }
 
+    // The word being composed isn't counted in these.
     @Override public boolean deleteSurroundingText(int before, int after) {
-      backspace(before);
-      return true;
+      return backspace(before);
     }
 
     @Override public boolean deleteSurroundingTextInCodePoints(int before, int after) {
-      backspace(before);
-      return true;
+      return backspace(before);
     }
 
     @Override public boolean performEditorAction(int action) {
+      endWord();
       Game.type('\n');
       return true;
     }

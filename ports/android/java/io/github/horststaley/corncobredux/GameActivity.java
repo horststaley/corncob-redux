@@ -394,6 +394,7 @@ public final class GameActivity extends Activity
     // Android's own Back comes by goBack, but a controller's B is a button: unanswered, it would be taken for Back.
     if (runs && event.getKeyCode() != KeyEvent.KEYCODE_BACK && event.getAction() != KeyEvent.ACTION_MULTIPLE) {
       boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+      if (down) pad.endWord();
       if (isController(event.getDevice()) && Game.button(event.getKeyCode(), down)) return true;
       int typed = event.getUnicodeChar();
       if (typed < ' ' || typed > '~') typed = 0;
@@ -414,7 +415,10 @@ public final class GameActivity extends Activity
   }
 
   private void noteKeyboard(boolean shown) {
-    if (keyboardShown && !shown) pad.setTakesText(false);
+    if (keyboardShown && !shown) {
+      pad.finishWord();
+      pad.setTakesText(false);
+    }
     if (shown) keyboardAsked = Long.MIN_VALUE / 2;
     keyboardShown = shown;
   }
