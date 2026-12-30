@@ -48,7 +48,7 @@ int16_t walking_turn(double degrees_per_second);
 // degrees: within the session's limits.
 int walking_pitch(double degrees_up);
 
-// The session's strafe, positive left, for the pad's two strafe buttons or their keys held.
+// The session's strafe, positive left, for the pad's stick pushed to a side or the keys held.
 int16_t walking_strafe(bool left, bool right);
 
 // On foot, the tilt to a side turns the pilot at a rate for as long as it is held, and the tilt forward or back holds the
@@ -99,7 +99,7 @@ private:
   std::optional<int> looked_at;
   bool unheld{true};                                                           // Whether the tilt is yet to hold the view, as after a centre or a tumble,
   bool holding{false};                                                         // and whether it does in this frame.
-  bool moved{false};                                                           // Whether keys have moved the view while no tilt held it,
+  bool moved{false};                                                           // Whether keys or a finger have moved the view while no tilt held it,
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.
   std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
@@ -123,7 +123,7 @@ private:
 public:
   explicit walking_hint(unsigned int walks_seen) : seen{walks_seen} {}
   // A frame on foot at now, in seconds, a walk's first or a later one, and the degrees a finger and the tilt turned the view in it. Whether the
-  // number of walks to keep changed.
+  // number of walks to keep changed, or the hint has just been learnt.
   bool frame(double now, bool begins, double by_drag, double by_tilt);
   bool shows() const {return walking;}
   unsigned int walks_seen() const {return seen;}

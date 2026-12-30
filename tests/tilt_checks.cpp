@@ -1080,6 +1080,34 @@ void middle_checks() {
     slow.start(0, 40);
     for(int frame{0}; frame != 24; ++frame) slow.frame(held(0, 40), {.flying{true}});
     require(slow.last().starts_with("event=middle"), "four frames a second never settle the view");
+    auto slowest{phone(TILT_LANDSCAPE_RIGHT)};
+    slowest.start(0, 40);
+    slowest.step = 1;
+    for(int frame{0}; frame != 9; ++frame) slowest.frame(held(0, 40), {.flying{true}});
+    require(slowest.last().starts_with("event=middle"), "a frame a second never settles the view");
+  }
+  // Nor do seconds without readings count, whether or not there were some before.
+  {
+    stepped_out pilot{10, geometry};
+    pilot.hold_for(1, 0, 10);
+    pilot.device.now += 10;
+    auto const after{watch(pilot, 4.8, steady(40))};
+    require(after.off < 0.01 && !pilot.device.last().starts_with("event=middle"), "a time without readings counts towards the hold's settling");
+    pilot.hold_for(0.5, 0, 40);
+    require(pilot.device.last().starts_with("event=middle"), "the hold after a time without readings never settles");
+  }
+  // In an aircraft there is no middle; and a phone that passes its middle while paused is no nearer it afterwards.
+  {
+    auto aboard{phone(TILT_LANDSCAPE_RIGHT)};
+    aboard.start(0, 40);
+    for(int frame{0}; frame != 60 * 8; ++frame) aboard.frame(held(0, 40), {.flying{true}, .aboard{true}});
+    require(!std::ranges::any_of(aboard.notes, [](std::string const &note){return note.starts_with("event=middle");}), "a flight in an aircraft has a middle");
+    stepped_out pilot{40, geometry};
+    pilot.hold_for(4.9, 0, 40);
+    pilot.hold_for(0.5, 0, 10);
+    for(int frame{0}; frame != 60; ++frame) pilot.device.frame(held(0, 40), {});
+    auto const back{watch(pilot, 2, steady(10))};
+    require(back.off < 0.01, std::format("having passed its middle in a pause, the phone moved the view by {:.1f}", back.off));
   }
 }
 
@@ -1158,6 +1186,18 @@ void drag_checks() {
     waiting.hold_for(0.5, 0, 40);
     require(std::abs(waiting.view() - height - 12) < 0.05, std::format("a drag of 12 that waited moved the view from {:+.2f} to {:+.2f}", height, waiting.view()));
   }
+  // More than half a turn at once, as after a frame that took long, still turns the pilot to where the finger asks.
+  for(double const far : {170.0, 270.0, -270.0, 180.0}) {
+    waiting.drag = {.by{.right{far}}, .held{false}};
+    double const turned{waiting.hold_for(0.1, 0, 40)};
+    require(std::abs(std::remainder(turned - far, 360.0)) < 0.02, std::format("a drag of {:+.0f} at once turned the pilot {:+.2f}", far, turned));
+  }
+  // A reading missed under a finger at rest leaves the view where the finger did.
+  waiting.drag = {.by{.up{20 - waiting.view()}}, .held{true}};
+  waiting.hold_for(0.2, 0, 40);
+  waiting.hold_for(1.0 / 60, flat, {}, false, 0, 0);
+  waiting.hold_for(0.2, 0, 40);
+  require(std::abs(waiting.view() - 20) < 0.05, std::format("a reading missed under a finger took the view from 20 to {:+.2f}", waiting.view()));
   // A key that looks goes before the finger, one that turns adds up with it, and Ctrl's looking around takes neither.
   double const looking{fresh.view()};
   fresh.drag = {.by{.right{10}, .up{40}}, .held{true}};
@@ -1193,7 +1233,7 @@ void hint_checks() {
   }
   ios::walking_hint last{4};
   last.frame(now, true, 0, 0);
-  require(last.frame(now + 3, false, 0, 0) && last.shows() && !last.frame(now + 4, false, 20, 0) && !last.shows(), "a turn on the last walk doesn't end the hint");
+  require(last.frame(now + 3, false, 0, 0) && last.shows() && last.frame(now + 4, false, 20, 0) && !last.shows(), "a turn on the last walk doesn't end the hint");
 }
 
 // How a hand tilts the device to the right, and comes back.

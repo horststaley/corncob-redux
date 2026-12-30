@@ -493,7 +493,8 @@ bool phone_app::advance() {
     finish(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     return false;
   }
-  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}}, read_at);
+  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded},
+                .aboard{shown.flying && !shown.walking}}, read_at);
   was_flying = shown.flying;
   shown_beside = !shown.flying && !shown.radio;                                // A radio message shows over the flight's last frame.
   shown_filling = shown.fills;

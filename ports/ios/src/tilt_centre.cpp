@@ -53,6 +53,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   if(moment.flying) last_used = now;
   only_radio = moment.flying || (only_radio && moment.radio);
   flying = moment.flying;
+  aboard = moment.aboard;
 }
 
 bool tilt_centre::stale(double const now) const {
@@ -103,15 +104,18 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
 }
 
 void tilt_centre::settle(tilt_reading &reading, double const now) {
+  /// Only on foot, and not while paused, when the device may be anywhere
   double const pitch{reading.deflection.pitch};
-  if(!looks) {
-    if(!flying || !settling_since) {
+  if(!flying || aboard) {
+    settling_since.reset();
+  } else if(!looks) {
+    if(!settling_since || now - settling.back().at > settling_gap) {
       settling_since = now;
       settling.clear();
     }
     settling.push_back({now, pitch});
     while(now - settling.front().at > settles_over) settling.pop_front();
-    if(double const since{now - *settling_since}; since >= (middle ? settles_over : settles_by) && settling.size() >= 5 && now - settling.front().at >= settles_over * 0.8) {
+    if(double const since{now - *settling_since}; since >= (middle ? settles_over : settles_by) && settling.size() >= 3 && now - settling.front().at >= settles_over * 0.8) {
       std::vector<double> held;
       for(auto const &each : settling) held.push_back(each.pitch);
       std::ranges::sort(held);

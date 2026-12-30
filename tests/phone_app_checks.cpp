@@ -992,7 +992,7 @@ std::array<mounting, 4> constexpr mountings{{
 
 void check_walk(std::filesystem::path const &within, mounting const &screen) {
   /// The whole way from the device's measure to the pilot's turn: the made-up walking hand steps out of its aircraft, turns
-  /// left and right, looks up and down and strafes by the pad's buttons
+  /// left and right, looks up and down and strafes by the pad's stick
   running run{within, "walk-" + std::string{screen.name}, {"--theatre=white_sands", "--skip-intro", "--simulate-tilt=walk"}};
   run.phone.part.tilt.orientation = screen.orientation;
   run.phone.part.tilt.quarters = screen.quarters;

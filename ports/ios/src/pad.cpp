@@ -551,6 +551,7 @@ void pad::drop_stick(double const now) {
 
 void pad::drop_look(double const now) {
   for(auto const &ended : look.release_all(now)) note_slide(describe(ended));
+  look.take();                                                                 // What they moved since the last frame goes too.
 }
 
 void pad::end_look(finger_id const which, double const now) {

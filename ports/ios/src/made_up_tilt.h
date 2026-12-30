@@ -45,7 +45,7 @@ struct shaky_hand {
 // the pilot is first seen walking, it is level, turns the pilot left, then right, resting a few degrees to that side after each, which
 // turns nothing, looks up, then down, coming back level after each, turns round to the right with the screen, as in a chair,
 // then left as far, which turns nothing either, pushes the right side of the screen away and holds it, then the left, and,
-// held level, holds the keys that turn right, then left as far, and the pad's buttons to strafe left, then right: so
+// held level, holds the keys that turn right, then left as far, and pushes the pad's stick to strafe left, then right: so
 // level walks straight only if left and right are measured from true level, and looks level only if stepping out took the
 // centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {

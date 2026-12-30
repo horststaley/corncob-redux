@@ -397,6 +397,15 @@ void check_drag() {
   held.to(1, 200, 200);
   held.to(2, 200, 200);
   check(held.ways().empty() && drawn(held) == "0.0 0.0", "fingers from before the fold go on");
+  // Nor does what a finger moved since the last frame turn the view after it; what one that just lifted moved does.
+  for(bool const folds : {true, false}) {
+    held_pad quick{screens[3], scene_of(pad_context::walking)};
+    quick.pad.touch(1, 450, 180, quick.now, quick.now);
+    quick.to(1, 500, 180);
+    if(folds) quick.pad.resize(screens[4].width, screens[4].height, screens[4].area(), quick.now);
+    else static_cast<void>(quick.pad.lift(1, 500, 180, quick.now, quick.now));
+    check((drawn(quick) == "0.0 0.0") == folds, folds ? "a drag just before a fold turns the view after it" : "a drag that lifts before the next frame is lost");
+  }
 }
 
 void check_aiming() {

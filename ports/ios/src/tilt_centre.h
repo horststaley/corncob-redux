@@ -35,6 +35,7 @@ struct tilt_moment {
   bool radio{false};                                                           // Out of flight for a radio message.
   bool stepped_out{false};                                                     // The pilot left an aircraft.
   bool boarded{false};                                                         // The pilot climbed into one from on foot.
+  bool aboard{false};                                                          // The player flies, from inside it or by remote control.
 };
 
 // Where the tilt is measured from. Side to side that is true level, so that a device held level never turns or banks;
@@ -47,7 +48,8 @@ struct tilt_moment {
 // over and after more than a second without readings.
 //
 // The view on foot has a middle of its own, as a centre is often taken from a hold in motion, with a thumb just pressing EJECT:
-// the median of how the device is held from two seconds after that to five, a pause between them starting it again. Until the
+// the median of how the device is held from two seconds after that to five, a pause between them, or 2 seconds
+// without readings, starting it again. Until the
 // device has then come near it the view stays level, so that it never jumps; and a hold elsewhere that is steady for as long, as
 // of a player who has since sat up, is the middle instead. LEVEL's middle is the hold it takes, at once.
 class tilt_centre {
@@ -60,6 +62,7 @@ public:
   // Seconds after a new centre until the view's middle is taken, and the last seconds before that it is taken from.
   static double constexpr settles_by{5.0};
   static double constexpr settles_over{3.0};
+  static double constexpr settling_gap{2.0};                                   // Longer than this without a reading starts it again.
 
   // LEVEL was pressed at now, in flight or in its map: the next reading is from the attitude then held, and a pause
   // counts as long from then.
@@ -106,6 +109,7 @@ private:
   double last_read{0};                                                         // When the tilt was last asked for,
   bool returned{false};                                                        // and whether a time without that has ended with no sample since.
   bool flying{false};
+  bool aboard{false};
   double last_used{0};                                                         // When a frame in flight was last shown, or LEVEL pressed.
   unsigned int centres{0};                                                     // How many centres were taken.
   double away{0};                                                              // How long the last long pause was that a centre was due for.

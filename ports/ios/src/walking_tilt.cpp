@@ -97,19 +97,20 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   bool const thrown{pilot.swing_frames > 0 || pilot.tumble.y != 0};
   if(thrown) moved = false;
   if(thrown || !tilt) unheld = true;
-  // The session's heading grows turning left.
-  input.look_yaw = static_cast<int16_t>(std::lround(std::clamp(-drag.by.right * units_per_degree, -32'767.0, 32'767.0)));
+  // The session's heading grows turning left, and wraps at a whole turn: more than half of one at once, as after a frame that
+  // took long, ends where the rest of it the other way does.
+  input.look_yaw = static_cast<int16_t>(std::lround(std::remainder(-drag.by.right * units_per_degree, 65'536.0)));
   if(!thrown && (drag.held || drag.by.up != 0)) {
     if(tilt) {
       // A view the tilt is yet to hold, as after a centre, is to be level first.
-      double const from{unheld ? look_by_tilt(*tilt) + raised : view_of(pilot)};
+      double const from{unheld && !moved ? look_by_tilt(*tilt) + raised : view_of(pilot)};
       before_drag = {raised, moved};
       raised = std::clamp(from + drag.by.up, -look_limit, look_limit) - look_by_tilt(*tilt);
       moved = false;
     } else {
       double const from{view_of(pilot)};
       input.look_pitch = static_cast<int16_t>(std::lround((from - std::clamp(from + drag.by.up, -look_limit, look_limit)) * units_per_degree));
-      moved = moved || drag.by.up != 0;
+      moved = true;
     }
   }
   if(tilt) {
@@ -169,9 +170,8 @@ bool walking_hint::frame(double const now, bool const begins, double const by_dr
   tilted += by_tilt;
   if(std::max(dragged, tilted) < enough) return changed;
   walking = false;
-  changed = changed || seen != walks;
   seen = walks;
-  return changed;
+  return true;
 }
 
 std::optional<std::string> walking_turn_notes::frame(double const now, double const degrees_per_second, tilt_reading const &tilt) {
