@@ -605,6 +605,29 @@ void check_session(std::filesystem::path const &within) {
   check(kinds.starts_with("session play device controls setting power "), "and what the system knows, on each side of the app's controls: " + kinds);
 }
 
+void check_unseen_outcome(std::filesystem::path const &within) {
+  /// A flight's outcome that couldn't be shown at first takes no tap on NEXT until it has been seen for a second
+  running run{within, "unseen", parked};
+  check(run.until([&]{return run.flying();}), "a flight starts, to be ended");
+  run.app->press(keys::escape);
+  run.steps(2);
+  run.app->type(U'e');
+  run.steps(2);
+  run.phone.shows = false;
+  run.app->type(U'e');
+  run.steps(70);
+  check(run.phone.frame.picture && run.find({pad_button::accept}), "ending it leads to its outcome, with NEXT");
+  run.phone.shows = true;
+  run.steps(10);
+  run.tap({pad_button::accept});
+  run.steps(2);
+  check(run.phone.frame.picture, "which takes no tap just after it is first seen");
+  run.steps(60);
+  run.tap({pad_button::accept});
+  run.steps(2);
+  check(!run.phone.frame.picture, "but does a second later");
+}
+
 void check_frames(std::filesystem::path const &within) {
   /// A frame that can't be shown is no frame, and one that fails the game stops it, saying why
   running run{within, "frames", aloft};
@@ -812,6 +835,7 @@ int main(int const argc, char *const argv[]) {
     check_tilt(within);
     check_settings(within);
     check_session(within);
+    check_unseen_outcome(within);
     check_frames(within);
     check_sound(within);
     check_captures(within);

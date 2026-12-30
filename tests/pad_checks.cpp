@@ -365,6 +365,21 @@ void check_pages() {
   shown += 5;
   held.pad.show(scene, shown);
   check(tap(0.5, 0.6) == 0 && tap(2.0, 3.5) == 0 && tap(4.0, 4.2) == 1, "but another message must show for a second, and a tap be brief");
+  held.pad.unseen(shown + 10);
+  check(tap(10.5, 10.6) == 0 && tap(11.1, 11.2) == 1, "nor is it meant until it has shown for a second after a frame that couldn't be");
+  scene.picture = false;
+  scene.settings = true;
+  shown += 20;
+  held.pad.show(scene, shown);
+  auto tilt{[&](double const began){
+    auto const [x, y]{held.middle({pad_button::sensitivity})};
+    held.pad.touch(1, x, y, shown + began, shown + began);
+    static_cast<void>(held.pad.lift(1, x, y, shown + began + 0.1, shown + began + 0.1));
+    return held.pad.take_taps().size();
+  }};
+  check(tilt(0.5) == 0 && tilt(1.5) == 1, "TILT must show for a second too");
+  held.pad.unseen(shown + 5);
+  check(tilt(5.5) == 0 && tilt(6.5) == 1, "and again after a frame that couldn't");
 }
 
 void check_sliders() {

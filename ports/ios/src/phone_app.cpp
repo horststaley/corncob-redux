@@ -483,6 +483,7 @@ bool phone_app::advance() {
   if(!seen) {
     game->drop_frame_timing();
     game->menu_unseen();
+    buttons.unseen(system.time());
   } else {
     game->frame_seen(system.time());
     shown_size = shown.size;

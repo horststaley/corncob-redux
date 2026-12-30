@@ -298,6 +298,11 @@ void pad::show(pad_scene const &next, double const now) {
   lay_out(now);
 }
 
+void pad::unseen(double const now) {
+  guard.shown(now);
+  next_guard.shown(now);
+}
+
 void pad::show_more(bool const open, double const now) {
   more = open;
   lay_out(now);
