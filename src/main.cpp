@@ -624,7 +624,7 @@ auto main(int const argc, char const *const argv[])->int {
         if(glfwGetKey(window, key) == GLFW_PRESS) return;
       }
     }
-    corncob::game::handle_letter(state, codepoint, corncob::platform::key::unbound);
+    corncob::game::handle_letter(state, codepoint, state.pressed_key);
   });
   corncob::resources::collection expansion_assets{corncob::resources::other_worlds_asset(), &interface_assets};
   corncob::audio::effects sound{campaign->current_campaign() == corncob::world::campaign_id::earth ? interface_assets : expansion_assets};

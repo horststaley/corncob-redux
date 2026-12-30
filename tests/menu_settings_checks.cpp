@@ -487,10 +487,10 @@ void check_keyboard(std::filesystem::path const &folder) {
   strike('x');
   game::handle_key(keys, held, corncob::platform::key_action::press, 0);
   game::handle_letter(keys, 'w', held);
-  // A computer gives each letter without its key, just after that was pressed or came again.
+  // A computer gives each letter without its key, just after that was pressed or came again, and so it is taken for that one's.
   auto unnamed{[&](char const letter, corncob::platform::key_action const change){
     game::handle_key(keys, corncob::platform::key::letter(static_cast<char>(letter - 'a' + 'A')), change, 0);
-    game::handle_letter(keys, static_cast<uint32_t>(letter), corncob::platform::key::unbound);
+    game::handle_letter(keys, static_cast<uint32_t>(letter), keys.pressed_key);
   }};
   unnamed('w', corncob::platform::key_action::repeat);
   check(!front.capturing_binding() && says("Roll left"), "a key held since it was bound chooses a tab after another was pressed");
@@ -499,6 +499,9 @@ void check_keyboard(std::filesystem::path const &folder) {
   check(says("THROTTLE") && !says("Roll left"), "no other key's letter does anything while a key just bound is held");
   unnamed('w', corncob::platform::key_action::repeat);
   check(says("THROTTLE"), "a key held since it was bound acts again after another's letter");
+  // So does the keyboard on the screen, though the letter is the one held.
+  game::handle_letter(keys, 'w', corncob::platform::key::unbound);
+  check(says("FIRE"), "the screen's keyboard types nothing while a key just bound is held");
   game::handle_key(keys, corncob::platform::key::letter('F'), corncob::platform::key_action::release, 0);
   game::handle_key(keys, held, corncob::platform::key_action::release, 0);
   strike('w');
@@ -789,6 +792,46 @@ void check_long_words(std::filesystem::path const &folder) {
   }
 }
 
+void check_low_missions(std::filesystem::path const &folder) {
+  /// What a mission's panel tells is clear of its buttons on the lowest screen too: as much of the training mission's is
+  /// drawn on each as on the largest, and nothing touches the buttons
+  std::filesystem::remove_all(folder);
+  std::filesystem::create_directories(folder);
+  game::campaign_store career{folder};
+  resources::collection const assets{resources::front_end_asset()};
+  auto same{[](render::rgba_pixel const &one, render::rgba_pixel const &other){return one.red == other.red && one.green == other.green && one.blue == other.blue;}};
+  std::set<size_t> drawn;
+  for(auto const &each : screens) {
+    for(char const tab : {'t', 'e'}) {
+      game::front_end front{assets, career, true};
+      front.options().last_mission = game::flown_mission{.theatre{"morning"}, .airfield{}, .pilot{}};
+      front.use_screen(ios::fill_screen(each.across, each.down, {each.left, each.top, each.width, each.height}));
+      front.character('m');
+      front.character(tab);
+      render::framebuffer frame;
+      front.render(frame);
+      auto const spots{front.tappable()};
+      auto const more{std::ranges::find(spots, decltype(game::menu_spot::act){'m'}, &game::menu_spot::act)};
+      check(more != spots.end(), std::format("the missions have no More... on the {}", each.name));
+      if(more == spots.end()) continue;
+      size_t grey{0};
+      size_t touching{0};
+      size_t const foot{static_cast<size_t>(more->top) * 2};                   // The page is drawn twice as finely.
+      for(size_t y{0}; y != foot; ++y) {
+        for(size_t x{static_cast<size_t>(front.page_size().width)}; x != frame.width; ++x) {
+          auto const &pixel{frame.pixels[y * frame.width + x]};
+          if(!same(pixel, graphics::page_canvas::grey)) continue;
+          ++grey;
+          if(y + 2 >= foot) ++touching;
+        }
+      }
+      check(grey != 0 && touching == 0, std::format("a mission's words run under its buttons on the {}", each.name));
+      if(tab == 't') drawn.insert(grey);
+    }
+  }
+  check(drawn.size() == 1, "the training mission's words aren't whole on every screen");
+}
+
 void check_pad_words() {
   /// Every button that the pad has in flight or on foot is told of, by the name it bears
   auto const words{ios::pad_words()};
@@ -997,6 +1040,7 @@ int main(int const count, char const *const *const arguments) {
   check_slalom(arguments[1]);
   check_hidden_briefing(arguments[1]);
   check_long_words(arguments[1]);
+  check_low_missions(arguments[1]);
   check_pad_words();
   check_flight_pages(arguments[1]);
   check_ending_score(arguments[1]);

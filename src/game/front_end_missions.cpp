@@ -280,18 +280,23 @@ void front_end::render_missions(render::framebuffer &target) const {
       : left == 0 ? std::string{untouched ? "no objectives" : "No objectives"} : plural(left, "objective") + (untouched ? "" : " left")));
     facts.push_back(plural(choice.saved ? saved_theatres[*choice.saved].stored_aircraft : choice.world->reserve_aircraft, "plane") + " in storage");
     if(choice.copies > 1) facts.push_back(std::format("{} open: More... has all", choice.copies));
-    int const room{(others - (top + 44 + static_cast<int>(facts.size()) * 18)) / 16};
-    about = briefing_lines(choice.world->name, static_cast<size_t>(columns), static_cast<size_t>(std::max(room, 1)));
   }
-  int y{top + 44};
+  // On a low screen the lines stand closer together, clear of the buttons below them.
+  int const told{static_cast<int>(facts.size())};
+  bool const close{40 + told * 18 + (training_tab ? 2 : 1) * 16 > others - top};
+  if(!training_tab) {
+    int const room{close ? (others - top - 34) / 15 - told : (others - (top + 44 + told * 18)) / 16};
+    about = briefing_lines(mission_choices[chosen].world->name, static_cast<size_t>(columns), static_cast<size_t>(std::max(room, 1)));
+  }
+  int y{top + (close ? 41 : 44)};
   for(auto const &fact : facts) {
     canvas.text(inner, y, fact, small, page_canvas::cyan);
-    y += 18;
+    y += close ? 15 : 18;
   }
-  y += 4;
+  if(!close) y += 4;
   for(auto const &words : about) {
     canvas.text(inner, y, words, small, page_canvas::grey);
-    y += 16;
+    y += close ? 15 : 16;
   }
   auto button{[&](page_canvas::box const &area, unsigned int const index, std::string_view const words, page_canvas::size const letters, char const act){
     bool const here{on_buttons && selection == index};
