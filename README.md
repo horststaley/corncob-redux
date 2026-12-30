@@ -160,6 +160,11 @@ lets an app you build yourself onto your own device: see
 [ports/ios](ports/ios/README.md) for installing it from Xcode with a free
 Apple ID, and for its controls.
 
+### Android
+
+The game runs on Android phones and tablets as well, as a test build that you
+install yourself: see [ports/android](ports/android/README.md).
+
 ### Building from source
 
 Requires CMake 3.30+, a C++26 compiler (such as GCC 16), Boost 1.85+ with
@@ -403,10 +408,11 @@ GitHub has few Mac runners to give, so a pull request's pushes start only a
 light set of Mac jobs: `macos-arm64 / Release`, once the game has built and
 passed its tests on Linux, and `ios / simulator app` for a change to the
 iPhone app or the sources it shares. The build workflow starts no Mac job for
-a change that can't reach the Mac builds, such as one to `ports/n64/` alone;
-[mac-jobs.sh](.github/scripts/mac-jobs.sh) decides. The jobs left out show as
-skipped. Run the full set once, on the pull request's final head, before
-marking it ready:
+a change that can't reach the Mac builds, such as one to `ports/n64/` alone, or
+to files of `ports/android/` that no desktop test builds;
+[mac-jobs.sh](.github/scripts/mac-jobs.sh) decides. The
+jobs left out show as skipped. Run the full set once, on the pull request's
+final head, before marking it ready:
 
 - if its `macos-arm64 / Release` job ran:
   `gh workflow run build.yml --ref BRANCH -f mac_only=true`
@@ -423,6 +429,8 @@ run every job but those runs in the simulator.
 - [docs/redux.md](docs/redux.md): how Redux departs from the DOS game, and why.
 - [ports/ios/README.md](ports/ios/README.md): the iOS app, its Metal
   renderer, its CI builds and its TestFlight upload.
+- [ports/android/README.md](ports/android/README.md): the Android app, how to
+  install it, and its test on an emulated phone.
 - [docs/capture.md](docs/capture.md): the developer-only screenshot tool,
   which is off by default and not shipped, and the scripted White Sands landing.
 - [docs/frame-times.md](docs/frame-times.md): measuring frame times in the

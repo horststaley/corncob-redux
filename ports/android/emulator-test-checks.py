@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""Checks emulator-test.py on a stand-in for Android's SDK: that it passes a game that plays, and tells one that fails, or never plays, from an emulator that fails.
+
+    ports/android/emulator-test-checks.py
+"""
+
+import itertools
+import json
+import os
+import runpy
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+TESTER = Path(__file__).resolve().parent / "emulator-test.py"
+
+# The stand-in for the emulator: runs until it is told to go, or ends at once.
+EMULATOR = '''#!{python}
+import os, pathlib, sys, time
+state = pathlib.Path(os.environ["STAND_IN"])
+(state / "boots").open("a").write("x")
+boots = len((state / "boots").read_text())
+how = (state / "how").read_text()
+if how == "never starts" or (how == "starts at the second try" and boots == 1):
+    sys.exit(1)
+(state / "up").touch()
+while (state / "up").exists():
+    time.sleep(0.05)
+'''
+
+# The stand-in for adb, with the app behind it: what each run says is as the app's own words are.
+ADB = '''#!{python}
+import base64, os, pathlib, sys, time
+state = pathlib.Path(os.environ["STAND_IN"])
+how = (state / "how").read_text()
+words = sys.argv[3:]
+line = " ".join(words)
+up = (state / "up").exists()
+log, session, front = state / "log", state / "session", state / "front"
+
+def screen():
+    """The game as it looks on a phone: few colours, the ground rising each time, buttons at each side, and the guns' red one. Or Android's Settings."""
+    from PIL import Image, ImageDraw
+    settings = front.read_text() == "settings"
+    dark = how == "shows black from the start" or (how == "turns black" and (state / "played").exists())
+    if settings or dark:
+        picture = Image.new("RGB", (2400, 1080), "black" if dark else "white")
+        if not dark:
+            ImageDraw.Draw(picture).rectangle((900, 300, 1500, 500), "grey")
+        return picture
+    taken = len((state / "taken").read_text()) if (state / "taken").exists() else 0
+    (state / "taken").open("a").write("x")
+    picture = Image.new("RGB", (2400, 1080), {"draws black": "black", "draws one colour": "blue"}.get(how, (56, 28, 243)))
+    draw = ImageDraw.Draw(picture)
+    if how not in ("draws black", "draws one colour"):
+        horizon = 500 - (0 if how == "stands still" else 20 * (taken % 8))
+        draw.rectangle((0, horizon, 2400, 1080), (235, 247, 207))
+    if how == "draws no sky or ground":
+        # Clouds alone, as an emulator's GPU once drew it.
+        draw.rectangle((0, 0, 2400, 1080), "black")
+        draw.ellipse((900, horizon - 100, 1300, horizon + 50), (208, 206, 224))
+    for left in range(100, 2400, 1900):
+        for top in range(100, 900, 200):
+            draw.rounded_rectangle((left, top, left + 240, top + 160), 40, "grey", "white", 5)
+            draw.text((left + 60, top + 50), "BUTTON", "white", font_size=40)
+    slow = how == "is slow with the buttons" and taken < 1
+    if not slow and how != "never has the buttons":
+        # Glass, as the game's buttons are: the guns' red, or a menu's dark.
+        glass = Image.new("RGB", picture.size, (26, 26, 26) if how == "keeps the menu's buttons" else (204, 26, 38))
+        shape = Image.new("L", picture.size, 0)
+        ImageDraw.Draw(shape).ellipse((1575, 420, 1785, 630), 153)
+        picture.paste(glass, (0, 0), shape)
+        draw.ellipse((1575, 420, 1785, 630), None, "white", 5)
+        draw.text((1610, 500), "GUNS", "white", font_size=40)
+    return picture
+if words[0] == "emu":
+    if words[1] == "kill":
+        (state / "up").unlink(missing_ok=True)
+    sys.exit(0)
+if not up:
+    print("error: device not found", file=sys.stderr)
+    sys.exit(1)
+if "getprop sys.boot_completed" in line:
+    print(1)
+elif "dumpsys SurfaceFlinger" in line:
+    print("" if how == "has no graphics" else "GLES: a stand-in, OpenGL ES 3.0")
+    if how == "loses adb":
+        pathlib.Path(__file__).unlink()
+elif words[0] == "install":
+    if how == "hangs as the app is installed":
+        time.sleep(300)
+    print("Failure [INSTALL_FAILED_NO_MATCHING_ABIS]" if how == "doesn't install" else "Success")
+elif words[:2] == ["logcat", "-c"]:
+    log.write_text("presented: the first frame\\nended with status 1\\n" if how == "keeps an earlier run's log" else "")
+    session.write_text("")
+elif words[:2] == ["logcat", "-d"]:
+    if how == "loses the emulator at the end":
+        sys.exit("error: device offline")
+    print("Skipped 40 frames!  The application may be doing too much work on its main thread.")
+    if how == "keeps Android waiting" and "--pid=123" in words:
+        print("Skipped 280 frames!  The application may be doing too much work on its main thread.")
+elif words[:2] == ["shell", "log"]:
+    with log.open("a") as into:
+        into.write(words[-1] + "\\n")
+elif words[0] == "logcat":
+    at = 0
+    while (state / "up").exists():
+        text = log.read_text()
+        if text[at:]:
+            sys.stdout.write(text[at:])
+            sys.stdout.flush()
+            at = len(text)
+        time.sleep(0.05)
+elif "am start" in line and "SETTINGS" in line:
+    front.write_text("settings")
+elif "dumpsys window" in line:
+    print("  mCurrentFocus=Window{1 u0 " + ("com.example.another/.Main" if how == "is behind another app" else "io.github.horststaley.corncobredux/.GameActivity") + "}")
+elif "am start" in line:
+    front.write_text("game")
+    (state / "played").touch()
+    with log.open("a") as into:
+        if how == "plays as another app crashes":
+            into.write("FATAL EXCEPTION: main\\nProcess: com.example.another, PID: 99\\n")
+            into.flush()
+            # The game's own words come once that has been read.
+            if os.fork():
+                sys.exit(0)
+            os.close(1)
+            os.close(2)
+            time.sleep(1)
+        if how == "crashes":
+            into.write("FATAL EXCEPTION: main\\nProcess: io.github.horststaley.corncobredux, PID: 123\\n")
+        elif how == "takes the emulator with it":
+            (state / "up").unlink()
+        elif how == "never draws":
+            into.write("screen drawn with a stand-in\\nscreen: 914x411 points at 2.625x, clear 40,0 834x411, buttons within\\nWARNING: the screen took no frame (EGL error 0x300d), so frames were dropped\\n")
+        elif how == "never has a screen":
+            into.write("screen drawn with a stand-in\\n")
+        elif how not in ("says nothing", "ends without a word", "is ended by Android"):
+            into.write("flight controls: of 914x411 points, throttle 8.0 84.0 60.0 319.4, idle at 339.4, full 235.4 above, "
+                       "rudder 84.0 208.6 180.0 52.0, guns 600.0 160.0 80.0 80.0\\n")
+            if how in ("is slow with the buttons", "never has the buttons"):
+                into.write("WARNING: the system is slow: what=buttons late=2.00\\n")
+            into.write("presented: the first frame\\n" + ("" if how == "has no sound" else "PCM output: a stand-in\\n") + ("" if how == "never ends" else "ended with status " + ("1" if how == "ends badly" else "0") + "\\n"))
+            into.write("screen: 914x411 points at 2.625x, clear 40,0 834x411, buttons within 40,0 834x387, landscape right, mounted 0 quarters, 60 Hz\\n")
+            flown = "" if how == "never flies" else "".join(
+                "%d.000 frames n=60 min=16.0 mean=16.7 max=18.0 dropped=0 work=5.0 work_max=6.0 ms=8:0,12:0,16:60 scene=white_sands:flying:cockpit:cpu\\n"
+                "%d.500 stick source=made_up x=%d y=1 steadied=1\\n"
+                "%d.600 flight speed=100 alt=50 heading=0 pitch=0.0 roll=%d.0 throttle=100 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
+                % (at, at, 1 if how == "is flown by no tilt" else 15000 if at % 2 else -15000, at, 0 if how == "flies straight on" else 20 if at % 2 else -20)
+                for at in range(1, 5))
+            session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
+                               "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:cpu page=none\\n" + flown + "9.000 end\\n")
+elif " ls /data/media" in line:
+    if how == "loses the emulator in flight":
+        sys.exit("error: device offline")
+    print("session-20261228-000000.log" if session.exists() and session.read_text() else "")
+elif " cat /data/media" in line:
+    print(session.read_text(), end="")
+elif "screencap" in line:
+    screen().save(sys.stdout.buffer, "PNG", compress_level=1)
+elif "pidof" in line:
+    print("" if how in ("ends without a word", "is ended by Android") else 123)
+elif "exit-info" in line and how == "is ended by Android":
+    print("        ApplicationExitInfo #0:\\n          process=io.github.horststaley.corncobredux reason=6 (ANR) subreason=0 (UNKNOWN) status=0\\n"
+          "          importance=100 description=user request after error: Input dispatching timed out (Waited 5000ms for FocusEvent) state=empty trace=null")
+'''
+
+# What the stand-in does, how the test is to end, and what it is to say.
+CASES = (
+    ("plays", 0, "every part passed"),
+    ("plays as another app crashes", 0, "every part passed"),
+    ("starts at the second try", 0, "tried once more"),
+    ("keeps an earlier run's log", 0, "every part passed"),
+    ("is slow with the buttons", 0, "the emulator kept the app waiting: what=buttons late=2.00"),
+    ("keeps the menu's buttons", 1, "not so: flight has flight's buttons over it"),
+    ("never has the buttons", 1, "not so: flight has flight's buttons over it"),
+    ("crashes", 1, "FATAL EXCEPTION"),
+    ("says nothing", 1, "the app never drew: it never said that it can use OpenGL ES"),
+    ("ends without a word", 1, "the app never drew: it isn't running"),
+    ("is ended by Android", 1, "the app never drew: it isn't running: ANR, user request after error: Input dispatching timed out (Waited 5000ms for FocusEvent)"),
+    ("keeps Android waiting", 1, "not so: the app answers Android within 4 s, not 4.7"),
+    ("never has a screen", 1, "the app never drew: Android never gave it a screen"),
+    ("never draws", 1, "the app never drew: it has a screen, and put no frame on it: WARNING: the screen took no frame"),
+    ("draws black", 1, "the app says that it draws, but its picture is black"),
+    ("draws one colour", 1, "its picture is all one colour"),
+    ("draws no sky or ground", 1, "not so: flight shows White Sands' sky and ground, not 0% of them"),
+    ("stands still", 1, "its picture stands still"),
+    ("is behind another app", 1, "com.example.another"),
+    ("never flies", 1, "that the aircraft flies"),
+    ("is flown by no tilt", 1, "not so: the tilt moves the stick both ways"),
+    ("flies straight on", 1, "not so: the aircraft rolls both ways, not [0.0, 0.0, 0.0, 0.0]"),
+    ("has no sound", 1, "without sound"),
+    ("ends badly", 1, "not 1"),
+    ("never ends", 1, "without an end of its own"),
+    ("doesn't install", 1, "NO_MATCHING_ABIS"),
+    ("never starts", 3, "the emulator ended as it started"),
+    ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
+    ("shows black from the start", 3, "the emulator has no graphics: Android's own Settings are black"),
+    ("turns black", 3, "Android's own Settings are black too"),
+    ("takes the emulator with it", 3, "emulator"),
+    ("hangs as the app is installed", 3, "adb install -r took over"),
+    ("loses adb", 3, "adb can't be run"),
+    ("loses the emulator in flight", 3, "device offline"),
+    ("loses the emulator at the end", 3, "device offline"),
+)
+
+
+def begin(within, how):
+    """The test on a stand-in that does so, at a pace of its own: its clock runs fast."""
+    folder = Path(within) / how.replace(" ", "-").replace("'", "")
+    sdk = folder / "sdk"
+    for path, text in ((sdk / "emulator" / "emulator", EMULATOR), (sdk / "platform-tools" / "adb", ADB)):
+        path.parent.mkdir(parents=True)
+        path.write_text(text.replace("{python}", sys.executable))
+        path.chmod(0o755)
+    (sdk / "system-images" / "android-35" / "default" / "x86_64").mkdir(parents=True)
+    state = folder / "state"
+    state.mkdir()
+    (state / "how").write_text(how)
+    (folder / "app.apk").touch()
+    # Waits that are to run out do so twenty times as fast, but not those for adb, which a busy computer may well need: subprocess has its clock by then.
+    # The wait for the app to be installed is a shorter one, as a stand-in's takes no time.
+    fast = ("import runpy, subprocess, sys, time; real = time.monotonic; began = real(); time.monotonic = lambda: began + (real() - began) * 20; "
+            "run = subprocess.run; subprocess.run = lambda told, timeout=None, **how: run(told, timeout=20 if 'install' in told else timeout, **how); "
+            "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
+    return folder, subprocess.Popen([sys.executable, "-c", fast, str(TESTER), str(folder / "app.apk"), str(folder / "out"), "--parts", "flight"],
+                                    env={**os.environ, "ANDROID_HOME": str(sdk), "STAND_IN": str(state)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def play(within, case):
+    folder, process = begin(within, case[0])
+    return folder, process, process.communicate(timeout=120)[0]
+
+
+def misjudged():
+    """The backgrounds over which the test would miss the guns' button, or take a dark one for it: every mix of none, half and all of red, green and blue."""
+    from PIL import Image
+    reddened = runpy.run_path(str(TESTER), run_name="tester")["reddened"]
+    wrong = []
+    for behind in itertools.product((0, 128, 255), repeat=3):
+        for what, glass, wanted in (("the guns", (204, 26, 38), True), ("a dark button", (26, 26, 26), False)):
+            seen = tuple(round(0.6 * over + 0.4 * under) for over, under in zip(glass, behind))
+            if (reddened(Image.new("RGB", (100, 100), seen), 10, 10, 80) > 0.5) != wanted:
+                wrong.append(f"{what} over {behind}")
+    return wrong
+
+
+def main():
+    failures = 0
+    wrong = misjudged()
+    print(f"{'::error::not so' if wrong else 'ok'}: it tells the guns' button over every background" + (f", but not {', '.join(wrong)}" if wrong else ""))
+    failures += bool(wrong)
+    # They mostly wait, but too many at once would keep each other waiting.
+    with tempfile.TemporaryDirectory() as within, ThreadPoolExecutor(4 * (os.cpu_count() or 1)) as players:
+        for (how, wanted, words), (folder, process, said) in zip(CASES, players.map(lambda case: play(within, case), CASES)):
+            results = json.loads((folder / "out" / "results.json").read_text()) if (folder / "out" / "results.json").exists() else {}
+            passed = results.get("parts", {}).get("flight", {}).get("result") == "passed"
+            good = process.returncode == wanted and words in said and passed == (wanted == 0) and results.get("status") == wanted
+            print(f"{'ok' if good else '::error::not so'}: one that {how} ends with {wanted}")
+            if not good:
+                failures += 1
+                print(f"it ended with {process.returncode}, {results}, and said:\n{said}")
+        # What it can't do, it says, and plays nothing.
+        folder = Path(within) / "plays"
+        for what, arguments in (("no such part", [folder / "app.apk", folder / "new", "--parts", "flight,none"]), ("no such app", [folder / "none.apk", folder / "new"]),
+                                ("a folder in use", [folder / "app.apk", folder / "out"])):
+            status = subprocess.run([sys.executable, TESTER, *arguments], env={**os.environ, "ANDROID_HOME": str(folder / "sdk")}, capture_output=True).returncode
+            print(f"{'ok' if status == 2 else '::error::not so'}: {what} ends with 2")
+            failures += status != 2
+    print("Every check passed." if not failures else f"{failures} checks failed.")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
