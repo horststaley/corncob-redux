@@ -55,6 +55,8 @@ and what a game controller's buttons do are the iPhone's: see
 - The buttons stay clear of camera holes, round corners and the edges that
   Android's own gestures need, but for the top edge of a low screen, where there
   is no height to spare.
+- On foot, a device without a gyroscope goes by its lean alone: held nearly
+  upright, turn its screen like a wheel, and nearly flat, push a side away.
 - Leaving the game, a call, or pulling down the notifications pauses the flight
   and lets go of everything held. The sound stops while you are away or another
   app has it.

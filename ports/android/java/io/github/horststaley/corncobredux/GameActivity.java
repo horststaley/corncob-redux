@@ -63,6 +63,9 @@ public final class GameActivity extends Activity
     AudioManager.OnAudioFocusChangeListener {
   private static final String TAG = "Corncob";
   private static final int AMBER = Color.argb(242, 242, 153, 26);
+  // Microseconds between a sensor's measures: one for each frame of the game, as on the iPhone. Android's own rate for games,
+  // 50 a second, would leave some frames without.
+  private static final int SENSOR_PERIOD = 1_000_000 / 60;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Runnable hideNotice = this::hideNotice;
@@ -185,7 +188,7 @@ public final class GameActivity extends Activity
     hideBars();
     if (!runs) return;
     for (Sensor each : new Sensor[] {gravitySensor(), sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)}) {
-      if (each != null) sensors.registerListener(this, each, SensorManager.SENSOR_DELAY_GAME, handler);
+      if (each != null) sensors.registerListener(this, each, SENSOR_PERIOD, handler);
     }
     silenced = audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     holdSound();

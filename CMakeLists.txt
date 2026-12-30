@@ -717,7 +717,7 @@ if(BUILD_TESTING)
   corncob_check(android_facts_checks android_facts)
   set(android_facts ports/android/src/device_motion.cpp ports/android/src/frame_pacer.cpp ports/android/src/screen_area.cpp)
   target_sources(android_facts_checks PRIVATE ${android_facts} ports/android/src/device_motion.h ports/android/src/exact_sums.h ports/android/src/frame_pacer.h
-    ports/android/src/screen_area.h ports/ios/src/screen_turn.cpp ports/ios/src/tilt.c)
+    ports/android/src/screen_area.h ports/ios/src/screen_turn.cpp ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp)
   target_include_directories(android_facts_checks PRIVATE ports/ios/src)
   set_source_files_properties(${android_facts} ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The phones' whole app, with the real game drawn by the processor, on a phone that is made up, with
