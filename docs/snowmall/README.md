@@ -204,10 +204,11 @@ Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 2,180 polygons for the long-walk still and 2,730 for the
-overview, and the checks hold views much like them under 2,200 and 2,900.
+The CPU renderer draws about 1,940 polygons for the long-walk still and 2,490 for the
+overview. The checks' own views, much like them but at 640x350, take about 2,080 and
+2,680, and are held under 2,200 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
-draws 4,700 to 6,770 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
+draws 5,140 to 6,690 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
 
 - Buildings, trees, cars and the marks on the snow have plainer models from afar.
@@ -219,7 +220,7 @@ Three things keep that down:
 
 With the GPU renderer's looks on, most of the work outside the graphics card is
 finding the pixels along every edge, for smooth edges. Over the scripted flight at
-1920x1080 the mall has about 315,000 a frame, falling snow and all, and COBWORKS
+1920x1080 the mall has about 300,000 a frame, falling snow and all, and COBWORKS
 about 345,000.
 
 ## The scripted flight

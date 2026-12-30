@@ -427,25 +427,30 @@ void car_park_checks() {
   /// The car parks are the bare ground, marked but not covered; the marks leave the runway clear, stop nothing and are lower than a walking pilot's eye
   auto const mall{world::load_theatre(mall_name)};
   auto const &scenery{*mall.scenery};
-  struct mark {
+  struct low_shape {
     std::vector<vec3<double>> corners;
     bool level;
   };
-  std::vector<mark> marks;
+  std::vector<low_shape> marks;
+  std::vector<low_shape> flat;                                                 // whatever lies level on the ground, a mark or not, as a slab would
   for(auto const &piece : scenery.pieces) {
     auto const &model{scenery.models[piece.model]};
-    if(!model.name.starts_with("marks_")) continue;
+    auto const marking{model.name.starts_with("marks_")};
+    require(!marking || model.boxes.empty(), "a mark on the snow stops what meets it");
     for(auto const &shape : model.shapes) {
-      auto const &face{std::get<resources::polygon>(shape)};
-      mark found{.corners{}, .level = std::ranges::all_of(face.vertices, [&](auto const &vertex){return vertex.z == face.vertices[0].z;})};
-      for(auto const &vertex : face.vertices) {
+      auto const *const face{std::get_if<resources::polygon>(&shape)};
+      require(face || !marking, "a mark on the snow isn't a polygon");
+      if(!face) continue;
+      low_shape found{.corners{}, .level = std::ranges::all_of(face->vertices, [&](auto const &vertex){return vertex.z == face->vertices[0].z;})};
+      for(auto const &vertex : face->vertices) {
         found.corners.emplace_back(piece.position.x + vertex.x * 2.0, piece.position.y + vertex.y * 2.0, piece.position.z + vertex.z * 2.0);
-        require(found.corners.back().z < on_foot_height, "a mark on the snow stands in a walking pilot's view");
+        require(!marking || found.corners.back().z < on_foot_height, "a mark on the snow stands in a walking pilot's view");
       }
-      marks.push_back(std::move(found));
+      if(found.level && found.corners[0].z < 200) flat.push_back(found);       // under the cars' bodies
+      if(marking) marks.push_back(std::move(found));
     }
   }
-  require(marks.size() > 1'000 && std::ranges::any_of(marks, [](mark const &each){return !each.level;}), "the car parks have no marks or no ploughed edges");
+  require(marks.size() > 1'000 && std::ranges::any_of(marks, [](low_shape const &each){return !each.level;}), "the car parks have no marks or no ploughed edges");
   auto runway{mall.objects | std::views::filter([](auto const &object){
     return object.type == world::object_type::runway_end || object.type == world::object_type::runway_end_1 || object.type == world::object_type::runway_piece;
   })};
@@ -453,12 +458,14 @@ void car_park_checks() {
   auto const middle{runway.front().position.y};
   for(auto const &each : marks) {
     for(auto const &corner : each.corners) {
-      // flat ones up to its sides, and ploughed snow not within 15 of the real mall's metres of its middle
-      if(corner.x > west - 25'000 && corner.x < east + 25'000) require(std::abs(corner.y - middle) > (each.level ? 7'500 : 24'000), "a mark lies on the runway, or snow is ploughed up beside it");
+      // flat ones up to its sides, and ploughed snow not within 15 of the real mall's metres of its middle; a piece's position is its west end
+      if(corner.x > west - 25'000 && corner.x < east + 32'768 + 25'000) {
+        require(std::abs(corner.y - middle) > (each.level ? 7'500 : 24'000), "a mark lies on the runway, or snow is ploughed up beside it");
+      }
     }
   }
   auto covered{[&](double const x, double const y){
-    return std::ranges::any_of(marks, [&](mark const &each){
+    return std::ranges::any_of(flat, [&](low_shape const &each){
       bool left{false};
       bool right{false};
       for(size_t i{0}; i != each.corners.size(); ++i) {
@@ -469,8 +476,8 @@ void car_park_checks() {
       return left != right;
     });
   }};
-  // the west car park, and the north one between the runway and the shops
-  struct {double west, south, east, north;} const car_parks[]{{640'000, 1'180'000, 760'000, 1'330'000}, {800'000, 1'580'000, 1'100'000, 1'615'000}};
+  // within the west car park, and the north one between the runway and the shops
+  struct {double west, south, east, north;} const car_parks[]{{649'200, 1'184'000, 689'200, 1'312'000}, {800'000, 1'580'000, 1'100'000, 1'615'000}};
   for(auto const &park : car_parks) {
     unsigned int marked{0};
     for(unsigned int row{0}; row != 40; ++row) {
@@ -478,7 +485,7 @@ void car_park_checks() {
         marked += covered(std::lerp(park.west, park.east, (column + 0.5) / 40), std::lerp(park.south, park.north, (row + 0.5) / 40)) ? 1 : 0;
       }
     }
-    require(marked > 1'600 / 20 && marked < 1'600 * 3 / 10, "a car park isn't marked, or isn't bare snow");
+    require(marked > 1'600 * 15 / 100 && marked < 1'600 * 35 / 100, "a car park isn't marked, or isn't bare snow");
   }
 }
 

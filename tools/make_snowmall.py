@@ -91,7 +91,7 @@ PAVILIONS = {'pavilion': ([(-20, -85), (-20, -66), (7, -66), (7, -85)], 11), 'ca
              'canopy_east': ([(52, 47), (64, 47), (64, 66), (52, 66)], 13)}
 # The paths swept down the walkways between the shops; car parks; and roads. The paths and roads are given by their middle lines and widths, all in metres.
 PATHS = [([(-14.5, 118), (-14.5, -66)], 9), ([(0, -85), (0, -150), (18, -170), (34, -182), (50, -203), (64, -200), (84, -215)], 9), ([(57.5, 112), (57.5, -70)], 8),
-         ([(104, 112), (104, -152)], 4.5), ([(-126, 114.5), (20, 114.5), (30, 110.5), (104, 110)], 5), ([(-66, 59), (62, 58.5), (68, 54.5), (104, 54.5)], 8),
+         ([(104, 112), (104, -152)], 4.5), ([(-126, 114.5), (20, 114.5), (30, 110.5), (104, 110)], 5), ([(-72, 61), (62, 58.5), (68, 54.5), (104, 54.5)], 8),
          ([(-8, 5), (104, 3.5)], 7), ([(-85, -74), (104, -73)], 8), ([(-85, -74), (-85, -42), (-74, -32), (-74, 60)], 8), ([(-126, 45), (-74, 45)], 6), ([(-125.5, 45), (-125.5, 114)], 3.5),
          ([(64, -200), (52, -214), (24, -246)], 9)]
 CAR_PARKS = {
@@ -315,11 +315,11 @@ class Site:
         for corners in level(points, self.PIECE, z):
             self.polygon(group, colour, corners, far=far, front=(0, 0, 1))
 
-    def mark(self, colour, points, first, last):
-        """Something on the snow, in metres but for its heights, seen from above, or from both sides if it isn't level: in the models round it from the
-        `first` to the `last` of those that MARKS parts."""
+    def mark(self, colour, points, first, last, by):
+        """Something on the snow, in metres but for its heights, seen from above, or from both sides if it isn't level: in the models round `by` from the
+        `first` to the `last` of those that MARKS parts. What stands for it from further off has the same `by`, and so takes its place as it goes."""
         points = [(x * SCALE, y * SCALE, z) for x, y, z in points]
-        key = tuple(math.floor(sum(p[axis] for p in points) / len(points) / self.CELL) for axis in (0, 1))
+        key = tuple(math.floor(axis * SCALE / self.CELL) for axis in by)
         if key not in self.marks:
             name = f'marks_{key[0]}_{key[1]}'.replace('-', 'm')
             self.marks[key] = [kit.Model(name + end, f'marks on the snow{how}') for end, how in
@@ -342,14 +342,13 @@ class Site:
                 near.far(far, FAR_FRONTS)
             self.scenery.models[near.name] = near
             self.scenery.place(near.name, (0, 0, 0))
-        for models in self.marks.values():
-            plainer = None
-            for model, distance in reversed(list(zip(models, (*MARKS, None)))):
-                if model.shapes:
-                    if plainer:
-                        model.far(plainer, distance)
-                    self.scenery.models[model.name] = plainer = model
-            self.scenery.place(plainer.name, (0, 0, 0))
+        for key, models in self.marks.items():
+            assert all(model.shapes for model in models), key     # One with none would leave those before it drawn from any distance.
+            for model, plainer, distance in reversed(list(zip(models, models[1:] + [None], (*MARKS, None)))):
+                if plainer:
+                    model.far(plainer, distance)
+                self.scenery.models[model.name] = model
+            self.scenery.place(models[0].name, (0, 0, 0))
         return self.scenery
 
 
@@ -669,11 +668,11 @@ def store_signs(site):
 
 
 def swept_paths(site):
-    """The walkways' paving: swept down their middles, with ragged edges, and all of it under the roofs, where it is dry. Snow lies on it in ragged patches,
-    and on either side the bare ground is the snow."""
+    """The paths swept down the middles of the walkways, with ragged edges and patches of snow left on them, and the dry paving under the roofs. On either
+    side of them is the bare ground, which is the snow."""
     roofs = [[corner(p[axis] for p in outline) for corner in (min, max) for axis in (0, 1)] for outline, _ in PAVILIONS.values()]
     for x0, y0, x1, y1 in roofs:
-        site.mark(LIGHT_GREY, [(x0, y0, 0.3), (x1, y0, 0.3), (x1, y1, 0.3), (x0, y1, 0.3)], 0, 3)
+        site.mark(LIGHT_GREY, [(x0, y0, 0.3), (x1, y0, 0.3), (x1, y1, 0.3), (x0, y1, 0.3)], 0, 3, ((x0 + x1) / 2, (y0 + y1) / 2))
     walls = [inset(b[0], INSET) for b in BUILDINGS.values()]
     for number, (points, wide) in enumerate(PATHS):
         for leg, (a, b) in enumerate(zip(points, points[1:])):
@@ -684,21 +683,28 @@ def swept_paths(site):
             def at(u, v):
                 return (a[0] + along[0] * u - along[1] * v, a[1] + along[1] * u + along[0] * v)
 
+            def pair(part):
+                """The middle of the two parts of the path, one drawn for both from afar, that a part of it is in."""
+                return at(length * (part // 2 * 2 + 1) / parts, 0)
+
             def edges(part):
                 """The path's two sides at the end of a part of it."""
                 u = length * part / parts + (-wide * 0.2 if part == 0 else wide * 0.2 if part == parts else 0)
                 return [(*at(u, side * wide / 2 * (0.75 + 0.5 * scatter(number, leg, part, side + 1))), 0.3) for side in (-1, 1)]
             for part in range(parts):
-                assert not inside_any(walls, *at(length * (part + 0.5) / parts, 0)), (number, leg, part)
                 (p, q), (r, s) = edges(part), edges(part + 1)
-                site.mark(LIGHT_GREY, [p, r, s, q], 0, 1)
+                for t in (0, 0.25, 0.5, 0.75, 1):
+                    for m, n in ((p, r), (q, s)):
+                        assert not inside_any(walls, m[0] + (n[0] - m[0]) * t, m[1] + (n[1] - m[1]) * t), (number, leg, part)
+                site.mark(LIGHT_GREY, [p, r, s, q], 0, 1, pair(part))
                 if part % 2 == 0:
                     r, s = edges(part + 2)
-                    site.mark(LIGHT_GREY, [p, r, s, q], 2, 3)
+                    site.mark(LIGHT_GREY, [p, r, s, q], 2, 3, pair(part))
             for patch in range(int(length // 5)):
                 def share(which, key=(number, leg, patch)):
                     return scatter(*key, which + 50)
-                x, y = at((patch + share(0)) * length / (length // 5), wide * (share(1) - 0.5))
+                along_it = (patch + share(0)) / (length // 5)
+                x, y = at(length * along_it, wide * (share(1) - 0.5))
                 long, across, lean = 1.2 + 2.2 * share(3), 0.6 + 1.2 * share(4), math.pi * share(5)
                 ring = []
                 for corner in range(7):   # On an ellipse, each moved along it, so that the patch is ragged but convex.
@@ -706,60 +712,80 @@ def swept_paths(site):
                     u, v = long * math.cos(angle), across * math.sin(angle)
                     ring.append((x + u * math.cos(lean) - v * math.sin(lean), y + u * math.sin(lean) + v * math.cos(lean), 0.4))
                 west, south, east, north = (corner(p[axis] for p in ring) for corner in (min, max) for axis in (0, 1))
-                if not any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs):
-                    site.mark(WHITE, ring, 0, 2 if long > 2.2 else 1)
+                if not any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs) and not any(
+                        inside_any(walls, px, py) for px, py, _ in ring):
+                    site.mark(WHITE, ring, 0, 2 if long > 2.2 else 1, pair(int(along_it * parts)))
 
 
 def car_park_marks(site):
     """What marks the car parks on the bare snow, all of it flat: a line at the head of each row of bays and between the bays, scraped down to the paler snow,
-    and tyre tracks down the aisle before each row and into the bays that cars stand in or have left. They lie at one height for each colour, so that none
-    flickers against another."""
-    def flat(colour, corners, z, first, last):
-        site.mark(colour, [(*corner, z) for corner in corners], first, last)
+    and tyre tracks down the aisle before each row and into the bays that cars stand in or have left, each only as far as the car park is bare and goes on.
+    They lie at one height for each colour, so that none flickers against another."""
+    buildings = [b[0] for b in BUILDINGS.values()]
     for number, row, y, clear in bays():
-        runs = [[clear[0]]]
-        for bay, x in clear[1:]:
-            if bay == runs[-1][-1][0] + 1:
-                runs[-1].append((bay, x))
-            else:
-                runs.append([(bay, x)])
-        for run in runs:
-            def aisle(at):
-                """Where the middle of the tracks down the aisle is as they pass a bay's west side."""
-                return y - 6.5 + 1.6 * (scatter(number, row, at, 31) - 0.5)
-            for first in range(0, len(run), 10):      # In lengths of ten bays, whose ends the next one shares.
-                last = min(first + 10, len(run))
-                x0, x1 = run[first][1] - BAY / 2, run[last - 1][1] + BAY / 2
-                a, b = aisle(run[first][0]), aisle(run[last - 1][0] + 1)
-                flat(SHADE, [(x0, y + 2.7), (x1, y + 2.7), (x1, y + 3.1), (x0, y + 3.1)], 0.4, 0, 2)
+        outline = list(CAR_PARKS.values())[number]
+
+        def bare(corners):
+            """Whether these are all in the car park, and not on the runway or a road, or in a building."""
+            return all(inside_any([outline], *at) and not runway(*at) and not near_road(*at, 0) and not inside_any(buildings, *at) for at in corners)
+
+        def aisle(bay):
+            """Where the middle of the tracks down the aisle is as they pass a bay's west side."""
+            return y - 5.7 + scatter(number, row, bay, 31) - 0.5
+
+        def runs(its, wanted, most=len(clear)):
+            """The bays that are wanted, in runs without a gap, of so many at most."""
+            result = []
+            for bay, x in its:
+                if wanted(x):
+                    if not result or bay != result[-1][-1][0] + 1 or len(result[-1]) == most:
+                        result.append([])
+                    result[-1].append((bay, x))
+            return result
+        for run in runs(clear, lambda x: True, 10):   # In lengths of ten bays, whose ends the next one shares.
+            middle = ((run[0][1] + run[-1][1]) / 2, y)
+
+            def flat(colour, corners, z, first, last):
+                site.mark(colour, [(*corner, z) for corner in corners], first, last, middle)
+
+            def around(low, high):
+                return lambda x: bare([(x + side, y + v) for side in (-BAY / 2, BAY / 2) for v in (low, high)])
+            tracks = runs(run, around(-7.6, -3.8))
+            for its in tracks:
+                x0, x1, a, b = its[0][1] - BAY / 2, its[-1][1] + BAY / 2, aisle(its[0][0]), aisle(its[-1][0] + 1)
                 for side in (-0.95, 0.95):            # Pressed snow, worn through to the slush in the middle, which shows from as far as the car park does.
                     for colour, half, z, furthest in ((SHADE, 0.45, 0.4, 0), (TRACK, 0.22, 0.5, 3)):
                         flat(colour, [(x0, a + side - half), (x1, b + side - half), (x1, b + side + half), (x0, a + side + half)], z, 0, furthest)
-            for bay, x in [(run[0][0] - 1, run[0][1] - BAY), *run]:
-                middle = x + BAY / 2
-                flat(SHADE, [(middle - 0.15, y - 2.6), (middle + 0.15, y - 2.6), (middle + 0.15, y + 2.7), (middle - 0.15, y + 2.7)], 0.4, 0, 1)
+            for its in runs(run, around(-2.6, 3.1)):
+                x0, x1 = its[0][1] - BAY / 2, its[-1][1] + BAY / 2
+                flat(SHADE, [(x0, y + 2.7), (x1, y + 2.7), (x1, y + 3.1), (x0, y + 3.1)], 0.4, 0, 2 if tracks else 3)
+                for line in range(len(its) + 1):
+                    x = x0 + line * BAY
+                    flat(SHADE, [(x - 0.15, y - 2.6), (x + 0.15, y - 2.6), (x + 0.15, y + 2.7), (x - 0.15, y + 2.7)], 0.4, 0, 1)
             for bay, x in run:
-                if parked(number, row, bay) or scatter(number, row, bay, 33) < 0.15:
-                    turn = 2.6 if scatter(number, row, bay, 34) < 0.5 else -2.6
+                turn = 2.6 if scatter(number, row, bay, 34) < 0.5 else -2.6
+                if (parked(number, row, bay) or scatter(number, row, bay, 33) < 0.15) and bare(
+                        [(x - 1, y - 1), (x + 1, y - 1), (x + turn - 1.1, y - 5.9), (x + turn + 1.1, y - 5.9)]):
                     for side in (-0.75, 0.75):
-                        flat(SHADE, [(x + side - 0.25, y - 4.2), (x + side + 0.25, y - 4.2), (x + side + 0.25, y - 1), (x + side - 0.25, y - 1)], 0.4, 0, 0)
-                        flat(SHADE, [(x + side + turn - 0.35, y - 6.6), (x + side + turn + 0.35, y - 6.6), (x + side + 0.25, y - 4.2),
-                                     (x + side - 0.25, y - 4.2)], 0.4, 0, 0)
+                        flat(SHADE, [(x + side - 0.25, y - 4), (x + side + 0.25, y - 4), (x + side + 0.25, y - 1), (x + side - 0.25, y - 1)], 0.4, 0, 0)
+                        flat(SHADE, [(x + side + turn - 0.35, y - 5.9), (x + side + turn + 0.35, y - 5.9), (x + side + 0.25, y - 4),
+                                     (x + side - 0.25, y - 4)], 0.4, 0, 0)
 
 
 def ploughed_edges(site):
-    """Snow ploughed up along the car parks' edges, in ragged low banks that stop nothing, but where a road, the runway or a building is, or another car
-    park goes on."""
+    """Snow ploughed up along the car parks' edges, in ragged low banks that stop nothing, their sides to the car park in the shade: but where a road, the
+    runway or a building is, or another car park goes on."""
     buildings = [b[0] for b in BUILDINGS.values()]
     for number, points in enumerate(CAR_PARKS.values()):
         others = [other for other in CAR_PARKS.values() if other is not points]
+        points = points if area(points) > 0 else points[::-1]            # Anticlockwise, so that the car park is on every edge's left.
         for edge, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
             length = math.dist(a, b)
             along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
             parts = max(1, round(length / 9))
 
-            def at(u, v, z):
-                return (a[0] + along[0] * u - along[1] * v, a[1] + along[1] * u + along[0] * v, z)
+            def at(u, v):
+                return (a[0] + along[0] * u - along[1] * v, a[1] + along[1] * u + along[0] * v)
 
             def bank(part):
                 """The bank at the end of a part of the edge: how far along it that is, where the bank's middle is off it, how wide it is to each side, and how high."""
@@ -767,30 +793,31 @@ def ploughed_edges(site):
                 return (length * part / parts, 0 if end else 0.8 * (scatter(number, edge, part, 41) - 0.5), 0.5 + 0.6 * scatter(number, edge, part, 42),
                         BANK * (0.55 + 0.45 * scatter(number, edge, part, 43)))
 
-            def sides(part, end, first, last):
-                (u0, m0, w0, h0), (u1, m1, w1, h1) = bank(part), bank(end)
-                for side, colour in ((-1, WHITE), (1, SHADE)):
-                    site.mark(colour, [at(u0, m0 + side * w0, 0), at(u1, m1 + side * w1, 0), at(u1, m1, h1), at(u0, m0, h0)], first, last)
-
             def clear(part):
-                """Whether snow is ploughed up along a part of the edge."""
-                (x0, y0), (x, y), (x1, y1) = (at(length * (part + share) / parts, 0, 0)[:2] for share in (0, 0.5, 1))
-                return part < parts and not (runway(x0, y0, 2) or runway(x1, y1, 2) or near_road(x, y, 2) or inside_any(buildings, x, y, 2)
-                                             or inside_any(others, x, y, 1) or scatter(number, edge, part, 44) < 0.12)
-            shaded = 0                    # As far along the edge as the banks from afar reach.
-            for part in range(parts):
+                """Whether snow is ploughed up along a part of the edge: not where any of it, as wide as a bank gets, would be on something else."""
+                return part < parts and scatter(number, edge, part, 44) >= 0.12 and not any(
+                    runway(x, y) or near_road(x, y, 0.5) or inside_any(buildings, x, y, 0.5) or inside_any(others, x, y)
+                    for x, y in (at(length * (part + share / 4) / parts, side) for share in range(5) for side in (-1.5, 0, 1.5)))
+            part = 0
+            while part < parts:
                 if not clear(part):
+                    part += 1
                     continue
-                sides(part, part + 1, 0, 1)
-                if part >= shaded:        # From afar, over up to three parts at a time, and from far off its shade alone.
-                    shaded = next(end for end in range(part + 1, part + 4) if end == part + 3 or not clear(end))
-                    sides(part, shaded, 2, 2)
-                    (u0, m0, w0, _), (u1, m1, w1, _) = bank(part), bank(shaded)
-                    site.mark(SHADE, [at(u0, m0 - w0, 0.4), at(u1, m1 - w1, 0.4), at(u1, m1 + w1, 0.4), at(u0, m0 + w0, 0.4)], 3, 3)
+                # Up to three parts at a time are one bank from afar, and from far off its shade alone.
+                end = next(end for end in range(part + 1, part + 4) if end == part + 3 or not clear(end))
+                middle = at(length * (part + end) / 2 / parts, 0)
+                for first, last, nearest, furthest in (*((each, each + 1, 0, 1) for each in range(part, end)), (part, end, 2, 2)):
+                    (u0, m0, w0, h0), (u1, m1, w1, h1) = bank(first), bank(last)
+                    for side, colour in ((-1, WHITE), (1, SHADE)):
+                        site.mark(colour, [(*at(u0, m0 + side * w0), 0), (*at(u1, m1 + side * w1), 0), (*at(u1, m1), h1), (*at(u0, m0), h0)],
+                                  nearest, furthest, middle)
+                (u0, m0, w0, _), (u1, m1, w1, _) = bank(part), bank(end)
+                site.mark(SHADE, [(*at(u0, m0 - w0), 0.4), (*at(u1, m1 - w1), 0.4), (*at(u1, m1 + w1), 0.4), (*at(u0, m0 + w0), 0.4)], 3, 3, middle)
+                part = end
 
 
 def grounds(site):
-    """Paving under its dusting of snow, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
+    """What lies on the bare snow: the swept paths, the car parks' marks and the snow ploughed up round them, and the roads, over the rest."""
     swept_paths(site)
     car_park_marks(site)
     ploughed_edges(site)
@@ -1289,7 +1316,7 @@ def provenance(contents):
 
 
 def draw_map(path):
-    """The mall from above, north up: buildings, paving, car parks, roads and the runway, with the big stores' names."""
+    """The mall from above, north up: buildings, car parks, swept paths, roads and the runway, with the big stores' names."""
     from PIL import Image, ImageDraw
     scale, (left, right, bottom, top) = 2, (-255, 395, -580, 290)
     image = Image.new('RGB', ((right - left) * scale, (top - bottom) * scale), (236, 240, 246))
