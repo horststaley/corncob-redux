@@ -611,6 +611,7 @@ struct steered_walk {
   bool by_key{false};
   bool by_tilt{false};
   bool looking_around{false};                                                  // By Ctrl.
+  double dragged_up{0};                                                        // By a finger, in degrees.
   ios::walking_drag drag{};                                                    // Of the next frame, and still held in those after it.
 
   steered_walk(made_up_device made, resources::geometry_bank const &geometry, world::theatre const &around = {}) : device{std::move(made)}, walk{geometry, around} {
@@ -637,6 +638,7 @@ struct steered_walk {
       what = steering.took(what, seconds, walk.walked_freely());
       by_key = by_key || what.by_key;
       by_tilt = by_tilt || what.by_tilt;
+      dragged_up += what.dragged.up;
       turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
     }
     return turned - from;
@@ -941,6 +943,31 @@ void key_checks() {
     falling.hold_for(1 / 60.0, 0, 40, up);
     falling.hold_for(0.5, 0, 40);
     require(std::abs(falling.view() - high) < 1.1, std::format("a swing left a view raised by {:+.1f} degrees at {:+.1f}", high, falling.view()));
+    // Before the hold has settled too, tipping the device past its zone ends the swing, and a hold within that doesn't. A finger
+    // looks up or down only once the swing it ends, and what is left of the tumble, are over, and is told of so.
+    for(double const back : {25.0, 37.0, 43.0, 55.0}) {
+      steered_walk swinging{duo(TILT_LANDSCAPE_RIGHT), geometry};
+      swinging.walk.start_in_aircraft({0, 0, 720}, {});
+      swinging.walk.relocate({.title{}, .position{0, 0, 200'000}});
+      swinging.walk.press(game::action::eject);
+      swinging.walk.press(game::action::parachute);
+      swinging.device.start(0, 40);
+      swinging.device.frame(held(0, 40), {.flying{true}, .stepped_out{true}});
+      swinging.hold_for(1, 0, 40);
+      require(swinging.walk.pilot().swing_frames > 0, "the pilot doesn't swing below a parachute just opened");
+      swinging.hold_for(0.5, 0, back);
+      bool const tipped{std::abs(back - 40) > ios::look_zone};
+      require((swinging.walk.pilot().swing_frames == 0) == tipped, std::format("held {:.0f} degrees back, 40 as the pilot stepped out, the swing {}", back, tipped ? "goes on" : "ends"));
+      if(tipped) continue;
+      swinging.drag = {.by{.up{30}}, .held{true}};
+      swinging.hold_for(1.0 / 60, 0, back);
+      require(swinging.walk.pilot().swing_frames == 0 && swinging.dragged_up == 0, std::format("a drag in a swing is said to look {:+.1f} up", swinging.dragged_up));
+      for(int wait{0}; wait != 100 && swinging.walk.pilot().tumble.y != 0; ++wait) swinging.hold_for(0.1, 0, back);
+      double const level{swinging.view()};
+      swinging.drag = {.by{.up{10}}, .held{true}};
+      swinging.hold_for(0.1, 0, back);
+      require(std::abs(swinging.dragged_up - 10) < 0.01 && std::abs(swinging.view() - level - 10) < 0.05, std::format("after the swing a drag of 10 up looked {:+.1f}", swinging.view() - level));
+    }
     // With tilt off the swing brings that view level, where the tilt then leaves it rather than raise it at once, whether the
     // key raised it before tilt was turned off or after.
     auto const flat{[](double){return held(0, 40);}};
@@ -1096,6 +1123,22 @@ void middle_checks() {
     pilot.hold_for(0.5, 0, 40);
     require(pilot.device.last().starts_with("event=middle"), "the hold after a time without readings never settles");
   }
+  // Nor does a sensor that has stopped, and gives its last sample again, whatever comes after it.
+  {
+    stepped_out pilot{10, geometry};
+    pilot.hold_for(1, 0, 40);
+    ios::motion_sample const last{ios::as_measured(held(0, 40), pilot.device.screen.orientation, pilot.device.quarters), pilot.device.now - pilot.device.behind};
+    for(int frame{0}; frame != 60 * 6; ++frame) {
+      pilot.device.now += 1.0 / 60;
+      static_cast<void>(pilot.device.centre.read(last, pilot.device.screen, 1, pilot.device.now));
+      pilot.device.centre.shown({.flying{true}}, pilot.device.now);
+      require(pilot.device.centre.take_notes().empty(), "the same sample over and over settles the view");
+    }
+    auto const after{watch(pilot, 4.8, steady(60))};
+    require(after.off < 0.01 && !pilot.device.last().starts_with("event=middle"), "a sensor that had stopped counts towards the hold's settling");
+    pilot.hold_for(0.5, 0, 60);
+    require(pilot.device.last().starts_with("event=middle"), "the hold never settles after the sensor had stopped");
+  }
   // In an aircraft there is no middle; and a phone that passes its middle while paused is no nearer it afterwards.
   {
     auto aboard{phone(TILT_LANDSCAPE_RIGHT)};
@@ -1135,7 +1178,9 @@ void drag_checks() {
     pilot.hold_for(3, flat, {}, false, 0, sensitivity);
     require(std::abs(pilot.view() - 20) < 0.05, std::format("{}, the view a finger left at 20 is at {:+.2f}", with, pilot.view()));
     pilot.drag = {.by{.up{500}}, .held{true}};
+    pilot.dragged_up = 0;
     pilot.hold_for(0.1, flat, {}, false, 0, sensitivity);
+    require(std::abs(pilot.dragged_up - 67.89) < 0.06, std::format("{}, a drag from 20 past the limit is said to look {:+.2f} up", with, pilot.dragged_up));
     pilot.drag = {.by{.up{-10}}, .held{true}};
     pilot.hold_for(0.1, flat, {}, false, 0, sensitivity);
     require(std::abs(pilot.view() - 77.89) < 0.05, std::format("{}, a finger back from the limit left the view at {:+.2f}", with, pilot.view()));

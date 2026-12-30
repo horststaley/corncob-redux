@@ -261,6 +261,7 @@ void pad::resize(double const across, double const down, menu_place const &clear
   height = down;
   area = clear;
   unseen();                                                                    // NEXT and the settings' buttons show elsewhere now.
+  let_go(now);                                                                 // Also of a button that is still under its finger.
   lay_out(now);
 }
 

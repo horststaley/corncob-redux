@@ -26,14 +26,18 @@ double view_of(game::person_state const &pilot) {
   return -std::bit_cast<int16_t>(pilot.attitude.pitch) / units_per_degree;
 }
 
-} // anonymous namespace
-
-double look_by_tilt(tilt_reading const &tilt) {
+// How far up the device tipped from the view's middle looks, whether or not the tilt looks yet.
+double look_from_middle(tilt_reading const &tilt) {
   /// tilt_walk_look has a zone of its own, the stick's, which this one is wider than
-  if(!tilt.looks) return 0;
   double constexpr wider{(look_zone - TILT_DEAD_ZONE_DEGREES) * std::numbers::pi / 180.0};
   double const pitch{tilt.deflection.pitch - tilt.middle};
   return std::clamp(tilt_walk_look(std::copysign(std::max(std::abs(pitch) - wider, 0.0), pitch), tilt.sensitivity), -look_limit, look_limit);
+}
+
+} // anonymous namespace
+
+double look_by_tilt(tilt_reading const &tilt) {
+  return tilt.looks ? look_from_middle(tilt) : 0;
 }
 
 int16_t walking_turn(double const degrees_per_second) {
@@ -51,15 +55,16 @@ int16_t walking_strafe(bool const left, bool const right) {
 
 void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double const raised) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity));
-  double const look{look_by_tilt(tilt)};
   if(pilot.swing_frames > 0) {
-    // Tilted forward or back past the dead zone, the stick moves enough to end the swing, as the original's does.
-    if(look != 0 && std::abs(input.stick.roll) < swing_ending) input.stick.pitch = static_cast<int16_t>(look > 0 ? swing_ending : -swing_ending);
+    // Tilted forward or back past the dead zone, the stick moves enough to end the swing, as the original's does; before the
+    // hold has settled too, from how the device was held at the centre.
+    double const tipped{look_from_middle(tilt)};
+    if(tipped != 0 && std::abs(input.stick.roll) < swing_ending) input.stick.pitch = static_cast<int16_t>(tipped > 0 ? swing_ending : -swing_ending);
     return;
   }
   // Ejected, the pilot tumbles until it dies away, as the original's does.
   if(pilot.tumble.y != 0) return;
-  input.look_pitch = static_cast<int16_t>(walking_pitch(look + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
+  input.look_pitch = static_cast<int16_t>(walking_pitch(look_by_tilt(tilt) + raised) - std::bit_cast<int16_t>(pilot.attitude.pitch));
 }
 
 walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &tilt, unsigned int const centres,
@@ -100,16 +105,21 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   // The session's heading grows turning left, and wraps at a whole turn: more than half of one at once, as after a frame that
   // took long, ends where the rest of it the other way does.
   input.look_yaw = static_cast<int16_t>(std::lround(std::remainder(-drag.by.right * units_per_degree, 65'536.0)));
+  // How far up the drag turns the view: no further than that goes, and not at all while the session moves it.
+  double looked_up{0};
   if(!thrown && (drag.held || drag.by.up != 0)) {
     if(tilt) {
       // A view the tilt is yet to hold, as after a centre, is to be level first.
       double const from{unheld && !moved ? look_by_tilt(*tilt) + raised : view_of(pilot)};
       before_drag = {raised, moved};
-      raised = std::clamp(from + drag.by.up, -look_limit, look_limit) - look_by_tilt(*tilt);
+      double const to{std::clamp(from + drag.by.up, -look_limit, look_limit)};
+      looked_up = to - from;
+      raised = to - look_by_tilt(*tilt);
       moved = false;
     } else {
       double const from{view_of(pilot)};
-      input.look_pitch = static_cast<int16_t>(std::lround((from - std::clamp(from + drag.by.up, -look_limit, look_limit)) * units_per_degree));
+      looked_up = std::clamp(from + drag.by.up, -look_limit, look_limit) - from;
+      input.look_pitch = static_cast<int16_t>(std::lround(-looked_up * units_per_degree));
       if(drag.by.up != 0) moved = true;                                        // Not by a finger at rest, or LEVEL wouldn't level it.
     }
   }
@@ -130,7 +140,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   if(pilot.swing_frames > 0 && (drag.by.right != 0 || drag.by.up != 0) && std::abs(input.stick.roll) < swing_ending) {
     input.stick.pitch = static_cast<int16_t>(drag.by.up < 0 ? -swing_ending : swing_ending);
   }
-  turned.dragged = drag.by;
+  turned.dragged = {.right{drag.by.right}, .up{looked_up}};
   if(keys.looking() && !thrown) {
     if(tilt) looked_from = look_by_tilt(*tilt);
     else looked_at = pitch;

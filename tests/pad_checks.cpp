@@ -572,20 +572,35 @@ void check_more() {
 }
 
 void check_new_layout() {
-  /// A button that moves from under its finger lets go, as when a phone unfolds
+  /// Another screen, as when a phone unfolds, lets go of every finger, also on a button that is still under it
   held_pad held{screens[3], scene_of(pad_context::walking)};
   held.down(1, of(control_id::pistol));
   held.pad.resize(screens[6].width, screens[6].height, screens[6].area(), held.now);
   check(held.pad.held_controls().none(), "a finger holds nothing once its button has moved away");
   auto const [x, y]{held.middle(of(control_id::pistol))};
   held.to(1, x, y);
-  check(held.holds(control_id::pistol), "until it is back on it");
+  check(!held.holds(control_id::pistol), "a finger from before the phone unfolded presses the button it slides onto");
   unsigned int const before{held.pad.layouts()};
   held.pad.resize(screens[6].width, screens[6].height, screens[6].area(), held.now);
   held.show(scene_of(pad_context::walking), held.now);
   check(held.pad.layouts() == before, "the same screen and scene aren't laid out again");
   held.show(scene_of(pad_context::menus), held.now);
   check(held.pad.held_controls().none() && held.notes.size() == 1, "the menu lets go of a flight's buttons");
+  for(auto const &[from, to] : {std::pair{4, 5}, {5, 4}}) {
+    for(auto const context : {pad_context::flight, pad_context::walking}) {
+      held_pad const laid{screens[from], scene_of(context)};
+      for(auto const &key : laid.pad.keys()) {
+        held_pad folding{screens[from], scene_of(context)};
+        auto const [x, y]{folding.middle(key.id)};
+        folding.down(1, key.id);
+        folding.pad.resize(screens[to].width, screens[to].height, screens[to].area(), folding.now);
+        std::string const name{ios::pad_name(key.id)};
+        check(folding.pad.held_controls().none() && !folding.pad.holding(key.id), name + " is held on as the phone folds or unfolds");
+        bool const popped{folding.pad.lift(1, x, y, folding.now, folding.now)};
+        check(!popped && folding.pad.take_taps().empty(), name + " taps as a finger from before the fold lifts");
+      }
+    }
+  }
 }
 
 void check_climbing() {

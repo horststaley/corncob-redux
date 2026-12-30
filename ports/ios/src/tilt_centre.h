@@ -125,8 +125,8 @@ private:
   // Adds to the reading how far the device swung since the last sample, since seconds before this one, and the tilt to a side
   // that makes with its deflection.
   void walk(tilt_reading &reading, motion_sample const &sample, double since, double now);
-  // Gives the reading the view's middle, settling it first.
-  void settle(tilt_reading &reading, double now);
+  // Gives the reading the view's middle, settling it first by a fresh sample.
+  void settle(tilt_reading &reading, bool fresh, double now);
   // Takes the centre due from the attitude held, in the axes of the screen as mounted.
   void take(tilt_vec3 const &held, tilt_screen const &screen);
   // A cause as a session's lines name it.

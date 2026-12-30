@@ -103,12 +103,13 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
   reading.kept = swing.swung;
 }
 
-void tilt_centre::settle(tilt_reading &reading, double const now) {
-  /// Only on foot, and not while paused, when the device may be anywhere
+void tilt_centre::settle(tilt_reading &reading, bool const fresh, double const now) {
+  /// Only on foot, and not while paused, when the device may be anywhere; and only by samples not seen before, as a sensor that
+  /// has stopped says nothing of the hold
   double const pitch{reading.deflection.pitch};
   if(!flying || aboard) {
     settling_since.reset();
-  } else if(!looks) {
+  } else if(!looks && fresh) {
     if(!settling_since || now - settling.back().at > settling_gap) {
       settling_since = now;
       settling.clear();
@@ -227,7 +228,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
   // The swing goes on through a short such time, by the rates at its ends.
   walk(reading, *sample, between, now);
-  settle(reading, now);
+  settle(reading, between > 0, now);
   return reading;
 }
 

@@ -14,6 +14,7 @@ std::vector<control> const walking_tilt{
   {tilt, "LOOK", "Or tip its top well towards you to look up, away to look down."},
 };
 control const level{button, "LEVEL", "Makes the way you hold the device now the middle of the tilt."};
+control const walking_level{button, "LEVEL", "Levels your view, and makes the way you hold the device now the middle of the tilt."};
 control const menu{button, "MENU", "Pauses, for the options and to end the sortie."};
 control const more{button, "MORE", "Opens and closes the rest of the buttons, below:"};
 
@@ -59,7 +60,7 @@ game::touch_words pad_words() {
   };
   words.walking.insert(words.walking.end(), walking_tilt.begin(), walking_tilt.end());
   words.walking.insert(words.walking.end(), {
-    level,
+    walking_level,
     {round, "FIRE", "The pistol, for as long as you hold it. Move that finger to aim."},
     {round, "JUMP", "Jumps."},
     {round, "PLANT", "Plants your charge. It is dim once you have none."},

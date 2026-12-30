@@ -162,9 +162,10 @@ it. Fast forward walks you faster, but turns you and looks about no faster.
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 5 that do
 nothing, up to the game's limit of nearly straight up or down. The view stays
-where it is while you hold the phone still, and comes back level, or to where
-the keys or a finger left it, when you bring the phone back to the middle. The
-sensitivity below scales the tilt's turn and look as it does the stick.
+where it is while you hold the phone still, and comes back level when you bring
+the phone back to the middle. Once the keys or a finger have moved the view, the
+tilt moves it on from there, by as much as you tip the phone from how you held it
+then. The sensitivity below scales the tilt's turn and look as it does the stick.
 
 That middle isn't how you held the phone at the moment you stepped out, with a
 thumb just pressing **EJECT**, but how you hold it once you have settled: the
@@ -335,7 +336,7 @@ do nothing, so a finger that only rests there doesn't turn you. A finger keeps t
 what it went down on: one that began on the picture presses no button it passes
 over, even one that comes up under it, and one that began on the stick or a button
 turns nothing. Only **FIRE**'s also turns and looks as it moves, and goes on firing.
-A second finger on the picture waits until the first has gone.
+While one finger drags, a second one on the picture does nothing.
 
 The tilt turns you while you drag, and the two add up. Up and down, the finger has
 the view while it drags; from there the tilt then moves it on, until **LEVEL**
@@ -470,7 +471,8 @@ sent either.
   that the right side pushed away is negative, and `lean_turn` and `swing_turn`,
   how far the pilot turned by the lean and by what the swing added to it, positive
   to the right; where a finger dragged the picture, `drag_turn` and `drag_look`, how
-  far it turned the pilot and the view, positive to the right and up; and, as `by`,
+  far it turned the pilot and the view, positive to the right and up, but for
+  looking past the view's limits or as the pilot tumbled or swung; and, as `by`,
   what has turned the pilot: `key`, `drag`, `tilt`, those of them that did with a `+`
   between, or `none`,
   but for the part of a second in which a walk ends; where a key or a finger turned
