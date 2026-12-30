@@ -1352,7 +1352,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
         turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around,
-                                  {.by{s.drag_waiting}, .held{held.drag.held}});
+                                  {.by{s.drag_waiting}, .held{held.drag.held}, .levels{held.drag.levels}});
         if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }
       input.weapons.gun = input.weapons.gun || held.gun;

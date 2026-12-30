@@ -648,6 +648,17 @@ void check_on_foot(std::filesystem::path const &within) {
     static_cast<void>(run.pad.lift(1, 400, 142, run.phone.now, run.phone.now));
     steps(70);
     check(run.session_text().contains(" drag_turn=0.0 drag_look=10.2 by=none"), "a finger that looked up is said to turn the pilot, or isn't recorded" + with);
+    // LEVEL levels that view: from there a finger finds all the way down, and no more.
+    run.tap({pad_button::recentre});
+    steps(3);
+    run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 86, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 380, run.phone.now, run.phone.now);
+    steps(1);
+    check(std::abs(run.phone.frame.dragged - 87.89) < 0.1, std::format("after LEVEL a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
+    static_cast<void>(run.pad.lift(1, 400, 380, run.phone.now, run.phone.now));
+    run.tap({pad_button::recentre});
+    steps(3);
     // The keys of a hardware keyboard, alone and with a finger.
     run.phone.keyboard_connected = true;
     double const by_keys{heading()};

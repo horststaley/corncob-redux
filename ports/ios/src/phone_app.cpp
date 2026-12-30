@@ -401,6 +401,7 @@ void phone_app::act_on(pad_tap const tap) {
     break;
   case pad_button::recentre:
     centre.level(system.long_time());
+    ++levels;
     break;
   case pad_button::keyboard:
     system.show_keyboard(!system.typing());
@@ -465,7 +466,7 @@ bool phone_app::advance() {
   held.throttle = slid.throttle;
   held.brakes = slid.brakes;
   held.slid_rudder = slid.rudder;
-  held.drag = {.by{slid.view}, .held{slid.dragging}};
+  held.drag = {.by{slid.view}, .held{slid.dragging}, .levels{levels}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
   held.centres = centre.taken();

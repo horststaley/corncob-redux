@@ -68,17 +68,19 @@ struct walking_turned {
   view_drag dragged{};                                                         // How far a finger turned the view, in degrees.
 };
 
-// What a finger on the picture asks of the view in a frame: how far to turn it, and whether it drags still.
+// What fingers ask of the view in a frame: how far to turn it, whether one drags it still, and how often LEVEL was pressed by then.
 struct walking_drag {
   view_drag by{};
   bool held{false};
+  unsigned int levels{0};
 };
 
 // On foot, the keys held, a finger's drag and the tilt together. The drag turns the pilot by as much as it asks, besides what the
 // tilt turns them. Up and down it moves the view on from where it is; the tilt holds still for as long as the finger drags,
 // and from then on adds only its change since. While a key turns the pilot, and for a moment after, the tilt
 // doesn't. A key that looks up or down moves the view on from where it is, and the tilt then holds it from there,
-// until the next centre, which LEVEL takes too, levels it again.
+// until the next centre, which LEVEL takes too, levels it again. Where no tilt holds the view, LEVEL itself levels one that a
+// finger looked up or down, and leaves one that only keys or a stick moved.
 class walking_steering {
 public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
@@ -103,6 +105,12 @@ private:
   double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
   unsigned int centre{0};                                                      // The centres taken when those were last so.
   std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
+  struct by_finger {
+    bool looked{false};                                                        // Whether a finger has looked up or down since LEVEL,
+    unsigned int levels{0};                                                    // pressed so often by then.
+  };
+  by_finger finger;
+  by_finger finger_next;                                                       // The same once this frame has taken time.
 };
 
 // When to show the line that says how to turn on foot: on the first few walks, until the player has turned by either

@@ -154,10 +154,10 @@ A view the keys raised or lowered stays so, and the tilt moves
 it from there, until **LEVEL** or the next centre levels it. What the keys do to
 it as you tumble after ejecting, or swing below the parachute, the tilt undoes
 once that is over; with no tilt to walk you, the view stays where that left it.
-With tilt off or a controller connected, **LEVEL** leaves the view where the keys,
-a finger or the stick put it. Once the tilt walks you again, it goes on from there if a key
-or a finger has moved the view since the last centre, tumble or swing, and otherwise levels
-it. Fast forward walks you faster, but turns you and looks about no faster.
+With tilt off or a controller connected, **LEVEL** levels a view that a finger has
+dragged up or down, and leaves one that only the keys or the stick have moved.
+Once the tilt walks you again, it goes on from there if a key or a finger has moved
+the view since the last centre, tumble or swing, and otherwise levels it. Fast forward walks you faster, but turns you and looks about no faster.
 
 Tilting the top towards you looks up and away from you looks down, as far as
 you hold it: 2 degrees of view for each degree of tilt beyond the 5 that do
@@ -319,7 +319,7 @@ right, and the rest is the same row along the top:
 | PLANT | above FIRE | plants the charge you carry, and is dim once you have none |
 | BOOM | above PLANT | detonates the charge; there only while one you planted waits |
 | DROP | up and left of FIRE | drops through what you stand on while held; there only while you stand on something |
-| LEVEL | top left | recentres the tilt, which levels the view; with tilt off or a controller connected, the view stays |
+| LEVEL | top left | recentres the tilt, which levels the view; with tilt off or a controller connected, it levels a view that a finger has dragged up or down |
 | VIEW | top right | your own eyes or the camera behind you |
 | MENU | top right | the game's menu, which pauses |
 | FAST | top, middle | fast forward while held: you walk quicker, but turn and look no faster |

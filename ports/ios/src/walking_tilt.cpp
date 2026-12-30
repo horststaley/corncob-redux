@@ -105,9 +105,15 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   // The session's heading grows turning left, and wraps at a whole turn: more than half of one at once, as after a frame that
   // took long, ends where the rest of it the other way does.
   input.look_yaw = static_cast<int16_t>(std::lround(std::remainder(-drag.by.right * units_per_degree, 65'536.0)));
+  // Where a tilt holds the view, the centre that LEVEL takes levels it. Looking around, LEVEL waits.
+  unsigned int const levels{looking_around ? finger.levels : asked.levels};
+  bool const levelled{levels != finger.levels};
+  bool const straight{levelled && finger.looked && !tilt && !thrown};
+  if(straight) moved = false;
+  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || drag.by.up != 0)}, .levels{levels}};
   // How far up the drag turns the view: no further than that goes, and not at all while the session moves it.
   double looked_up{0};
-  if(!thrown && (drag.held || drag.by.up != 0)) {
+  if(!thrown && (drag.held || drag.by.up != 0 || straight)) {
     if(tilt) {
       // A view the tilt is yet to hold, as after a centre, is to be level first.
       double const from{unheld && !moved ? look_by_tilt(*tilt) + raised : view_of(pilot)};
@@ -117,9 +123,10 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
       raised = to - look_by_tilt(*tilt);
       moved = false;
     } else {
-      double const from{view_of(pilot)};
-      looked_up = std::clamp(from + drag.by.up, -look_limit, look_limit) - from;
-      input.look_pitch = static_cast<int16_t>(std::lround(-looked_up * units_per_degree));
+      double const from{straight ? 0 : view_of(pilot)};
+      double const to{std::clamp(from + drag.by.up, -look_limit, look_limit)};
+      looked_up = to - from;
+      input.look_pitch = static_cast<int16_t>(std::lround((view_of(pilot) - to) * units_per_degree));
       if(drag.by.up != 0) moved = true;                                        // Not by a finger at rest, or LEVEL wouldn't level it.
     }
   }
@@ -158,6 +165,7 @@ walking_turned walking_steering::took(walking_turned const &asked, double const 
     if(before_drag) std::tie(raised, moved) = *before_drag;
     return {};
   }
+  finger = finger_next;
   if(holding) unheld = false;
   // A capture drops the stick, and with it the turn.
   return freely ? asked : walking_turned{};
