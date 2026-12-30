@@ -1203,7 +1203,9 @@ void drag_checks() {
     // LEVEL levels what it did, which with tilt off is for the tilt to do once it is on.
     pilot.device.centre.level(pilot.device.now);
     pilot.drag = {};
-    pilot.hold_for(0.5, flat);
+    pilot.hold_for(0.5, flat, {}, false, 0, sensitivity);
+    require(sensitivity > 0 || std::abs(pilot.view() - 77.89) < 0.05, std::format("with tilt off, LEVEL moved a dragged view to {:+.2f}", pilot.view()));
+    pilot.hold_for(sensitivity > 0 ? 0 : 0.5, flat);
     require(std::abs(pilot.view()) < 0.05, std::format("{}, LEVEL left a dragged view at {:+.2f}", with, pilot.view()));
   }
   steered_walk pilot{phone(TILT_LANDSCAPE_RIGHT), geometry};

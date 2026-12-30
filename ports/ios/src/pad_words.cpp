@@ -14,7 +14,7 @@ std::vector<control> const walking_tilt{
   {tilt, "LOOK", "Or tip its top well towards you to look up, away to look down."},
 };
 control const level{button, "LEVEL", "Makes the way you hold the device now the middle of the tilt."};
-control const walking_level{button, "LEVEL", "Levels your view, and makes the way you hold the device now the middle of the tilt."};
+control const walking_level{button, "LEVEL", "Makes the way you hold the device now the middle of the tilt, which levels your view."};
 control const menu{button, "MENU", "Pauses, for the options and to end the sortie."};
 control const more{button, "MORE", "Opens and closes the rest of the buttons, below:"};
 

@@ -154,8 +154,8 @@ A view the keys raised or lowered stays so, and the tilt moves
 it from there, until **LEVEL** or the next centre levels it. What the keys do to
 it as you tumble after ejecting, or swing below the parachute, the tilt undoes
 once that is over; with no tilt to walk you, the view stays where that left it.
-With tilt off or a controller connected, **LEVEL** leaves the view where the keys
-or the stick put it. Once the tilt walks you again, it goes on from there if a key
+With tilt off or a controller connected, **LEVEL** leaves the view where the keys,
+a finger or the stick put it. Once the tilt walks you again, it goes on from there if a key
 or a finger has moved the view since the last centre, tumble or swing, and otherwise levels
 it. Fast forward walks you faster, but turns you and looks about no faster.
 
@@ -319,7 +319,7 @@ right, and the rest is the same row along the top:
 | PLANT | above FIRE | plants the charge you carry, and is dim once you have none |
 | BOOM | above PLANT | detonates the charge; there only while one you planted waits |
 | DROP | up and left of FIRE | drops through what you stand on while held; there only while you stand on something |
-| LEVEL | top left | recentres the tilt, and levels the view |
+| LEVEL | top left | recentres the tilt, which levels the view; with tilt off or a controller connected, the view stays |
 | VIEW | top right | your own eyes or the camera behind you |
 | MENU | top right | the game's menu, which pauses |
 | FAST | top, middle | fast forward while held: you walk quicker, but turn and look no faster |
@@ -475,9 +475,9 @@ sent either.
   far it turned the pilot and the view, positive to the right and up, but for
   looking past the view's limits or as the pilot tumbled or swung; and, as `by`,
   what has turned the pilot: `key`, `drag`, `tilt`, those of them that did with a `+`
-  between, or `none`,
-  but for the part of a second in which a walk ends; where a key or a finger turned
-  the pilot while no tilt walks them, as with tilt off or a controller connected,
+  between, or `none`, as where a finger only looked up or down,
+  but for the part of a second in which a walk ends; where a key turned the pilot or a finger moved the view
+  while no tilt walks them, as with tilt off or a controller connected,
   `source=none` with those two and `by` alone, what the tilt turned them since its
   last line waiting for its next; each time the tilt starts or stops turning the pilot on
   foot, or turns them to the other side, a `turn` line, a quarter of a second or

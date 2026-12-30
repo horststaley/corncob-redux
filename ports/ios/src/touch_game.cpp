@@ -303,9 +303,10 @@ struct touch_game::state {
   bool seek_charge{true};
   bool carried_charge{false};
   bool on_platform{false};                                                     // Whether the pilot has something to drop through.
-  // Whether a key and the tilt have turned the pilot since that line.
+  // Whether a key, a finger and the tilt have turned the pilot since that line.
   bool turned_by_key{false};
   bool turned_by_tilt{false};
+  bool turned_by_drag{false};
   walking_steering steering;                                                   // The keys and the tilt together, on foot,
   walking_turn_notes turn_notes;                                               // and the record's lines of when the tilt turns the pilot.
 
@@ -898,17 +899,17 @@ void touch_game::state::observe(double const now, hands const &held) {
   note_outcomes(game->results());
   if(now - sampled < 1.0) return;
   sampled = now;
-  // What has turned the pilot, or for a finger the view up or down too.
-  bool const by_drag{dragged.right != 0 || dragged.up != 0};
+  // What has turned the pilot. A finger may have looked up or down alone, which is no turn.
   std::string turned_by;
-  for(auto const &[name, did] : {std::pair{"key", turned_by_key}, {"drag", by_drag}, {"tilt", turned_by_tilt}}) {
+  for(auto const &[name, did] : {std::pair{"key", turned_by_key}, {"drag", turned_by_drag}, {"tilt", turned_by_tilt}}) {
     if(did) turned_by += (turned_by.empty() ? "" : "+") + std::string{name};
   }
-  auto const drags{by_drag ? std::format(" drag_turn={:.1f} drag_look={:.1f}", dragged.right, dragged.up) : std::string{}};
+  bool const by_finger{turned_by_drag || dragged.up != 0};
+  auto const drags{by_finger ? std::format(" drag_turn={:.1f} drag_look={:.1f}", dragged.right, dragged.up) : std::string{}};
   // A key or a finger did without the tilt walking, as with tilt off or a controller connected.
-  if(!steered.walking && (turned_by_key || by_drag)) {
-    log.line("walk", "source=none{} by={}", drags, turned_by_key && by_drag ? "key+drag" : by_drag ? "drag" : "key");
-    turned_by_key = false;
+  if(!steered.walking && (turned_by_key || by_finger)) {
+    log.line("walk", "source=none{} by={}", drags, turned_by_key && turned_by_drag ? "key+drag" : turned_by_drag ? "drag" : turned_by_key ? "key" : "none");
+    turned_by_key = turned_by_drag = false;
     dragged = {};
   }
   // What the last frame steered by.
@@ -948,7 +949,7 @@ void touch_game::state::observe(double const now, hands const &held) {
 void touch_game::state::forget_turns() {
   /// The sums for the record's next walk line start afresh
   swung = lean_turned = swing_turned = 0;
-  turned_by_key = turned_by_tilt = false;
+  turned_by_key = turned_by_tilt = turned_by_drag = false;
   dragged = {};
 }
 
@@ -1380,6 +1381,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(simulated > 0 || !afoot || s.halted()) s.drag_waiting = {};
       s.dragged.right += turned.dragged.right;
       s.dragged.up += turned.dragged.up;
+      s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;
       drag_shown = std::abs(turned.dragged.right) + std::abs(turned.dragged.up);
       tilt_shown = std::abs(turned.by_lean + turned.by_swing) * elapsed;
       if(afoot && simulated > 0) walk_shown = elapsed;

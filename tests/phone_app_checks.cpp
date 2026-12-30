@@ -639,6 +639,14 @@ void check_on_foot(std::filesystem::path const &within) {
     check(last_field(text, "walk", "source") == (tilting ? "tilt" : "none"), "the walk is told by its tilt: " + last_field(text, "walk", "source") + with);
     check(text.contains("drag_turn=67.") && text.contains(" by=drag") && text.contains("slide control=drag left=0 right=68 up=0 down=0"), "the drag is recorded" + with);
     check(text.contains("hint walks=1 shown=1") && text.contains("hint walks=5 shown=0"), "so is the hint" + with);
+    // Looking up and down alone turns nobody.
+    run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 174, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 142, run.phone.now, run.phone.now);
+    steps(1);
+    static_cast<void>(run.pad.lift(1, 400, 142, run.phone.now, run.phone.now));
+    steps(70);
+    check(run.session_text().contains(" drag_turn=0.0 drag_look=10.2 by=none"), "a finger that looked up is said to turn the pilot, or isn't recorded" + with);
     // The keys of a hardware keyboard, alone and with a finger.
     run.phone.keyboard_connected = true;
     double const by_keys{heading()};
