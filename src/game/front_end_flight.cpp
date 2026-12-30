@@ -460,7 +460,7 @@ void front_end::render_current_score(render::framebuffer &target) const {
   auto const *record{campaign.active_pilot()};
   std::string about{flown ? flight_name() : practice};
   // Only a flight for the campaign, as the command line's is too, is in the world that is active, and has its record.
-  bool const campaigning{!flown || (!flown->training && !flown->editing && !flown->two_players && flown->recording.empty())};
+  bool const campaigning{!unscored() && !(flown && flown->training)};
   if(auto const active{campaign.active_theatre()}; practice.empty() && campaigning && active && *active < saved_theatres.size()) {
     record = &saved_theatres[*active].pilot;
     about = saved_theatres[*active].title;

@@ -335,6 +335,10 @@ std::string front_end::flight_name() const {
   if(flown->editing) return "World Builder";
   return flown->training ? "Training mission" : world::known_theatre(flown->theatre) ? mission_name(flown->theatre, std::nullopt) : std::string{};
 }
+bool front_end::unscored() const noexcept {
+  /// A world being built, a game for two and a demonstration keep no score
+  return flown && (flown->editing || flown->two_players || !flown->recording.empty());
+}
 void front_end::render_paused(render::framebuffer &target) const {
   /// Back to the flight first and largest. Ending it stands between the thumbs, where neither rests, and asks before it does
   page_canvas canvas{target, menu_font, page_area(), &said};
@@ -356,10 +360,9 @@ void front_end::render_ending_sortie(render::framebuffer &target) const {
   int const foot{page_foot() - 8};
   draw_frame(canvas, foot);
   draw_heading(canvas, 25, "End this sortie?", flight_name());
-  bool const unscored{flown && (flown->editing || flown->two_players || !flown->recording.empty())};
-  std::string_view const kept{flown && flown->editing ? "The world is saved as you have built it." : !flown || unscored || flown->training ? "" : "What you destroyed stays destroyed."};
+  std::string_view const kept{flown && flown->editing ? "The world is saved as you have built it." : !flown || unscored() || flown->training ? "" : "What you destroyed stays destroyed."};
   canvas.text(18, 54, std::format("The flight ends here at once. {}", kept), small, page_canvas::white);
-  canvas.text(18, 72, unscored ? "No score is kept." : ending_score, small, page_canvas::white);
+  canvas.text(18, 72, unscored() ? "No score is kept." : ending_score, small, page_canvas::white);
   int const top{86};
   int const height{std::max(page_screen.thumb, (foot - top - 8) * 30 / 100)};
   draw_choice(canvas, {width * 3 / 10, top, width * 7 / 10, top + height}, 0, "\\End sortie", {}, false, menu_spot::tapped::acts_if_brief);

@@ -1239,7 +1239,7 @@ void front_end::show_menu(world::theatre const *const flown_over, sortie_statist
   if(page == interface_page::flight) session_running = true;
   flight_aim.clear();
   ending_score.clear();
-  if(flown_over && !(flown && (flown->editing || flown->two_players || !flown->recording.empty()))) {
+  if(flown_over && !unscored()) {
     auto const left{resources::survey_airfield(*flown_over, world::airfield_count).objectives};
     bool const saucer{flown_over->training && std::ranges::any_of(flown_over->objects, [](auto const &object){
       return object.type == world::object_type::objective_saucer && object.has(world::object_flag::present) && !object.has(world::object_flag::objective_complete);

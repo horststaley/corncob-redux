@@ -439,6 +439,7 @@ private:
   void render_paused(render::framebuffer &target) const;
   void render_ending_sortie(render::framebuffer &target) const;
   std::string flight_name() const;
+  bool unscored() const noexcept;
   void render_more(render::framebuffer &target) const;
   void render_leaving(render::framebuffer &target) const;
   void render_notice(render::framebuffer &target) const;
