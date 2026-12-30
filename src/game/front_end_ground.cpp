@@ -268,8 +268,7 @@ void front_end::draw_button(page_canvas &canvas, page_canvas::box const &area, p
   spot(area, button.act, button.ends ? menu_spot::tapped::acts_if_brief : menu_spot::tapped::acts);
 }
 void front_end::draw_question(page_canvas &canvas, page_question const &asked) const {
-  /// The answers one over another. What can't be undone is small and in the middle, away from both thumbs, and the way back
-  /// covers where the finger was that led here
+  /// The answers one over another. What can't be undone is small and in the middle, away from both thumbs
   int const width{page_area().width};
   auto const letters{roomy() ? label : small};
   int const line_height{roomy() ? 26 : 18};

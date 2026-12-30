@@ -587,6 +587,8 @@ public:
   // guide's chapters, the help's screens, the radio's messages, the list of worlds or the report over it, and a notice over
   // another.
   unsigned int current_part() const noexcept;
+  // Whether the page asks about what can't be undone.
+  bool asks_to_end() const noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;

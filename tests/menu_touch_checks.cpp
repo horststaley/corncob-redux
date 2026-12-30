@@ -46,7 +46,7 @@ void check_pointer() {
   pointer.press(100, 100, 10.25);
   check(pointer.release(100, 100), "one once it has settled is");
   check(!pointer.release(100, 100), "a press lifts once");
-  pointer.opened(20.0, game::menu_pointer::settling_after_flight);
+  pointer.opened(20.0, game::menu_pointer::settling_longer);
   pointer.press(100, 100, 20.9);
   check(!pointer.release(100, 100), "a page after flight settles for longer");
   pointer.press(100, 100, 30.0);
@@ -1120,6 +1120,50 @@ void check_next(workshop const &shop) {
   }
 }
 
+void check_second_taps(workshop const &shop) {
+  /// A second tap where the first led to a question about what can't be undone answers it only once it has shown for a second
+  auto all{scenarios()};
+  all.push_back({"the new paused menu", "pilots", [](menus &shown){shown.front.begin_flight(); shown.front.show_menu();}, interface_page::menu, {}});
+  int asked{0};
+  for(bool const fingers : {false, true}) {
+    for(auto const name : {"the new scores to delete", "the new pilots to delete", "the new worlds to delete", "the new paused menu"}) {
+      auto const &chosen{*std::ranges::find(all, std::string_view{name}, &scenario::name)};
+      auto open{[&]{
+        auto shown{shop.open(chosen, "one", false)};
+        // As the iPhone's.
+        if(fingers) shown->front.use_screen({.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}});
+        shown->draw();
+        return shown;
+      }};
+      auto const first{open()};
+      std::vector<game::menu_spot> const spots(first->front.tappable().begin(), first->front.tappable().end());
+      for(auto const &spot : spots) {
+        for(auto const &[across, down] : {std::pair{0.5, 0.5}, {0.5, 0.1}, {0.5, 0.9}, {0.9, 0.5}, {0.9, 0.9}}) {
+          auto const shown{open()};
+          auto &front{shown->front};
+          game::menu_touch touch{front};
+          render::frame_point const at{spot.left + across * (spot.right - spot.left), spot.top + down * (spot.bottom - spot.top)};
+          auto tap{[&](double const now){
+            touch.press(at, now);
+            return touch.release(at, now + 0.05).has_value();
+          }};
+          touch.frame(0);
+          tap(2);
+          if(!front.asks_to_end()) continue;
+          ++asked;
+          auto const page{front.current_page()};
+          auto const before{files_in(shown->folder)};
+          shown->draw();
+          touch.frame(2.1);
+          check(!tap(2.6) && !tap(3.0) && front.current_page() == page && files_in(shown->folder) == before, std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
+          check(tap(3.2), std::format("the question after item {} of {} takes no tap after a second", name_of(spot.act), name));
+        }
+      }
+    }
+  }
+  check(asked >= 40, std::format("only {} taps led to a question", asked));
+}
+
 void check_edges(workshop const &shop) {
   /// The line where two things to tap meet is the second's, as the mouse can point at it to the pixel
   for(auto const &each : scenarios()) {
@@ -1571,6 +1615,7 @@ int main(int const argc, char const *const argv[]) {
     check_stale(shop);
     check_rows(shop);
     check_next(shop);
+    check_second_taps(shop);
     check_edges(shop);
     check_gaps(shop);
     check_words(shop);

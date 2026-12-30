@@ -1914,6 +1914,10 @@ std::optional<std::string> front_end::tap(double const x, double const y, double
 std::span<menu_spot const> front_end::tappable() const noexcept {
   return shown_as_drawn() ? std::span<menu_spot const>{spots} : std::span<menu_spot const>{};
 }
+bool front_end::asks_to_end() const noexcept {
+  using enum interface_page;
+  return page == quit_confirmation || page == pilot_delete || page == completed_theatre || page == score_delete_confirmation;
+}
 unsigned int front_end::current_part() const noexcept {
   switch(page) {
   case interface_page::story:

@@ -523,6 +523,7 @@ void front_end::choose_more() {
     // The original's is about its own main menu's keys.
     if(on_phone()) {
       return_page = page;
+      choose_touch_tab();
       navigate(interface_page::bindings);
     } else {
       information(1);

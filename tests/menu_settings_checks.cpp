@@ -889,6 +889,16 @@ void check_keyboard(std::filesystem::path const &folder) {
   grounded.command(help);
   grounded.render(frame);
   check(grounded.page_words().contains("THROTTLE"), "with no flight the controls open on foot");
+  // Nor from More, whichever were looked at last.
+  grounded.command(next);
+  grounded.render(frame);
+  check(grounded.page_words().contains("FIRE"), "the controls on foot can't be looked at");
+  grounded.command(cancel);
+  check(grounded.current_page() == game::interface_page::menu, "the controls don't lead back to the main menu");
+  grounded.character('r');
+  grounded.character('i');
+  grounded.render(frame);
+  check(grounded.current_page() == game::interface_page::bindings && grounded.page_words().contains("THROTTLE"), "with no flight the controls open on foot from More");
   // The original page stays where it was as one comes and goes.
   front.options().classic_menus = true;
   front.show_flight_help();
