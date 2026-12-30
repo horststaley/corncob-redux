@@ -26,6 +26,7 @@
 #include "platform/key_codes.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
+#include "tests/no_renderer/port_renderer.h"
 
 namespace {
 
@@ -148,7 +149,7 @@ struct running {
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "saves");
     if(classic) std::ofstream{folder / "saves" / "redux.cfg"} << "classic_menus 1\n";
-    arguments.insert(arguments.end(), {"--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
+    arguments.insert(arguments.end(), {ios::made_up_gpu ? "--renderer=gpu" : "--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
     app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr, &chip);
@@ -684,10 +685,38 @@ void check_stepping_out(std::filesystem::path const &within) {
   check(run.phone.frame.dragged > 5, "a finger doesn't turn the pilot at once");
   // Paused under the finger, nothing goes on.
   run.app->press(keys::escape);
-  run.steps(3);
+  run.steps(200);
   run.pad.move(3, 600, 180, run.phone.now, run.phone.now);
   run.app->press(keys::escape);
   check(run.until([&]{return run.walking();}, 2) && run.phone.frame.dragged == 0, "a finger goes on turning after a pause");
+  check(run.phone.settings["walkingHints"] == 0 && !run.pad.hinted().empty(), "the seconds of a pause count as a walk's");
+}
+
+void check_dropped_frames(std::filesystem::path const &within) {
+  /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint, and the hold settles
+  ios::made_up_gpu = true;
+  running run{within, "dropped", parked};
+  auto step{[&]{
+    run.phone.held = held_at(0, 40, run.phone.now);
+    run.step();
+    if(!run.flying()) run.app->press(keys::enter);
+  }};
+  for(int frame{0}; frame != 300; ++frame) step();
+  check(run.flying() && !run.walking(), "a parked flight starts on a GPU");
+  run.pad.show_more(true, run.phone.now);
+  ios::gpu_drops = 4;                                                          // The one the pilot steps out in among them.
+  run.tap({pad_button::control, control_id::eject});
+  check(ios::gpu_drops == 2 && !run.walking(), "the frames as the pilot steps out are shown");
+  for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
+  check(run.walking() && !run.pad.hinted().empty(), "a walk that begins in a dropped frame has no hint");
+  for(int frame{0}; frame != 60 * 12; ++frame) {
+    if(frame % 60 == 0) ios::gpu_drops = 1;
+    step();
+  }
+  check(run.walking() && run.phone.settings["walkingHints"] == 1, "nor does it count");
+  check(run.session_text().contains("event=middle"), "with a frame a second dropped the hold never settles");
+  ios::gpu_drops = 0;
+  ios::made_up_gpu = false;
 }
 
 void check_settings(std::filesystem::path const &within) {
@@ -1124,6 +1153,7 @@ int main(int const argc, char *const argv[]) {
     check_tilt(within);
     check_on_foot(within);
     check_stepping_out(within);
+    check_dropped_frames(within);
     check_settings(within);
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);

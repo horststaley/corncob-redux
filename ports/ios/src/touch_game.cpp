@@ -810,7 +810,6 @@ void touch_game::state::describe_controls(shown_frame &shown) {
   /// as the scene renderer places the 640x350 panel, at the foot of the frame, scaled by whole steps where it can be, its
   /// gauges its lowest 150 rows
   bool const mapping{game->in_map()};
-  shown.walking = on_foot();
   shown.available = actable_controls();
   shown.pages = !keys->scripted && !game->in_builder() && !mapping;
   if(shown.walking) {
@@ -1253,6 +1252,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.steered = {};
   double drag_shown{0};
   double tilt_shown{0};
+  double walk_shown{0};
   if(front.in_flight()) {
     // The walking hand holds keys too.
     auto const *const hand{s.walking_live() ? walking_stretch_at(s.walked) : nullptr};
@@ -1379,6 +1379,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       s.dragged.up += turned.dragged.up;
       drag_shown = std::abs(turned.dragged.right) + std::abs(turned.dragged.up);
       tilt_shown = std::abs(turned.by_lean + turned.by_swing) * elapsed;
+      if(afoot && simulated > 0) walk_shown = elapsed;
       // Something at least a metre up; still there while the pilot is dropping through it.
       s.on_platform = afoot && (s.game->pilot().surface_height >= 100 || (s.on_platform && input.drop_through));
       s.turned_by_key = s.turned_by_key || turned.by_key;
@@ -1458,6 +1459,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();
+  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, which the tilt goes by.
   shown.flight_started = flight_started;
   shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;
@@ -1514,6 +1516,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     shown.size = {s.frame.width, s.frame.height};
   }
   s.describe_controls(shown);
+  shown.walked = walk_shown;
   shown.dragged = drag_shown;
   shown.tilted = tilt_shown;
   // The frame's record ends as the next begins, once the frame has been presented and its display waited for, as the

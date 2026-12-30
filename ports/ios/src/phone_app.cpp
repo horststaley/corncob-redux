@@ -503,6 +503,8 @@ bool phone_app::advance() {
   for(auto const &note : centre.take_notes()) {
     if(recorded) recorded->write("tilt", note);
   }
+  // Each time on foot is a walk, however often it is paused, and also one that a dropped frame begins.
+  if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
@@ -538,9 +540,8 @@ bool phone_app::advance() {
 }
 
 void phone_app::show_hint(shown_frame const &shown, hands const &held) {
-  /// Each time on foot is a walk, however often it is paused. A still of the controls shows it always
-  if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
-  if(shown.flying && shown.walking && shown.pages && hint.frame(system.time(), std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
+  /// A still of the controls shows it always
+  if(shown.flying && shown.walking && shown.pages && hint.frame(shown.walked, std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
     system.keep(hint_setting, hint.walks_seen());
     if(recorded) recorded->line("hint", "walks={} shown={:d}", hint.walks_seen(), hint.shows());
   }

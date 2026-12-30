@@ -105,26 +105,26 @@ private:
   std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
 };
 
-// When to show the line that says how to turn on foot: on the first few walks, until the player has turned or looked about by
-// either of its ways.
+// When to show the line that says how to turn on foot: on the first few walks, until the player has turned by either
+// of its ways.
 class walking_hint {
 public:
   static unsigned int constexpr walks{5};                                      // How many walks it shows on at most,
-  static double constexpr counts{2.0};                                         // the seconds after which one counts, as some end at once,
+  static double constexpr counts{2.0};                                         // the seconds on foot after which one counts, as some end at once,
   static double constexpr enough{15.0};                                        // and the degrees, by a finger or the tilt, that end it.
 
 private:
   unsigned int seen;                                                           // The walks it has shown on, all of them once it was learnt.
   bool walking{false};
-  std::optional<double> since;                                                 // When a walk not counted yet began.
+  double walked{0};                                                            // The seconds of this walk, up to those that count it.
   double dragged{0};
   double tilted{0};
 
 public:
   explicit walking_hint(unsigned int walks_seen) : seen{walks_seen} {}
-  // A frame on foot at now, in seconds, a walk's first or a later one, and the degrees a finger and the tilt turned the view in it. Whether the
-  // number of walks to keep changed, or the hint has just been learnt.
-  bool frame(double now, bool begins, double by_drag, double by_tilt);
+  // A frame on foot that took seconds, none while paused, a walk's first or a later one, and the degrees a finger and the
+  // tilt turned the view in it. Whether the number of walks to keep changed, or the hint has just been learnt.
+  bool frame(double seconds, bool begins, double by_drag, double by_tilt);
   bool shows() const {return walking;}
   unsigned int walks_seen() const {return seen;}
 };

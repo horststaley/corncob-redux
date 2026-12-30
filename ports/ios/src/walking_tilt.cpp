@@ -110,7 +110,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     } else {
       double const from{view_of(pilot)};
       input.look_pitch = static_cast<int16_t>(std::lround((from - std::clamp(from + drag.by.up, -look_limit, look_limit)) * units_per_degree));
-      moved = true;
+      if(drag.by.up != 0) moved = true;                                        // Not by a finger at rest, or LEVEL wouldn't level it.
     }
   }
   if(tilt) {
@@ -153,16 +153,15 @@ walking_turned walking_steering::took(walking_turned const &asked, double const 
   return freely ? asked : walking_turned{};
 }
 
-bool walking_hint::frame(double const now, bool const begins, double const by_drag, double const by_tilt) {
+bool walking_hint::frame(double const seconds, bool const begins, double const by_drag, double const by_tilt) {
   bool changed{false};
   if(begins) {
     walking = seen < walks;
     dragged = tilted = 0;
-    since = now;
+    walked = 0;
   }
   if(!walking) return false;
-  if(since && now - *since >= counts) {
-    since.reset();
+  if(walked < counts && (walked += seconds) >= counts) {
     ++seen;
     changed = true;
   }
