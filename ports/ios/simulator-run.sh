@@ -144,14 +144,15 @@ recorded() {
   grep -Eq "^[0-9]+\.[0-9]{3} $2" "$out/telemetry/$1.log" 2> /dev/null || { echo "::error::The session of $1 has no line '$2'"; failed=1; }
 }
 
-# Whether the session of a run stood still while the graphics chip was behind, and flew on, on the GPU renderer, after.
+# Whether the session of a run, on the GPU renderer throughout, stood still while the graphics chip was behind and flew on
+# after.
 outlasted() {
   awk '
     $2 == "chip" && $3 == "state=late" { late = 1; next }
     $2 == "chip" && $3 == "state=back" { late = 0; back = 1; next }
     $2 == "flight" && late { unseen++ }
     $2 == "flight" && back { after++ }
-    $2 == "context" && back && / drawing=cpu/ { fell++ }
+    $2 == "context" && / drawing=cpu/ { fell++ }
     END { exit !(back && !unseen && after >= 3 && !fell) }' "$out/telemetry/$1.log" 2> /dev/null \
     || { echo "::error::The flight of $1 did not stand still while the graphics chip was behind and go on after"; failed=1; }
 }

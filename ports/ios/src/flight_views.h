@@ -3,17 +3,7 @@
 #import <UIKit/UIKit.h>
 #include <optional>
 #include "flight_controls.h"
-
-namespace corncob::ios {
-
-enum class weapon_drawing {
-  guns,
-  missile,
-  cannon,
-  bomb,
-};
-
-} // namespace corncob::ios
+#include "weapon_outline.h"
 
 // The flight controls as drawn, each a view of its own over the pad, which has their touches: what moves with a finger or
 // the engine is a view that is moved, so that neither the pad nor the control is drawn again for it. They are plain colours

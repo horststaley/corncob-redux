@@ -10,6 +10,7 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -21,9 +22,15 @@
 #include "metal/metal_support.h"
 #include "metal/world_renderer.h"
 #include "metal_presenter.h"
+#include "phone_app.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
 #include "world/theatre_catalog.h"
+
+// In place of phone_app.cpp's, which would bring the whole app with it: the frame on all of the area.
+std::optional<corncob::ios::frame_area> corncob::ios::place_frame(frame_area const &area, render::video_size, bool) {
+  return area;
+}
 
 namespace {
 
@@ -291,7 +298,7 @@ void presenter_checks(id<MTLDevice> const device) {
   layer.drawableSize = CGSizeMake(64, 64);
   corncob::ios::metal_presenter presenter{device, queue, layer, &watch};
   render::framebuffer const picture{.width{64}, .height{64}, .pixels{std::vector<render::rgba_pixel>(64 * 64)}};
-  auto present{[&]{return presenter.present(&picture, nil, {0, 0}, nullptr, CGRectMake(0, 0, 64, 64), false);}};
+  auto present{[&]{return presenter.present(&picture, nil, {0, 0}, nullptr, {0, 0, 64, 64}, false);}};
   stall stuck{queue};
   for(unsigned int frame{0}; frame != 3; ++frame) present();
   require(watch.take_notes().empty(), "a texture free to show was waited for");
