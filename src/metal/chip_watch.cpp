@@ -15,6 +15,7 @@ void chip_watch::ran_out(std::string_view const wait, double const waited, doubl
   if(late) return;
   late = true;
   late_since = now;
+  // Handlers go on counting meanwhile. One that isn't in this yet makes the count differ from it, so none after goes unseen.
   completed_then = completions->load();
   notes.push_back(std::format("state=late wait={} waited={:.3f}", wait, waited));
 }

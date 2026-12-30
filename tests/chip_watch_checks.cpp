@@ -91,6 +91,34 @@ void counter_checks() {
   require(*count == 1, "the count went with the watch");
 }
 
+void thread_checks() {
+  /// Handlers on other threads complete work at any moment: while a wait runs out, while the chip is looked at, and once
+  /// another watch is in the place of theirs. None is lost, and none counts for the other watch
+  unsigned int constexpr handlers{3};
+  unsigned int constexpr each{20000};
+  for(unsigned int round{0}; round < 50; ++round) {
+    chip_watch watch{1};
+    auto const count{watch.expect()};
+    for(unsigned int more{1}; more < handlers * each; ++more) watch.expect();
+    {
+      std::vector<std::jthread> threads;
+      for(unsigned int thread{0}; thread < handlers; ++thread) {
+        threads.emplace_back([held = count] {
+          for(unsigned int done{0}; done < each; ++done) ++*held;
+        });
+      }
+      // More is always to come, or all has, so the chip is back in the end each time.
+      for(unsigned int stop{0}; stop < 5; ++stop) {
+        watch.ran_out("buffers", 1, 1);
+        while(watch.behind(2)) std::this_thread::yield();
+      }
+      watch = chip_watch{1};
+    }
+    require(*count == handlers * each, "a completion on another thread was lost");
+    require(*watch.expect() == 0, "an old watch's completions count for the new one");
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -99,6 +127,7 @@ int main() {
     late_checks();
     last_completion_checks();
     counter_checks();
+    thread_checks();
   } catch(std::exception const &error) {
     std::cerr << error.what() << '\n';
     return EXIT_FAILURE;
