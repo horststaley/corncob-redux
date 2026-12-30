@@ -1054,7 +1054,7 @@ void two_ways_checks() {
   }
   std::cout << std::format("on foot, a tilt to a side held turns the pilot in every hold, {:.1f} degrees a second at the slowest\n", slowest);
   // Turned like a wheel within half a second, up to a quarter, however far back or over the face the screen is held, clockwise
-  // never turns the pilot left, nor the other way round; and beyond a few degrees from flat, and as wide as 40 degrees, it
+  // never turns the pilot left, nor the other way round; and more than 10 degrees from flat, and as wide as 40 degrees, it
   // turns them.
   for(int back{-90}; back <= 90; back += 3) {
     for(int wheel_turn{10}; wheel_turn <= 90; wheel_turn += 10) {

@@ -119,14 +119,14 @@ So these do little or nothing:
 Turning round quickly while leaning the phone 3 or 4 degrees to the side a push would,
 or leaning it so within about half a second after, is the same motion as a push, and
 turns you until you level it; a second later it doesn't, or over your face up to three.
-Turning round with the phone leaning so all along doesn't either; but once a tilt turns
-you, turning round may make that turn faster. Over your face, pushing the right side away
-while also turning round clockwise, as seen from above, by some 20 degrees or more is
-the same motion as a turn of the wheel to the left, and turns you left; so it is with the
-left side, the other way round. There, turning round once the push already turns you may
-slow or stop that turn; and with the phone 20 to 35 degrees past upright, pushed 30
-degrees or more, turning round by about as much may a second later turn you the other
-way.
+Turning round with the phone leaning so all along doesn't either.
+
+Once a tilt turns you, though, turning round may make that turn faster or slower. With
+the phone nearly upright and one side pushed away, turning round to that same side undoes
+the push: by about as much as you pushed, it may stop the turn. Bring the phone level and
+push again. Over your face, turning round while you push a side away, or once that push
+turns you, may slow or stop the turn, or turn you the other way: the two together can be
+the same motion as a turn of the wheel to the other side.
 
 Pressing **LEVEL** as you lie on your side works best with the screen facing you. With
 the phone on its side but leaning back 40 degrees or more, a turn of the wheel may do
