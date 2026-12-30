@@ -457,12 +457,12 @@ void car_park_checks() {
   auto const [west, east]{std::ranges::minmax(runway | std::views::transform([](auto const &object){return object.position.x;}))};
   auto const middle{runway.front().position.y};
   for(auto const &each : marks) {
-    for(auto const &corner : each.corners) {
-      // flat ones up to its sides, and ploughed snow not within 15 of the real mall's metres of its middle; a piece's position is its west end
-      if(corner.x > west - 25'000 && corner.x < east + 32'768 + 25'000) {
-        require(std::abs(corner.y - middle) > (each.level ? 7'500 : 24'000), "a mark lies on the runway, or snow is ploughed up beside it");
-      }
-    }
+    // a piece's position is its west end
+    if(std::ranges::none_of(each.corners, [&](auto const &corner){return corner.x > west - 25'000 && corner.x < east + 32'768 + 25'000;})) continue;
+    // all of it is to one side of the runway: a flat one up to its edge, and ploughed snow not within 15 of the real mall's metres of its middle
+    auto const [south, north]{std::ranges::minmax(each.corners | std::views::transform([](auto const &corner){return corner.y;}))};
+    double const room{each.level ? 7'500.0 : 24'000.0};
+    require(south - middle > room || middle - north > room, "a mark lies on the runway, or snow is ploughed up beside it");
   }
   auto covered{[&](double const x, double const y){
     return std::ranges::any_of(flat, [&](low_shape const &each){

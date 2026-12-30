@@ -774,8 +774,8 @@ def car_park_marks(site):
 
 def ploughed_edges(site):
     """Snow ploughed up along the car parks' edges, in ragged low banks that stop nothing, their sides to the car park in the shade: but where a road, the
-    runway or a building is, or another car park goes on."""
-    buildings = [b[0] for b in BUILDINGS.values()]
+    runway, a building or a table is, or another car park goes on."""
+    buildings, tables = [b[0] for b in BUILDINGS.values()], cafe_tables()
     for number, points in enumerate(CAR_PARKS.values()):
         others = [other for other in CAR_PARKS.values() if other is not points]
         points = points if area(points) > 0 else points[::-1]            # Anticlockwise, so that the car park is on every edge's left.
@@ -797,6 +797,7 @@ def ploughed_edges(site):
                 """Whether snow is ploughed up along a part of the edge: not where any of it, as wide as a bank gets, would be on something else."""
                 return part < parts and scatter(number, edge, part, 44) >= 0.12 and not any(
                     runway(x, y) or near_road(x, y, 0.5) or inside_any(buildings, x, y, 0.5) or inside_any(others, x, y)
+                    or any(math.dist((x, y), table) < 2.5 for table in tables)
                     for x, y in (at(length * (part + share / 4) / parts, side) for share in range(5) for side in (-1.5, 0, 1.5)))
             part = 0
             while part < parts:
@@ -931,6 +932,16 @@ def before_shop(x, y):
         if 0 < depth < 10 * SCALE and any(u0 < u < u1 for u0, u1, _ in stretches):
             return True
     return False
+
+
+def cafe_tables():
+    """Where the tables outside the places to eat stand, two to each, in metres."""
+    result = []
+    for (name, index), stretches in shop_stretches().items():
+        _, a, along, out = walls(name)[index]
+        result += [tuple((a[axis] + along[axis] * (u0 + (u1 - u0) * share) + out[axis] * 104) / SCALE for axis in (0, 1))
+                   for u0, u1, shop in stretches if shop in CAFES for share in (0.12, 0.88)]
+    return result
 
 
 def runway(x, y, room=0):
@@ -1122,23 +1133,15 @@ def crowd(site):
 
 def cafes(site):
     """Tables outside the places to eat, two people at each, in out of the snow under an umbrella."""
-    number = 0
-    for (name, index), stretches in shop_stretches().items():
-        _, a, along, out = walls(name)[index]
-        for u0, u1, shop in stretches:
-            if shop not in CAFES:
-                continue
-            for share in (0.12, 0.88):
-                at = tuple((a[axis] + along[axis] * (u0 + (u1 - u0) * share) + out[axis] * 104) / SCALE for axis in (0, 1))
-                look = number % 3
-                table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
-                               partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
-                if number < 3:
-                    for roof in people.umbrella_roofs():
-                        site.scenery.models[table].shelter(roof)
-                site.sat.append(at)
-                stand(site, table, at, 90 * (number % 2))
-                number += 1
+    for number, at in enumerate(cafe_tables()):
+        look = number % 3
+        table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
+                       partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
+        if number < 3:
+            for roof in people.umbrella_roofs():
+                site.scenery.models[table].shelter(roof)
+        site.sat.append(at)
+        stand(site, table, at, 90 * (number % 2))
 
 
 def walls_on_the_ground(site):
