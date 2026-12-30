@@ -124,7 +124,7 @@ Turning round with the phone leaning so all along doesn't either.
 Once a tilt turns you, though, turning round may make that turn faster or slower. With
 the phone nearly upright and one side pushed away, turning round to that same side
 undoes the push: by about as much as you pushed, it may stop the turn. Hold the phone
-level for 2 or 3 seconds, then push again; sooner, the push may do little or nothing.
+level for 3 seconds, then push again; sooner, the push may do little or nothing.
 Over your face, turning round while you push a side away, or once that push turns you,
 may slow or stop the turn, or turn you the other way: the two together can be the same
 motion as a turn of the wheel to the other side.
