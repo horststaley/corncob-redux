@@ -178,22 +178,30 @@ final class PadView extends View {
       }
     }
 
+    /** What of a text the game is given: no accented letter or other sign that its prompts leave out, or taking that back would take one that they have. */
+    private String given(CharSequence text) {
+      StringBuilder kept = new StringBuilder();
+      text.chars().filter(each -> each >= ' ' && each <= '~' || each == '\n').forEach(each -> kept.append((char) each));
+      return kept.toString();
+    }
+
     /** Brings what the game was given of the word up to it: the end that differs is taken back, and typed as it is now. */
-    private void compose(String now) {
+    private void compose(CharSequence text) {
+      String now = given(text);
       int same = 0;
       while (same < composed.length() && same < now.length() && composed.charAt(same) == now.charAt(same)) ++same;
-      backspace(composed.codePointCount(same, composed.length()));
-      now.substring(same).codePoints().forEach(Game::type);
+      backspace(composed.length() - same);
+      now.substring(same).chars().forEach(Game::type);
       composed = now;
     }
 
     @Override public boolean setComposingText(CharSequence text, int cursor) {
-      compose(text.toString());
+      compose(text);
       return true;
     }
 
     @Override public boolean commitText(CharSequence text, int cursor) {
-      compose(text.toString());
+      compose(text);
       composed = "";
       return true;
     }

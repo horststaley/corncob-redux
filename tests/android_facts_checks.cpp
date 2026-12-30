@@ -235,9 +235,9 @@ std::pair<tilt_vec3, tilt_vec3> moved(hand const how, double const back, double 
 }
 
 // How fast the tilt turns the pilot on foot, in degrees a second, positive right, once a hand has moved the device by an
-// angle in half a second and then held it for one, or the fastest of a turn round: as the app reads it, 60 times a second, from
-// sensors that each measure so many times a second, at moments of their own.
-double turned_by(hand const how, double const back, double const angle, int const rotation, double const per_second) {
+// angle in half a second and then held it for one, or the fastest of a turn round: as the app reads it at each of so many
+// frames a second, from sensors that each measure so many times a second, at moments of their own.
+double turned_by(hand const how, double const back, double const angle, int const rotation, double const per_second, int const frames = 60) {
   double constexpr began{0.5};
   double constexpr over{0.5};
   device_motion motion;
@@ -253,8 +253,8 @@ double turned_by(hand const how, double const back, double const angle, int cons
   double fastest{0};
   int holds{0};
   int turns{0};
-  for(int frame{0}; frame < 120; ++frame) {
-    double const now{frame / 60.0};
+  for(int frame{0}; frame < 2 * frames; ++frame) {
+    double const now{static_cast<double>(frame) / frames};
     for(; holds / per_second <= now; ++holds) {
       auto const up{on_device(at_moment(holds / per_second).first, rotation)};
       motion.gravity(up.x, up.y, up.z, holds / per_second + 5);
@@ -285,6 +285,10 @@ void check_walking() {
         for(double const per_second : {50.0, 100.0, 200.0}) {
           double const other{turned_by(how, back, 25, rotation, per_second)};
           check(std::abs(other - usual) < 5, std::format("{} turns at {:.1f} by {} samples a second, and at {:.1f} by 60", which, other, per_second, usual));
+        }
+        for(int const frames : {90, 100}) {
+          double const other{turned_by(how, back, 25, rotation, 100, frames)};
+          check(std::abs(other - usual) < 5, std::format("{} turns at {:.1f} at {} frames a second, and at {:.1f} at 60", which, other, frames, usual));
         }
       }
       check(turned_by(hand::round, back, 90, rotation, 60) == 0, std::format("turning round {} degrees back at rotation {} turns nobody", back, rotation));

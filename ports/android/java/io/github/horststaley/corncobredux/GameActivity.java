@@ -63,9 +63,9 @@ public final class GameActivity extends Activity
     AudioManager.OnAudioFocusChangeListener {
   private static final String TAG = "Corncob";
   private static final int AMBER = Color.argb(242, 242, 153, 26);
-  // Microseconds between a sensor's measures: one for each frame of the game, as on the iPhone. Android's own rate for games,
-  // 50 a second, would leave some frames without.
-  private static final int SENSOR_PERIOD = 1_000_000 / 60;
+  // Microseconds between a sensor's measures: 100 a second, so that there is a new one for each frame on a screen of up to 100 Hz.
+  // Android's own rate for games, 50 a second, would leave some frames without.
+  private static final int SENSOR_PERIOD = 10_000;
 
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final Runnable hideNotice = this::hideNotice;
