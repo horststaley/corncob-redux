@@ -700,6 +700,46 @@ void check_stepping_out(std::filesystem::path const &within) {
   check(run.phone.settings["walkingHints"] == 0 && !run.pad.hinted().empty(), "the seconds of a pause count as a walk's");
 }
 
+void check_hint_words(std::filesystem::path const &within) {
+  /// The hint says what turns: the tilt too only while it does. Turning by it teaches the hint, looking up by it doesn't. A still
+  /// of the controls shows it all the same
+  running run{within, "hint", parked};
+  auto hold{[&](double const roll, double const back, double const seconds){
+    for(int frame{0}; frame != std::lround(seconds * 60); ++frame) {
+      run.phone.held = held_at(roll, back, run.phone.now);
+      run.step();
+      if(!run.flying()) run.app->press(keys::enter);
+    }
+  }};
+  auto step_out{[&]{
+    hold(0, 40, 5);
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::eject});
+    hold(0, 40, 7);
+    check(run.walking(), "EJECT steps out for the hint");
+  }};
+  step_out();
+  check(run.pad.hinted() == "Drag to look. Or tilt to turn.", "with the tilt the hint is: " + std::string{run.pad.hinted()});
+  run.phone.sticks.emplace();
+  hold(0, 40, 0.1);
+  check(run.pad.hinted() == "Drag to look.", "with a controller the hint is: " + std::string{run.pad.hinted()});
+  run.phone.sticks.reset();
+  hold(0, 20, 1);
+  check(run.pad.hinted() == "Drag to look. Or tilt to turn." && run.phone.settings["walkingHints"] == 1 && run.phone.frame.tilted == 0, "looking up by the tilt ends the hint");
+  hold(15, 40, 1.5);
+  check(run.pad.hinted().empty() && run.phone.settings["walkingHints"] == 5, "turning by the tilt doesn't end the hint");
+  run.phone.settings["walkingHints"] = 0;
+  run.phone.settings["tiltSensitivityChosen"] = 0;
+  run.launch();
+  step_out();
+  check(run.pad.hinted() == "Drag to look.", "with tilt off the hint is: " + std::string{run.pad.hinted()});
+  run.phone.settings["walkingHints"] = 5;
+  run.given.emplace_back("--show-slides=open");
+  run.launch();
+  step_out();
+  check(!run.pad.hinted().empty() && run.pad.walked_by().push().forward, "a still of the controls has no hint, or a stick at rest");
+}
+
 void check_dropped_frames(std::filesystem::path const &within) {
   /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint, and the hold settles
   ios::made_up_gpu = true;
@@ -1174,6 +1214,7 @@ int main(int const argc, char *const argv[]) {
     check_tilt(within);
     check_on_foot(within);
     check_stepping_out(within);
+    check_hint_words(within);
     check_dropped_frames(within);
     check_settings(within);
     check_session(within);

@@ -571,6 +571,43 @@ void check_layouts() {
   }
 }
 
+void check_walk_layouts() {
+  /// On foot too each control is on every screen, big enough for a thumb and clear of the others, and MORE's nine open among them
+  std::array<std::string_view, 5> constexpr row{"LEVEL", "FAST", "MORE", "VIEW", "MENU"};
+  for(auto const &each : every_screen()) {
+    bool const low{each.down <= 320};
+    double const least_cell{!low ? 44.0 : each.across < 600 ? 32.0 : 36.0};
+    std::string const on{std::format(" on foot on the {}", each.name)};
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto on_screen{[&](ios::menu_place const &place){
+      return place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width && place.top + place.height <= area.top + area.height;
+    }};
+    auto const places{ios::lay_out_walk(area)};
+    std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"FIRE", places.fire}, {"JUMP", places.jump}, {"DROP", places.drop}, {"PLANT", places.plant}, {"BOOM", places.boom},
+                                                                    {"the stick", places.stick}};
+    std::size_t const round{shown.size()};
+    for(std::size_t index{0}; index < row.size(); ++index) shown.emplace_back(row[index], places.row[index]);
+    for(std::size_t index{0}; index < shown.size(); ++index) {
+      auto const &[name, place]{shown[index]};
+      check(on_screen(place), std::format("{} is off the screen{}", name, on));
+      check(place.width >= 44 && place.height >= 44, std::format("{} is too small for a thumb{}", name, on));
+      for(std::size_t other{index + 1}; other < shown.size(); ++other) {
+        double const gap{gap_between(place, shown[other].second, index < round && other < round)};
+        check(gap >= 7.99, std::format("{} and {} are {:.1f} points apart{}", name, shown[other].first, gap, on));
+      }
+      check(name == "PLANT" || name == "BOOM" || name == "DROP" || gap_between(places.between, place, false) >= 4, std::format("the pop-out's place is over {}{}", name, on));
+      check(gap_between(places.between, place, false) >= 0, std::format("the pop-out's place touches {}{}", name, on));
+      check(gap_between(places.hint, place, false) >= 0, std::format("the hint is over {}{}", name, on));
+    }
+    check(on_screen(places.hint) && on_screen(places.between), "the hint or the pop-out's place is off the screen" + on);
+    auto const more{ios::lay_out_grid(places.between, 9, places.cell, 8)};
+    auto const whole{more.whole()};
+    check(more.cell >= least_cell && more.across * more.down >= 9, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
+    check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
+            && whole.top + whole.height <= places.between.top + places.between.height + 1e-9, "the pop-out leaves its place" + on);
+  }
+}
+
 void check_session() {
   /// The game's own throttle takes the slider's settings by the rules of its keys, and its weapons fire as many as are said
   /// to be ready
@@ -733,6 +770,7 @@ int main() {
   check_odd();
   check_fuzz();
   check_layouts();
+  check_walk_layouts();
   check_session();
   check_stick();
   check_look();

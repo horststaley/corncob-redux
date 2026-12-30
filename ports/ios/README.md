@@ -344,8 +344,9 @@ levels it. The arrow keys go before a finger, which can't move the view up and
 down while one of them does.
 
 On the first five walks of 2 seconds or more, a line under the row says how to
-turn, until you have turned by about 15 degrees either way of doing it; then it
-is gone for good.
+turn, until in one of them you have dragged the view by about 15 degrees, any way,
+or turned as far by the tilt; then it is gone for good. Looking up or down by the
+tilt doesn't count.
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with

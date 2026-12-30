@@ -327,6 +327,10 @@ void check_stick() {
   held.pad.push_stick(control_id::forward, held.now + 100, held.now);
   held.pad.push_stick(std::nullopt, 0, held.now);
   check(held.ways().empty(), "let go of, it walks on");
+  for(auto const &[way, name] : {std::pair{control_id::forward, "forward"}, {control_id::backward, "back"}, {control_id::strafe_left, "left"}, {control_id::strafe_right, "right"}}) {
+    held.pad.push_stick(way, held.now + 1, held.now);
+    check(held.ways() == name, std::format("pushed {} without a finger it walks {}", name, held.ways()));
+  }
 }
 
 // What a finger's drag turned since the last look.
@@ -621,12 +625,18 @@ void check_climbing() {
 }
 
 void check_posed() {
-  /// Posed for a still on foot, the stick is pushed forward, with no finger
+  /// Posed for a still on foot, the stick is pushed forward, with no finger, and every button shows
+  auto without{scene_of(pad_context::walking)};
+  for(auto const id : {control_id::drop_through, control_id::detonate}) without.available.reset(static_cast<std::size_t>(id));
   for(auto const which : {ios::slides_shown::none, ios::slides_shown::open, ios::slides_shown::brakes}) {
     held_pad held{screens[3], scene_of(pad_context::walking)};
     held.pad.pose(which);
     held.pad.slides(held.now);
     check(held.ways() == (which == ios::slides_shown::none ? "" : "forward"), "the stick posed walks " + held.ways());
+    held.show(without, held.now);
+    for(auto const id : {control_id::pistol, control_id::jump, control_id::charge, control_id::detonate, control_id::drop_through}) {
+      check((held.find(of(id)) != nullptr) == (which != ios::slides_shown::none || without.available.test(static_cast<std::size_t>(id))), std::string{ios::pad_name(of(id))} + " isn't in the still, or is there out of one");
+    }
   }
 }
 

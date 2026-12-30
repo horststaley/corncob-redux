@@ -85,7 +85,8 @@ struct shown_frame {
   bool chasing{false};
   bool pages{false};
   double walked{0};                                                            // The seconds on foot that passed in this frame, none while paused.
-  // How far a finger's drag and the tilt turned the view on foot in this frame, each way counted, in degrees.
+  // How far a finger's drag moved the view on foot in this frame, up and down too, and the tilt turned it, each way counted, in
+  // degrees.
   double dragged{0};
   double tilted{0};
   flight_readings readings;                                                    // In flight, for the flight controls.

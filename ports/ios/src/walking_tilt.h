@@ -122,8 +122,8 @@ private:
 
 public:
   explicit walking_hint(unsigned int walks_seen) : seen{walks_seen} {}
-  // A frame on foot that took seconds, none while paused, a walk's first or a later one, and the degrees a finger and the
-  // tilt turned the view in it. Whether the number of walks to keep changed, or the hint has just been learnt.
+  // A frame on foot that took seconds, none while paused, a walk's first or a later one, and the degrees a finger moved
+  // the view and the tilt turned it in that. Whether the number of walks to keep changed, or the hint has just been learnt.
   bool frame(double seconds, bool begins, double by_drag, double by_tilt);
   bool shows() const {return walking;}
   unsigned int walks_seen() const {return seen;}

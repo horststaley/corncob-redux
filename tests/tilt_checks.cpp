@@ -968,6 +968,22 @@ void key_checks() {
       swinging.hold_for(0.1, 0, back);
       require(std::abs(swinging.dragged_up - 10) < 0.01 && std::abs(swinging.view() - level - 10) < 0.05, std::format("after the swing a drag of 10 up looked {:+.1f}", swinging.view() - level));
     }
+    // Once it has settled, it is from that middle that the device is tipped, not from how it was held as the pilot stepped out.
+    for(double const back : {21.0, 29.0, 35.0, 40.0}) {
+      steered_walk settled{duo(TILT_LANDSCAPE_RIGHT), geometry};
+      settled.walk.start_in_aircraft({0, 0, 720}, {});
+      settled.walk.relocate({.title{}, .position{0, 0, 200'000}});
+      settled.walk.press(game::action::eject);
+      settled.device.start(0, 40);
+      settled.device.frame(held(0, 40), {.flying{true}, .stepped_out{true}});
+      settled.hold_for(6, 0, 25);
+      settled.walk.press(game::action::parachute);
+      settled.hold_for(1, 0, 25);
+      require(settled.walk.pilot().swing_frames > 0, "a hold that is the view's middle ends a swing");
+      settled.hold_for(0.5, 0, back);
+      bool const tipped{std::abs(back - 25) > ios::look_zone};
+      require((settled.walk.pilot().swing_frames == 0) == tipped, std::format("held {:.0f} degrees back, its middle 25, the swing {}", back, tipped ? "goes on" : "ends"));
+    }
     // With tilt off the swing brings that view level, where the tilt then leaves it rather than raise it at once, whether the
     // key raised it before tilt was turned off or after.
     auto const flat{[](double){return held(0, 40);}};
