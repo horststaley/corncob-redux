@@ -110,7 +110,8 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `menus` | A finger, a keyboard and Back in the menus. |
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, and Back. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
-| `away` | The home screen and back, a camera's hole that Android puts into the screen in flight, everything on the screen made smaller, and Android ending the app in the background. |
+| `away` | The home screen and back, everything on the screen made smaller, and Android ending the app in the background. |
+| `hole` | A camera's hole that Android puts into the screen in flight. |
 
 The phone has Android 15, or another with `--android 31`, by the number of its
 system image: 31 is Android 12, and 30 is Android 11. It needs the emulator,

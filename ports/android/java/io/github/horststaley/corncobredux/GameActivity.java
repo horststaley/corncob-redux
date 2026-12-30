@@ -114,6 +114,8 @@ public final class GameActivity extends Activity
     latest = this;
     String problem = make();
     if (problem != null) {
+      // The buttons are drawn, and take touches, by the library that may be what is missing.
+      pad.setVisibility(View.GONE);
       showProblem("Corncob Redux cannot start", problem);
       return;
     }

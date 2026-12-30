@@ -375,9 +375,14 @@ class Run:
         scale = self.screen()[2]
         return reddened(picture, *(float(part) * scale for part in found[-1])) > 0.5
 
+    def front(self):
+        """The window in front, as Android names it."""
+        found = re.search(r"mCurrentFocus=(.*)", self.phone.ask("shell", "dumpsys", "window", timeout=60))
+        return found.group(1) if found else "nothing"
+
     def still(self, name, flying=None):
         """A picture of the whole screen, which must be the game's, with something in it: the middle of it. And with the buttons for what it shows, flight's or a menu's."""
-        front = re.search(r"mCurrentFocus=.*", self.phone.ask("shell", "dumpsys", "window", timeout=60))
+        front = self.front()
         picture = self.phone.picture()
         if flying is not None:
             until = time.monotonic() + 10
@@ -387,7 +392,7 @@ class Run:
                 picture = self.phone.picture()
         picture.save(self.out / f"{name}.png")
         width, height, scale, clear = self.screen()
-        self.check(front and PACKAGE in front.group(), f"the app is in front for {name}, not {front.group() if front else 'nothing'}")
+        self.check(PACKAGE in front, f"the app is in front for {name}, not {front}")
         # Its points are whole ones here, each some pixels.
         self.check(abs(picture.width - width * scale) <= scale and abs(picture.height - height * scale) <= scale,
                    f"the app fills the screen in {name}: it says {width:.0f}x{height:.0f} points at {scale}x, and the screen is {picture.width}x{picture.height}")
@@ -587,8 +592,7 @@ def tilt(phone, out):
 
 
 def away(phone, out):
-    """The player leaves the game in flight for the home screen and comes back, Android changes its look, and then ends the game in the background."""
-    hole = "com.android.internal.display.cutout.emulation.hole"
+    """The player leaves the game in flight for the home screen and comes back, everything on the screen is made smaller, and Android ends the game in the background."""
     run = Run(phone, out, "away", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--seconds=600")
     try:
         run.recorded(r"context scene=white_sands:flying:", "a flight")
@@ -608,30 +612,23 @@ def away(phone, out):
         run.wait_scene(r"white_sands:flying:", "the flight goes on")
         run.still("flies-on", flying=True)
         smaller(run)
-        # A change of the system's look, after which Android makes an activity anew that hasn't said it needn't be: the flight would be lost.
-        phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", hole)
-        run.wait(r"^screen: (\d+)x\d+ points at [\d.]+x, clear (?:[1-9]\d*,\d+ |0,\d+ (?!\1x))", 15, "a screen with a hole for a camera")
-        time.sleep(3)
-        # Android 11 makes every activity anew for it, whatever the app says, and there the game begins again.
-        begun = 1 if phone.android > 30 else 2
-        run.check(run.pid() == before and run.log().count("screen drawn with ") == begun, "the game goes on as Android's look changes, or on Android 11 begins again")
-        # Android 12's own bars keep failing beside such a hole, and nothing is in the background for as long.
-        phone.adb("shell", "cmd", "overlay", "disable", "--user", "0", hole)
-        time.sleep(3)
+        left = run.session().count(" app state=background\n")
         run.key("HOME")
-        time.sleep(3)
+        until = time.monotonic() + 15
+        while run.session().count(" app state=background\n") == left and time.monotonic() < until:
+            time.sleep(0.5)
+        run.check(run.session().count(" app state=background\n") > left, f"the app is left once more, with {run.front()} in front")
         until = time.monotonic() + 15
         while run.pid() and time.monotonic() < until:
             phone.adb("shell", "am", "kill", PACKAGE)
             time.sleep(2)
-        run.check(run.pid() == "", "Android can end the app in the background")
+        run.check(run.pid() == "", f"Android can end the app in the background, with {run.front()} in front")
         # The screen may yet turn to how the home screen has it, which is noted.
         run.check(re.search(r" app state=background\n([0-9.]+ layout .*\n)*\Z", run.session()), "all that was recorded was kept")
         saved = phone.adb("shell", "run-as", PACKAGE, "ls", "files/saves").split()
         run.check(bool(saved), "the careers are kept")
         return run.checks
     finally:
-        phone.ask("shell", "cmd", "overlay", "disable", "--user", "0", hole)
         run.close()
 
 
@@ -655,7 +652,29 @@ def smaller(run):
     time.sleep(3)
 
 
-PARTS = {part.__name__: part for part in (flight, menus, controls, tilt, away)}
+def hole(phone, out):
+    """Android puts a camera's hole into the screen in flight, which goes on. Android 12's own bars keep failing beside such a hole, after which Home may do nothing, so it is a part of its own, and the last."""
+    look = "com.android.internal.display.cutout.emulation.hole"
+    run = Run(phone, out, "hole", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--seconds=600")
+    try:
+        run.recorded(r"context scene=white_sands:flying:", "a flight")
+        before = run.pid()
+        # A change of the system's look, after which Android makes an activity anew that hasn't said it needn't be: the flight would be lost.
+        phone.adb("shell", "cmd", "overlay", "enable", "--user", "0", look)
+        run.wait(r"^screen: (\d+)x\d+ points at [\d.]+x, clear (?:[1-9]\d*,\d+ |0,\d+ (?!\1x))", 15, "a screen with a hole for a camera")
+        time.sleep(3)
+        # Android 11 makes every activity anew for it, whatever the app says, and there the game begins again.
+        begun = 1 if phone.android > 30 else 2
+        run.check(run.pid() == before and run.log().count("screen drawn with ") == begun, "the game goes on as Android's look changes, or on Android 11 begins again")
+        # Android 12's failing bars take the front from the game now and then, which pauses it.
+        run.still("hole", flying=True if phone.android > 32 else None)
+        return run.checks
+    finally:
+        phone.ask("shell", "cmd", "overlay", "disable", "--user", "0", look)
+        run.close()
+
+
+PARTS = {part.__name__: part for part in (flight, menus, controls, tilt, away, hole)}
 
 
 def main():

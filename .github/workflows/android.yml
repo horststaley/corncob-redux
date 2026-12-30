@@ -75,9 +75,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: flight and tilt
+          - name: flight, tilt and hole
             folder: flight-tilt
-            parts: flight,tilt
+            parts: flight,tilt,hole
             screen: 1080x2400@420
             android: 35
           - name: touches and leaving, Android 12
