@@ -136,6 +136,8 @@ public:
   void frame_seen(double now);
   // Or it could not be shown, so nothing on it can be tapped.
   void menu_unseen();
+  // Whether the page, or the flight, is still the one last on the screen.
+  bool page_seen() const;
   // Leaving the screen, for the home screen or a call: flight pauses into the menu, as when the desktop window loses focus.
   void leave();
   // Closes the sound's device and keeps it closed, for a system that doesn't silence an app that is left or a call comes to;

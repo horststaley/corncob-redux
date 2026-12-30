@@ -376,7 +376,7 @@ void check_pages() {
   held.pad.seen(shown + 40.9);
   check(tap(40.5, 40.6) == 0 && tap(41.1, 41.2) == 1, "until a second after the first that could");
   // Two fingers on NEXT, the second still down as the first one's tap goes on to the report with an OK in its place.
-  auto two{[&](bool const at_once){
+  auto two{[&]{
     shown += 50;
     scene.picture = true;
     scene.report = false;
@@ -386,21 +386,16 @@ void check_pages() {
     auto const [x, y]{held.middle({pad_button::accept})};
     for(ios::pad::finger_id const which : {1, 2}) held.pad.touch(which, x, y, shown + 2, shown + 2);
     static_cast<void>(held.pad.lift(1, x, y, shown + 2.1, shown + 2.1));
-    if(!at_once) {
-      scene.picture = false;
-      scene.report = true;
-      scene.own_buttons = false;
-      scene.message = 0;
-      held.show(scene, shown + 2.2);
-      check(held.find({pad_button::accept})->label == "OK", "the original's report has OK");
-    }
+    scene.picture = false;
+    scene.report = true;
+    scene.own_buttons = false;
+    scene.message = 0;
+    held.show(scene, shown + 2.2);
+    check(held.find({pad_button::accept})->label == "OK", "the original's report has OK");
     static_cast<void>(held.pad.lift(2, x, y, shown + 2.3, shown + 2.3));
     return held.pad.take_taps().size();
   }};
-  check(two(true) == 1, "two fingers' taps on NEXT before the next frame go on once");
-  held.show(scene, shown + 2.4);
-  check(tap(2.5, 2.6) == 1, "and one after it, on another of the story's pictures, at once");
-  check(two(false) == 1, "and one held into the report doesn't leave it");
+  check(two() == 1, "a finger held on NEXT into the report doesn't leave it");
   check(tap(2.8, 2.9) == 0 && tap(3.3, 3.4) == 1, "which takes a tap once it has shown for a second");
   scene.report = false;
   scene.own_buttons = true;

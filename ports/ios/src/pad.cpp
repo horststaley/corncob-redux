@@ -685,10 +685,8 @@ bool pad::lift(finger_id const which, double const x, double const y, double con
   bool toggled{false};
   if(key && key->id == lifted.id && !key->held) {
     if(key->id.button == pad_button::more) toggled = true;
-    else if(scene.picture || scene.report) {
-      // Each leads on to another page, which no other finger's tap is for before it shows.
-      if(taps.empty() && next_guard.meant(lifted.began, at)) taps.push_back(lifted.id);
-    } else if(!changes_setting(key->id.button) || guard.meant(lifted.began, at)) taps.push_back(lifted.id);
+    else if(auto const *const guarded{scene.picture || scene.report ? &next_guard : changes_setting(key->id.button) ? &guard : nullptr};
+            !guarded || guarded->meant(lifted.began, at)) taps.push_back(lifted.id);
   }
   note_press(lifted, at);
   fingers.erase(found);

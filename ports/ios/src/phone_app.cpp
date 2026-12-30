@@ -420,7 +420,8 @@ void phone_app::act_on(pad_tap const tap) {
     system.change_sending();
     break;
   default:
-    if(auto const key{key_of(tap.button)}) press_now(*key);
+    // For the page it stood beside, not one that another tap or a key has since led to.
+    if(auto const key{key_of(tap.button)}; key && game->page_seen()) press_now(*key);
     break;
   }
 }

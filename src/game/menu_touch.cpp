@@ -14,14 +14,18 @@ menu_touch::view menu_touch::current() const {
 
 bool menu_touch::follow() {
   /// What is held was on what a key, or another page, has since changed
-  bool const seen{shown == current()};
-  if(!seen) {
+  bool const same{seen()};
+  if(!same) {
     cancel();
   } else if(front.acts() != acts) {
     pointer.cancel();
   }
   acts = front.acts();
-  return seen;
+  return same;
+}
+
+bool menu_touch::seen() const {
+  return shown == current();
 }
 
 void menu_touch::frame(double const now) {
@@ -41,9 +45,9 @@ void menu_touch::press(render::frame_point const at, double const now) {
 
 void menu_touch::move(render::frame_point const at) {
   /// A drag from a mission's buttons goes on in the list beside them, seen along with them
-  bool const seen{follow()};
+  bool const same{follow()};
   scrolled += front.drag(pointer.move(at.x, at.y));
-  if(seen) shown = current();
+  if(same) shown = current();
   acts = front.acts();
 }
 

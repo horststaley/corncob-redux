@@ -1005,6 +1005,10 @@ void touch_game::menu_unseen() {
   self->menu->unseen();
 }
 
+bool touch_game::page_seen() const {
+  return self->menu->seen();
+}
+
 void touch_game::end_frame_timing() {
   /// The record closes now rather than when the next frame begins
   self->end_record();

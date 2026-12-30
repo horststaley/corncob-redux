@@ -642,6 +642,47 @@ void check_unseen_outcome(std::filesystem::path const &within, double const away
   check(!run.phone.frame.picture, "but does a second later");
 }
 
+void check_one_step(std::filesystem::path const &within) {
+  /// NEXT acts with the next frame, and on the picture it stood beside alone: not on the report that a tap on the picture, a
+  /// key or another finger has led to by then, which the player has yet to see
+  running run{within, "one-step", parked};
+  for(std::string_view const other : {"a tap on the picture", "a key", "another finger"}) {
+    check(run.until([&]{return run.flying();}), "a flight starts, to be ended");
+    run.app->press(keys::escape);
+    run.steps(2);
+    run.app->type(U'e');
+    run.steps(2);
+    run.app->type(U'e');
+    run.steps(70);
+    check(run.phone.frame.picture && run.find({pad_button::accept}), "ending it leads to its outcome, with NEXT");
+    if(!run.phone.frame.picture) return;
+    auto const next{run.find({pad_button::accept})->frame};
+    double const x{next.left + next.width / 2};
+    double const y{next.top + next.height / 2};
+    run.down(1, {pad_button::accept});
+    run.down(2, {pad_button::accept});
+    if(other == "a key") run.app->press(keys::enter);
+    static_cast<void>(run.pad.lift(1, x, y, run.phone.now, run.phone.now));
+    if(other == "a tap on the picture") {
+      double const across{(run.phone.area.left + run.phone.area.width / 2) / run.phone.part.scale};
+      double const down{(run.phone.area.top + run.phone.area.height / 2) / run.phone.part.scale};
+      run.app->touch(5, across, down, run.phone.now);
+      run.app->lift(5, across, down, run.phone.now);
+    } else if(other == "another finger") {
+      static_cast<void>(run.pad.lift(2, x, y, run.phone.now, run.phone.now));
+    }
+    run.pad.cancel(2, run.phone.now, run.phone.now);
+    run.steps(2);
+    check(run.phone.frame.report, std::format("NEXT and {} at once lead to the report, not past it", other));
+    // On to the next flight.
+    run.steps(70);
+    for(int presses{0}; presses < 20 && !run.flying(); ++presses) {
+      run.app->press(keys::enter);
+      run.steps(2);
+    }
+  }
+}
+
 void check_classic_report(std::filesystem::path const &within) {
   /// The original's report after a flight, with the pad's OK where NEXT was, is left by no tap that was on its way before it
   running run{within, "classic-report", parked, true, false, true};
@@ -963,6 +1004,7 @@ int main(int const argc, char *const argv[]) {
     check_settings(within);
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);
+    check_one_step(within);
     check_classic_report(within);
     check_unfolding(within);
     check_frames(within);

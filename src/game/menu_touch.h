@@ -36,7 +36,7 @@ private:
   double seen_at{0};                                                           // The latest frame.
 
   view current() const;
-  // Whether the page is the one last seen.
+  // Lets go of what is held, if the page has changed; whether it is the one last seen.
   bool follow();
 
 public:
@@ -50,6 +50,8 @@ public:
   // as it chooses nothing. Told when it lifted, it knows a press held too long for one even where no frame has shown since.
   std::optional<menu_gesture> release(render::frame_point at, double now = 0);
   void cancel();
+  // Whether the page is the one last seen, so that a button beside it, tapped before this frame, was meant for it.
+  bool seen() const;
   // The frame just drawn never reached the screen: nothing it has can be meant, until it has shown long enough.
   void unseen();
   // The screen changed its shape, as when a phone unfolds: what the page shown has stands elsewhere, and settles as long.
