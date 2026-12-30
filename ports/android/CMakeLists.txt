@@ -65,6 +65,8 @@ add_library(corncob_android SHARED
   "${shared}/walking_tilt.h"
   "${shared}/weapon_outline.cpp"
   "${shared}/weapon_outline.h"
+  "${PROJECT_SOURCE_DIR}/src/metal/chip_watch.cpp"
+  "${PROJECT_SOURCE_DIR}/src/metal/chip_watch.h"
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.h"
 )
 configure_first_party(corncob_android)
