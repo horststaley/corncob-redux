@@ -308,11 +308,11 @@ def summarise(session):
               f"mean turn {sum(abs(turn) for turn in turns) / len(turns):.1f} deg/s, fastest {max(abs(turn) for turn in turns):.1f}; "
               f"looking {min(looks):+.1f} to {max(looks):+.1f} degrees")
         # Since GEN-273 the swing about the vertical only strengthens the lean.
-        parts = [(number(sample.get("lean_turn")), number(sample.get("swing_turn")), number(sample.get("swing"))) for sample in samples if "swing_turn" in sample]
-        if parts:
-            against = sum(1 for lean, swing, _ in parts if lean * swing < 0)
-            print(f"    the tilt turned the pilot {sum(abs(lean) for lean, _, _ in parts):.0f} degrees by the device's lean and {sum(abs(swing) for _, swing, _ in parts):.0f} more by its swing, "
-                  f"one against the other in {against} seconds; the device swung {sum(abs(swung) for _, _, swung in parts):.0f} degrees in all")
+        shares = [(number(sample.get("lean_turn")), number(sample.get("swing_turn")), number(sample.get("swing"))) for sample in samples if "swing_turn" in sample]
+        if shares:
+            against = sum(1 for lean, swing, _ in shares if lean * swing < 0)
+            print(f"    the tilt turned the pilot {sum(abs(lean) for lean, _, _ in shares):.0f} degrees by the device's lean and {sum(abs(swing) for _, swing, _ in shares):.0f} more by its swing, "
+                  f"one against the other in {against} seconds; the device swung {sum(abs(swung) for _, _, swung in shares):.0f} degrees in all")
         # Builds from GEN-203 to GEN-273 turned the pilot as far as the device swivelled.
         swivels = [(number(sample.get("swivel")), number(sample.get("swivel_turn"))) for sample in samples if "swivel" in sample]
         if swivels:
@@ -321,19 +321,19 @@ def summarise(session):
     # Since GEN-273 each time the tilt starts or stops turning the pilot, or turns them to the other side.
     begun = collections.Counter()
     opposed = []
-    turning = ended = None
+    turning = stopped = None
     for seconds, kind, fields in session.lines:
         # A play's next part begins after an absence that isn't in the times. A pause or the map leaves the walk, and the turn,
         # as they were.
         if kind == "session" or kind == "context" and (fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1"):
-            turning = ended = None
+            turning = stopped = None
         elif kind == "turn":
             if turning:
-                ended = seconds, turning
+                stopped = seconds, turning
             turning = fields.get("side") if fields.get("side") in ("left", "right") else None
             if turning:
                 begun[turning] += 1
-                if ended and turning != ended[1] and seconds - ended[0] <= 1:
+                if stopped and turning != stopped[1] and seconds - stopped[0] <= 1:
                     opposed.append((seconds, number(fields.get("lean")), number(fields.get("swing"))))
     if begun:
         print(f"  the tilt began to turn the pilot {begun['left']} times to the left and {begun['right']} to the right, {len(opposed)} of them within a second of a turn to the other side")

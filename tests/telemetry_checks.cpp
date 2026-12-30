@@ -212,6 +212,7 @@ void part_checks(fs::path const &root) {
     session.frame(1.0 / 60, 0.004, 1.0 / 60);
     // A turn on foot to one side before the absence and to the other after it, which the times alone put close together.
     session.line("context", "scene={} page=flight player=walking", session.scene());
+    if(part == 1) session.line("walk", "source=tilt roll=3.0 pitch=0.5 tilt=6.0 lean=3.0 turn=9.1 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=9.1 by=tilt");
     session.write("turn", part == 1 ? "side=right rate=9.1 lean=3.0 swing=0.0 peak=0.0" : "side=left rate=-9.0 lean=-3.0 swing=0.0 peak=0.0");
     session.write("turn", "side=none rate=0.0 lean=0.5 swing=0.0 peak=20.0");
     if(part == 1) session.line("left", "part={}", part);
