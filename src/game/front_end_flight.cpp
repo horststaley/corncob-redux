@@ -649,7 +649,6 @@ void front_end::draw_career(page_canvas &canvas, pilot_record const *const pilot
   pilot_record const record{pilot ? *pilot : pilot_record{}};
   auto const career{record.career()};
   bool const large{roomy()};
-  auto const letters{large ? label : small};
   int const heads{draw_standing(canvas, status_of(pilot), record)};
   int const across{large ? width * 54 / 100 : width / 2 - 4};
   int const top{heads + 10};
