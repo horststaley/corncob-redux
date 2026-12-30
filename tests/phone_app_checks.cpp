@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -77,9 +78,11 @@ public:
   bool breaks{false};                                                          // or showing it fails the game.
   corncob::metal::chip_watch *stuck{nullptr};                                  // Of a graphics chip that a frame waits for in vain.
   unsigned int asked{0};                                                       // How many frames were given to show.
-  std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time.
+  std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time,
+  double stalled_until{0};                                                     // and when the last of them ends.
   std::vector<int> queues;                                                     // The graphics set up again, a queue each,
-  bool renews{true};                                                           // where they can be.
+  bool renews{true};                                                           // where they can be,
+  double renewing{0};                                                          // which takes so many seconds.
   std::map<std::string, double, std::less<>> settings;
   std::map<std::string, bool, std::less<>> flags;
   std::vector<std::string> announced;
@@ -129,9 +132,13 @@ public:
     std::ofstream{file} << still.width << 'x' << still.height;
     return true;
   }
-  void stall_gpu(double const seconds) override {stalls.push_back(seconds);}
+  void stall_gpu(double const seconds) override {
+    stalls.push_back(seconds);
+    stalled_until = now + seconds;
+  }
   void *renew_graphics() override {
     queues.push_back(0);
+    now += renewing;
     return renews ? static_cast<void *>(this) : nullptr;
   }
   void stopped(std::string const &reason) override {stopped_for = reason;}
@@ -683,8 +690,22 @@ void check_stuck_chip(std::filesystem::path const &within) {
     check(run.phone.queues.size() == 2 && run.count(" chip state=not_renewed ") == 2, "graphics that can't be set up again are tried twice");
     auto const asked{run.phone.asked};
     ++*finished;
-    run.steps(10);
-    check(run.phone.asked == asked + 10 && port_renderer::made == 1 && port_renderer::freed == 0, "and the old ones go on once the chip is back");
+    run.steps(130);
+    check(run.phone.asked == asked + 130 && port_renderer::made == 1 && port_renderer::freed == 0, "and the old ones go on once the chip is back");
+    check(run.count(" drawing=cpu") == 0 && run.phone.announced.empty(), "the GPU drawing as before, with nothing to say");
+  }
+  {
+    running run{within, "stalled", arguments};
+    check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
+    double const until{run.phone.stalled_until};
+    run.phone.renewing = 2;
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    check(run.phone.queues.size() == 1 && run.phone.stalls.size() == 2, "a stall not yet over goes on on the new queue");
+    check(std::abs(run.phone.stalled_until - until) < 0.1, "to end when it was to, however long setting up took");
   }
   port_renderer::there = false;
 }

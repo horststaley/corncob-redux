@@ -505,9 +505,10 @@ PYTHON
     recorded stalled 'chip state=back after=[0-9.]+$'
     recorded stalled 'end$'
     outlasted stalled
-    # Kept so for 18 seconds, each new queue too: the graphics are set up again after about 8 and 16, the second time with
-    # the processor drawing, and the flight goes on.
-    take stuck 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=18@12 --seconds=45 \
+    # Kept so for 28 seconds, each new queue too: the graphics are set up again after about 8 and 16, the second time with
+    # the processor drawing, and the flight goes on. The other 12 are for a slow simulator, whose new renderer takes a
+    # while to draw enough frames for one to wait.
+    take stuck 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=28@12 --seconds=55 \
       --no-sound --no-music
     read_session stuck
     recorded stuck 'chip state=renewed times=2 processor=1$'

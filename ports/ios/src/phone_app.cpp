@@ -192,8 +192,8 @@ void phone_app::outlast_chip() {
   bool const changed{game->renew_graphics(queue, last)};
   if(recorded) recorded->line("chip", "state=renewed times={} processor={:d}", renewals, last);
   if(changed) system.announce("GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART", 5);
-  // A stall that is still to go on is the chip's, not only the old queue's.
-  if(double const left{started + options.stall_at + options.stall_for - now}; stalled && left > 0) system.stall_gpu(left);
+  // A stall that is still to go on is the chip's, not only the old queue's. Setting up has taken some of its time.
+  if(double const left{started + options.stall_at + options.stall_for - system.time()}; stalled && left > 0) system.stall_gpu(left);
 }
 
 void phone_app::end_session() {
