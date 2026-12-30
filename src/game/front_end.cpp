@@ -120,6 +120,7 @@ void front_end::navigate(interface_page const destination) {
   if(page == interface_page::menu || page == interface_page::more || page == interface_page::missions) menu_before = page;
   if(page == interface_page::missions || grouped_options()) selection = std::min(selection, choice_count() - 1);
   if(page == interface_page::bindings && !shows_keys()) scroll = selection = 0;
+  fit_briefing();
 }
 void front_end::sync_pilot() {
   /// Activating a different career restores that pilot's menu preferences
@@ -1558,7 +1559,7 @@ bool front_end::bind_input(int const key, int const mouse) {
   ++acted;
   binding_capture = false;
   if(key >= 290 && key <= 293) {
-    notice("F1-F4 are reserved for boss, intelligence, score and control help.");
+    notice(std::string{reserved_keys});
     return true;
   }
   if(key == 256) return true;                                                  // Escape cancels capture.
@@ -1999,11 +2000,8 @@ void front_end::show_boss() {
   page = interface_page::boss;
 }
 void front_end::leave_boss() {
-  /// The screen may have changed since the briefing beneath was written for it
   page = boss_return;
-  if(page != interface_page::briefing || !fills_screen(page)) return;
-  write_briefing();
-  scroll_text(0);
+  fit_briefing();
 }
 void front_end::show_current_score(sortie_statistics const &result, std::string_view const practised) {
   /// F3 inspects this sortie without finalizing or saving it

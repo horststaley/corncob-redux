@@ -222,6 +222,7 @@ private:
     keys,
   };
   static std::string_view constexpr control_tabs{"fwk"};
+  static std::string_view constexpr reserved_keys{"F1-F4 are reserved for boss, intelligence, score and control help."};
   touch_controls controls_tab{touch_controls::flying};
   touch_controls touch_tab{touch_controls::flying};                            // The last of them but the keys.
   bool on_foot{false};
@@ -413,6 +414,7 @@ private:
   void move_briefing(int lines);
   void say_on_touch(resources::radio_notice notice);
   void write_briefing();
+  void fit_briefing();
   void choose_start();
   void render_briefing(render::framebuffer &target) const;
   int draw_going_on(graphics::page_canvas &canvas, std::string_view words) const;

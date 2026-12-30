@@ -123,7 +123,7 @@ void front_end::use_screen(graphics::menu_screen const &filled) {
   if(!fills_screen()) return;
   if(grouped_options()) selection = std::min(selection, choice_count() - 1);   // A phone has fewer options.
   list_top.reset();
-  if(page == interface_page::briefing) write_briefing();
+  fit_briefing();
   if(scrolls_text()) scroll_text(0);
 }
 bool front_end::on_phone() const noexcept {

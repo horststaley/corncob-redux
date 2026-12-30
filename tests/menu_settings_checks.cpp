@@ -445,6 +445,14 @@ void check_keyboard(std::filesystem::path const &folder) {
   check(front.capturing_binding(), "a key can't be changed");
   front.set_keyboard_found(false);
   check(!front.capturing_binding() && says("THROTTLE") && !says("Keyboard"), "the keys stay once their keyboard has gone");
+  // Nor does the notice of keys that can't be bound.
+  front.set_keyboard_found(true);
+  front.character('k');
+  front.command(game::interface_command::accept);
+  front.bind_input(corncob::platform::key::function(1));
+  check(front.current_page() == game::interface_page::notice && says("F1-F4"), "F1 can be bound");
+  front.set_keyboard_found(false);
+  check(front.current_page() == game::interface_page::bindings && says("THROTTLE") && !says("F1-F4"), "a notice names keys once their keyboard has gone");
   front.set_keyboard_found(true);
   front.character('w');
   check(says("FIRE"), "the controls on foot don't show");
@@ -663,24 +671,33 @@ void check_slalom(std::filesystem::path const &folder) {
 }
 
 void check_hidden_briefing(std::filesystem::path const &folder) {
-  /// A device folded or unfolded while the page that hides the game is over the briefing has it in the new screen's shape, and
-  /// on foot it tells of no box that isn't there
+  /// A device folded or unfolded while another page is over the briefing, the one that hides the game, a notice or the
+  /// controls, has it in the new screen's shape, and on foot it tells of no box that isn't there
   game::campaign_store career{folder};
   resources::collection const assets{resources::front_end_asset()};
   auto const world{world::load_theatre("morning")};
   std::array const shapes{ios::fill_screen(594, 432, {0, 0, 594, 432}), ios::fill_screen(951, 669, {0, 0, 951, 635})};
   for(size_t from{0}; from != shapes.size(); ++from) {
-    std::array<std::string, 2> told;
-    for(bool const hidden : {false, true}) {
+    std::array<std::string, 4> told;
+    for(unsigned int hidden{0}; hidden != told.size(); ++hidden) {
       game::front_end front{assets, career, true};
       front.tell_touch(ios::pad_words());
       front.use_screen(shapes[hidden ? from : 1 - from]);
       front.begin_flight();
       front.show_intelligence(world);
       if(hidden) {
-        front.show_boss();
+        if(hidden == 1) front.show_boss();
+        if(hidden == 3) front.show_flight_help();
+        if(hidden == 2) {
+          // Settings that can't be kept.
+          std::filesystem::remove(folder / "redux.cfg");
+          std::filesystem::create_directory(folder / "redux.cfg");
+          front.set_fullscreen(true);
+          std::filesystem::remove(folder / "redux.cfg");
+        }
+        check(front.current_page() != game::interface_page::briefing, "nothing hides the briefing");
         front.use_screen(shapes[1 - from]);
-        front.command(game::interface_command::cancel);
+        front.command(hidden == 2 ? game::interface_command::accept : game::interface_command::cancel);
       }
       check(front.current_page() == game::interface_page::briefing, "the briefing isn't back");
       render::framebuffer frame;
@@ -688,7 +705,7 @@ void check_hidden_briefing(std::filesystem::path const &folder) {
       told[hidden] = front.page_words();
       for(auto const &spot : front.tappable()) told[hidden] += std::format("{} {} {} {}\n", spot.left, spot.top, spot.right, spot.bottom);
     }
-    check(told[0] == told[1], "a briefing hidden as the screen changed keeps the old one's shape");
+    for(unsigned int hidden{1}; hidden != told.size(); ++hidden) check(told[0] == told[hidden], std::format("a briefing hidden in way {} as the screen changed keeps the old one's shape", hidden));
   }
   for(auto const &[aboard, desk] : {std::pair{true, false}, {false, false}, {false, true}}) {
     game::front_end front{assets, career, true};

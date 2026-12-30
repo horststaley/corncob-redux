@@ -103,6 +103,7 @@ void front_end::set_keyboard_found(bool const found) noexcept {
   if(shown) ++acted;                                                           // The tabs have moved under a finger held there.
   if(found) return;
   binding_capture = false;                                                     // No key can end it.
+  if(shown && page == interface_page::notice && feedback == reserved_keys) accept();
   if(controls_tab != touch_controls::keys) return;
   // Back to those of the flight or the walk, whichever would show without the keys.
   if(shown) choose_controls(touch_tab);
@@ -333,6 +334,12 @@ void front_end::write_briefing() {
     say(nothing ? std::string{} : std::move(plain));
   }
   while(!tower_lines.empty() && blank && tower_lines.back().empty() && (mission_starts.empty() || mission_starts.back().line + box_lines < tower_lines.size())) tower_lines.pop_back();
+}
+void front_end::fit_briefing() {
+  /// Written anew as it shows again, since the screen may have changed while another page was over it
+  if(page != interface_page::briefing || !fills_screen(page)) return;
+  write_briefing();
+  scroll_text(0);
 }
 void front_end::choose_start() {
   /// The first that shows whole, or none
