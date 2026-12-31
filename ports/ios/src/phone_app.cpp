@@ -482,7 +482,7 @@ bool phone_app::advance() {
   note_chip();
   if(behind) {
     if(chip->tries(system.long_time())) {
-      system.present(given, frame_pixels());
+      system.present(given, given_area);
       unseen();
     }
     outlast_chip();
@@ -553,6 +553,7 @@ bool phone_app::advance() {
   system.draw_pad();
   auto const area{frame_pixels()};
   given = shown;
+  given_area = area;
   bool const seen{system.present(shown, area)};
   if(!seen) {
     unseen();

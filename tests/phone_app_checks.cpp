@@ -122,6 +122,7 @@ public:
       else ++*losing->lost_pictures();
       ++*count;
       frame = shown;
+      area = where;
       return told;
     }
     if(breaks) throw std::runtime_error{"the picture could not be made: a test"};
@@ -1050,6 +1051,26 @@ void check_stuck_chip(std::filesystem::path const &within) {
     auto const before{run.count(" flight ")};
     run.steps(130);
     check(run.phone.asked == later + 130 && run.count(" flight ") > before, "and the flight goes on");
+  }
+  {
+    // The last picture is lost while a frame of another kind, which is dropped, is made.
+    running run{within, "dropped", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    run.app->press(keys::escape);
+    run.steps(60);
+    auto const page{run.phone.area};
+    check(!run.flying() && run.phone.frame.fills && page.width > run.phone.part.clear.width * run.phone.part.scale, "the paused menu has the whole screen");
+    auto const asked{run.phone.asked};
+    port_renderer::drops = true;
+    run.app->press(keys::escape);
+    run.step();
+    port_renderer::drops = false;
+    check(run.phone.asked == asked, "the flight's next frame is dropped");
+    run.phone.losing = &run.chip;
+    run.phone.area = {};
+    *run.chip.lost_pictures() = 3;
+    run.step();
+    check(run.phone.asked == asked + 1 && run.phone.frame.fills && run.phone.area.width == page.width && run.phone.area.left == page.left, "the menu is tried again where it was");
   }
   {
     // The system ends the renderer's work in an error.

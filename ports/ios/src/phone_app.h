@@ -176,7 +176,8 @@ private:
   bool shown_filling{false};
   render::video_size shown_picture{0, 0};
   render::video_size shown_places{0, 0};
-  shown_frame given;                                                           // The frame last given to the screen, seen or not.
+  shown_frame given;                                                           // The frame last given to the screen, seen or not,
+  frame_area given_area{};                                                     // and where.
   std::string taps_told;                                                       // What --tell-taps last printed.
 
   bool was_flying{false};

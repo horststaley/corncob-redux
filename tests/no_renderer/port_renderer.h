@@ -23,7 +23,8 @@ public:
   static inline unsigned int made{0};                                          // how many were,
   static inline unsigned int freed{0};                                         // how many of them have gone,
   static inline void *last_queue{nullptr};                                     // and what the last was made with.
-  static inline bool fails{false};                                             // Whether drawing fails.
+  static inline bool fails{false};                                             // Whether drawing fails,
+  static inline bool drops{false};                                             // or its frames are dropped.
 
   port_renderer(void *, void *const queue, metal::chip_watch *) {
     if(!there) throw std::runtime_error{"checks have no GPU"};
@@ -31,7 +32,7 @@ public:
     last_queue = queue;
   }
   ~port_renderer() {++freed;}
-  bool take_dropped() noexcept {return false;}
+  bool take_dropped() noexcept {return drops;}
   std::string const &device() const noexcept {return none;}
   std::string const &finishing_failure() const noexcept {return none;}
   void *finished_texture() const noexcept {return nullptr;}
