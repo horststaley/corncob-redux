@@ -41,6 +41,7 @@ void gpu_frames::forget() noexcept {
 
 void gpu_frames::make_current() {
   if(lost) throw std::runtime_error{"Android took the game's graphics away"};
+  if(uncopied == pictures.size()) throw std::runtime_error{"the frames it finished could not be copied for the screen"};
   used = true;
   if(eglGetCurrentContext() == context) return;
   if(!eglMakeCurrent(display, nowhere, nowhere, context)) throw std::runtime_error{std::format("the game's OpenGL ES cannot be used (EGL error {:#x})", eglGetError())};
@@ -119,6 +120,9 @@ finished_picture *gpu_frames::copy(GLuint const finished, render::video_size con
     glDeleteSync(into.read);
     into.read = nullptr;
   }
+  // Left where the display gave up before it came to the picture.
+  if(into.copied) glDeleteSync(into.copied);
+  into.copied = nullptr;
   auto const width{static_cast<GLsizei>(size.width)};
   auto const height{static_cast<GLsizei>(size.height)};
   if(into.texture == 0) glGenTextures(1, &into.texture);
@@ -143,11 +147,17 @@ finished_picture *gpu_frames::copy(GLuint const finished, render::video_size con
   into.copied = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
   glFlush();
   GLenum const error{glGetError()};
-  if(error == GL_NO_ERROR && into.copied) return &into;
+  if(error == GL_NO_ERROR && into.copied) {
+    uncopied = 0;
+    return &into;
+  }
   if(!failure_reported) std::cerr << std::format("WARNING: a frame could not be copied for the screen (OpenGL error {:#x}), so frames were dropped\n", error) << std::flush;
   failure_reported = true;
   if(into.copied) glDeleteSync(into.copied);
   into.copied = nullptr;
+  // Its texture may be what could not be made, so it is made again.
+  into.size = {0, 0};
+  if(uncopied != pictures.size()) ++uncopied;
   return nullptr;
 }
 

@@ -41,6 +41,7 @@ private:
   std::array<finished_picture, 3> pictures;
   std::array<GLuint, 2> framebuffers{};                                        // The copy's source and target.
   unsigned int next{0};
+  unsigned int uncopied{0};                                                    // Copies failed in a row: once each picture's has, the renderer is told it can't draw.
   bool failure_reported{false};
   std::atomic<bool> lost{false};                                               // Said on the display's thread.
   std::function<void(std::string const &)> tell;
@@ -78,7 +79,8 @@ public:
   void set_aside();
   // For the session's record, once each: that the GPU is late, and how late it was.
   std::optional<std::string> note(double now);
-  // Copies a frame the game finished into a picture for the display, which must be done with those before; null if it can't.
+  // Copies a frame the game finished into a picture for the display, which must be done with those before; null if it
+  // can't. After three such in a row make_current throws, and the processor draws from then on.
   finished_picture *copy(GLuint finished, render::video_size size);
 };
 
