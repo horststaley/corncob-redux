@@ -98,7 +98,7 @@ session's record of a crash names the library by its build ID.
 What is plain C++ is checked by the desktop build's tests: `android_parts`,
 `android_facts` and `android_fingers` for Android's own parts, and those that
 begin with `ios_` for what the phones share. `android_fingers`, which plays the
-whole game, isn't run on Windows.
+whole game and goes through the menus' pages by finger, isn't run on Windows.
 
 [emulator-test.py](emulator-test.py) plays the app itself on an emulated phone,
 by Android's own touches, keys, sensors and Home button, and checks what it did

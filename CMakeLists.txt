@@ -192,6 +192,7 @@ add_library(corncob_core STATIC
   src/game/front_end_menus.cpp
   src/game/front_end_home.cpp
   src/game/front_end_flight.cpp
+  src/game/front_end_ground.cpp
   src/game/front_end_missions.cpp
   src/resources/airfield_survey.cpp
   src/resources/airfield_survey.h
@@ -656,7 +657,11 @@ if(BUILD_TESTING)
   corncob_check(airfield_checks native_airfield_survey "${PROJECT_SOURCE_DIR}/tests/reference/airfield.bin")
   corncob_check(tower_checks native_tower_briefings "${PROJECT_BINARY_DIR}/tower-checks")
   corncob_check(menu_checks native_menu_pixels "${PROJECT_SOURCE_DIR}/tests/reference/menus.txt" "${PROJECT_BINARY_DIR}/menu-checks")
-  corncob_check(menu_touch_checks menu_taps "${PROJECT_BINARY_DIR}/menu-touch-checks")
+  # In parts beside each other, as a Debug build on a slow computer takes long to draw every page for every tap.
+  corncob_check(menu_touch_checks menu_taps "${PROJECT_BINARY_DIR}/menu-taps/menu-touch-checks" pages)
+  foreach(part IN ITEMS originals moves)
+    add_test(NAME menu_taps_${part} COMMAND menu_touch_checks "${PROJECT_BINARY_DIR}/menu-taps-${part}/menu-touch-checks" ${part})
+  endforeach()
   corncob_check(mission_checks missions "${PROJECT_BINARY_DIR}/mission-checks")
   corncob_check(score_checks native_score "${PROJECT_SOURCE_DIR}/tests/reference/score.bin")
   corncob_check(pilot_checks native_pilots "${PROJECT_SOURCE_DIR}/tests/reference/pilots.bin")
@@ -691,7 +696,11 @@ if(BUILD_TESTING)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
-  corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks")
+  corncob_check(menu_settings_checks ios_menu_settings "${PROJECT_BINARY_DIR}/menu-settings-checks" buttons)
+  # Their pages on every screen, in parts beside it for the same reason as the menus' taps.
+  foreach(part IN ITEMS ground flight)
+    add_test(NAME ios_menu_pages_${part} COMMAND menu_settings_checks "${PROJECT_BINARY_DIR}/menu-pages-${part}" ${part})
+  endforeach()
   target_sources(menu_settings_checks PRIVATE ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp
     ports/ios/src/pad_words.h)
   # The iOS game's controls at the thumbs in flight: how they are dragged, and where they are on each screen.
@@ -732,8 +741,8 @@ if(BUILD_TESTING)
       ports/android/src/fingers.cpp ports/android/src/fingers.h tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
-    # Fingers as Android tells of them.
-    add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers)
+    # Fingers as Android tells of them, on the pages that the simulator's finger walks through as well.
+    add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers "${PROJECT_SOURCE_DIR}/ports/ios")
     # Walking by tilt, on a screen each way up and each way mounted.
     foreach(mounted IN ITEMS right left turned turned-over)
       add_test(NAME ios_phone_app_walk_${mounted} COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" ${mounted})

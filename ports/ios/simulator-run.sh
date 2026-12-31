@@ -8,7 +8,8 @@
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; a finger, by the
 # devicehubctl below, that taps Options on the main menu and drags them, and one that drags the rudder, the brakes and the
 # throttle and touches the guns, and one that pauses a flight, reads its pages, ends it and goes through its outcome and
-# reports, tapping each page's own buttons; the home screen with the app's icon; and simulator-send.sh's sending of sessions. On that
+# reports, tapping each page's own buttons, as others do the pages before a flight and those of careers; the home screen
+# with the app's icon; and simulator-send.sh's sending of sessions. On that
 # iPhone, the iPhone Duo, an iPad and a small iPhone: screenshots of the buttons in the main menu, before a flight and with
 # one paused, and in flight and on foot, with their pop-out shut and open, and the screen each gives the app in each run's
 # log; on the iPhone and the iPad, also of the flight sliders in use. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
@@ -31,7 +32,7 @@
 set -uo pipefail
 
 roles=(iphone duo ipad small)
-iphone_parts=(flights shaky walking landing session menus slides pages crash controls home sending)
+iphone_parts=(flights shaky walking landing session menus slides pages missions records crash controls home sending)
 if [[ ${1:-} == --parts ]]; then
   printf 'iphone:%s\n' "${iphone_parts[@]}"
   printf '%s\n' "${roles[@]:1}"
@@ -326,6 +327,21 @@ tap_pages() {
     -- --theatre=white_sands --parked
 }
 
+# The pages before a flight, from the main menu: the missions; the worlds and back; a mission of another campaign, its
+# airfields and one's details, and back; training's settings, and back to the main menu.
+tap_missions() {
+  tap_through "$1" 'menu:item 0' 'missions:item m' 'theatres:item escape' 'missions:item o' 'missions:item 0' 'mission:item a' 'starting_airfield:item i' \
+    'airfield_information:item escape' 'starting_airfield:item escape' 'missions:item t' 'missions:item m' 'training:item escape' 'missions:item escape' menu: \
+    -- --skip-intro
+}
+
+# The pilots, and naming one, and back; then under More the high scores, the campaigns and a chapter of the manual.
+tap_records() {
+  tap_through "$1" 'menu:item 2' 'roster:item 0' 'pilot_name:item escape' 'roster:item escape' 'menu:item 4' 'more:item 0' 'high_score_menu:item 0' \
+    'high_scores:item enter' 'high_score_menu:item escape' 'more:item 1' 'campaigns:item escape' 'more:item 6' 'documentation:item 0' 'documentation:item enter' \
+    -- --skip-intro
+}
+
 # The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
 hinge() {
   within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
@@ -535,6 +551,12 @@ PYTHON
   fi
   if part pages; then
     tap_pages tapped-pages
+  fi
+  if part missions; then
+    tap_missions tapped-missions
+  fi
+  if part records; then
+    tap_records tapped-records
   fi
   if part crash; then
     crashing=1

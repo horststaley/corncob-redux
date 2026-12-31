@@ -191,6 +191,8 @@ private:
   };
   roster_action pilot_action{roster_action::activate};
   unsigned int pilot_index{0};
+  bool end_ready{true};                                                        // As let_end has it.
+  unsigned int asked_world{0};                                                 // The saved one that the question before deleting it is about.
   unsigned int score_list{0};
   std::optional<graphics::space_sequence> ending;
   std::optional<graphics::title_sequence> title;
@@ -240,7 +242,12 @@ private:
     unsigned int lines;
     world::mission_start to;
   };
-  std::vector<std::string> tower_lines;                                     // The tower's words as the new page has them,
+  struct text_line {
+    std::string words;
+    bool marked{false};
+    bool narrow{false};                                                        // In small letters on a page of large ones, as a table too wide for those is.
+  };
+  std::vector<text_line> page_text;                                            // What a page to read has to say, as wide as it is: the tower's words,
   std::vector<mission_box> mission_starts;                                     // and the boxes among them, for whoever is in an aircraft.
   bool may_start{true};
   std::optional<sortie_statistics> latest_result;
@@ -271,6 +278,8 @@ private:
   mutable std::string said;                                                    // What a page that isn't the original's last said.
   mutable std::string shown_name;                                              // The heading or title the latest menu frame drew.
   unsigned int document_chapter{0};
+  std::string document_name;                                                   // What is read in place of a chapter.
+  bool wants_typing{false};                                                    // A name is to be typed, for which a device may have to show its keys.
   std::string numeric_input;
   // The mission picker: its worlds, whether its training tab shows instead, and where the pages it shares go back to.
   struct mission_choice {
@@ -343,6 +352,7 @@ private:
   // Does it, or says why it can't be done.
   void attempt(std::function<void()> const &act);
   void launch_combat();
+  void choose_airfield();
   void open_chosen_world();
   void launch();
   void launch_two_players();
@@ -405,6 +415,11 @@ private:
   void render_controls(render::framebuffer &target) const;
   void draw_touch_controls(graphics::page_canvas &canvas) const;
   // Texts that a finger, the wheel or the arrows scroll by lines.
+  bool reads_document() const noexcept;
+  void write_text();
+  void fit_text();
+  void write_document();
+  void render_text(render::framebuffer &target) const;
   bool scrolls_text() const noexcept;
   bool large_text() const;                                                     // Whether the page's text has the larger letters.
   page_list lay_out_text() const;
@@ -414,20 +429,76 @@ private:
   void move_briefing(int lines);
   void say_on_touch(resources::radio_notice notice);
   void write_briefing();
-  void fit_briefing();
   void choose_start();
   void render_briefing(render::framebuffer &target) const;
   int draw_going_on(graphics::page_canvas &canvas, std::string_view words) const;
   int report_top() const noexcept;                                             // Where a report's score begins, under its first line.
+  void draw_counts(graphics::page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const *before, std::string_view first, int from, int foot) const;
+  int draw_standing(graphics::page_canvas &canvas, std::string_view status, pilot_record const &record) const;
+  void draw_career(graphics::page_canvas &canvas, pilot_record const *pilot, std::string_view first, int foot) const;
   void draw_report(graphics::page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const &before, score_context context, int from, int foot) const;
   void render_current_score(render::framebuffer &target) const;
   void render_sortie_report(render::framebuffer &target) const;
   void render_career_report(render::framebuffer &target) const;
   void render_announcement(render::framebuffer &target) const;
   void render_victory(render::framebuffer &target) const;
+  // The pages between flights: choices, each with a line on what it does; lists, with what is told of the one chosen beside
+  // them; questions; and the few with a shape of their own.
+  struct page_choice {
+    unsigned int index;                                                        // Its place among the original's.
+    std::string name;
+    std::string about;
+  };
+  struct page_button {
+    std::string words;
+    decltype(menu_spot::act) act;
+    std::string_view key{};                                                    // Which does the same.
+    bool entered{false};                                                       // It is what Enter does.
+    bool ends{false};                                                          // It ends or deletes something, and stands small and in the middle.
+  };
+  struct page_question {
+    std::string heading;
+    std::vector<std::string> lines;
+    std::vector<page_button> buttons;
+  };
+  struct page_detail {
+    std::string title;
+    std::vector<std::string> facts;
+    std::vector<std::string> about;
+    std::vector<page_button> buttons;                                          // The first leads.
+  };
+  struct page_row {
+    std::string name;
+    std::string_view mark;                                                     // How far the pilot has come there, or who isn't fit.
+    render::rgba_pixel colour;
+  };
+  std::vector<page_choice> page_choices() const;
+  void step_choices(int by, bool round);
+  std::optional<page_question> page_asks() const;
+  bool deletes_unasked() const;
+  bool ends_for_good(decltype(menu_spot::act) const &act) const;
+  bool shows_list() const noexcept;
+  bool shows_steps() const noexcept;                                           // How many enemies training has, or how strong.
+  world::training_defence &chosen_defence() noexcept;
+  void step_training(int by);
+  std::string defences(bool strengths) const;
+  std::vector<std::string> chapters() const;
+  std::vector<page_row> list_rows() const;
+  page_detail detail_of_list(size_t columns, int room) const;
+  std::string page_heading() const;
+  void draw_button(graphics::page_canvas &canvas, graphics::page_canvas::box const &area, page_button const &button) const;
+  void draw_steps(graphics::page_canvas &canvas, graphics::page_canvas::box const &area, unsigned int index, std::string_view name, std::string_view about, std::string_view value, std::string_view note) const;
+  void render_between(render::framebuffer &target) const;
+  void draw_choices(graphics::page_canvas &canvas, std::span<page_choice const> choices) const;
+  void draw_question(graphics::page_canvas &canvas, page_question const &asked) const;
+  void draw_detail(graphics::page_canvas &canvas, graphics::page_canvas::box const &panel) const;
+  void draw_training(graphics::page_canvas &canvas) const;
+  void draw_naming(graphics::page_canvas &canvas) const;
+  void draw_records(graphics::page_canvas &canvas) const;
+  void draw_scores(graphics::page_canvas &canvas) const;
   std::string pilot_in_short() const;
   std::string mission_name(std::string_view theatre, std::optional<unsigned int> airfield) const;
-  void render_missions(render::framebuffer &target) const;
+  void render_list(render::framebuffer &target) const;
   // The main menu and the options, unless they are the original's, and the pages with all the rest and before leaving.
   bool at_home() const noexcept;
   bool paused() const noexcept;                                                // In a flight's menu, unless it is the original's.
@@ -510,15 +581,18 @@ public:
   int drag(int rows);
   // Taps or clicks a place of the page as last drawn, in its places. What it took, for the session's record: a choice's
   // number, a key's name, or "any" where any key goes on; none where there is nothing to tap, or something that ends the
-  // sortie was held for longer than a tap that is meant.
+  // sortie, or can't be undone, was held for longer than a tap that is meant.
   static double constexpr longest_tap{1.0};
-  std::optional<std::string> tap(double x, double y, double held = 0);
+  // One that may not end yet does nothing on an answer that can't be undone.
+  std::optional<std::string> tap(double x, double y, double held = 0, bool may_end = true);
   // What the page last drawn has to tap.
   std::span<menu_spot const> tappable() const noexcept;
   // Which of the pages that follow one another under one name shows: the story's pictures, the career's announcements, the
   // guide's chapters, the help's screens, the radio's messages, the list of worlds or the report over it, and a notice over
   // another.
   unsigned int current_part() const noexcept;
+  // Whether what a tap can't undo, on a page that asks about it, may be answered yet: until then its box is dimmed.
+  void let_end(bool ready) noexcept;
   // How often a key, a tap, a drag or the wheel has acted on the pages.
   unsigned int acts() const noexcept;
   control_setup const &flight_controls() const noexcept;
@@ -529,6 +603,8 @@ public:
   void begin_ending(graphics::indexed_framebuffer const &backdrop, std::array<render::rgba_pixel, 16> const &colours);
   void character(uint32_t codepoint);
   bool editing_name() const noexcept;
+  // Whether a page asks, since last asked itself, for the keys a device with none of its own shows to type with.
+  bool take_typing() noexcept;
   // Whether the page asks for a number, typed in digits: a training value or a documentation chapter.
   bool asking_number() const noexcept;
   bool take_finish();

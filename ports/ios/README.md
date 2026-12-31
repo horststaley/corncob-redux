@@ -200,20 +200,19 @@ the button.
 ### Menus
 
 Tap an item to choose it, and drag a long list or a text to scroll it. Where a
-list shows a choice beside it, as those of the worlds and pilots do, the first
-tap shows it and the second takes it. So it is with the airfields, whose details
-**I shows details** gives before you fly. The choice highlighted already, as the
-page opens too, takes one tap. Words that name a key, such as `<ESC> to exit`,
-can be tapped too, and pages that any key leaves, anywhere.
-A world to delete is taken only by its words, `<CR> to select`. A keyboard and
-a controller work as well. A page takes no tap in its first quarter second, or
+list shows a choice beside it, as those of the missions, the worlds, the pilots
+and the airfields do, a tap shows it, and the button beneath what it tells takes
+it. Whatever can't be undone asks first, and only a short tap answers it. A
+keyboard and a controller work as well. A page takes no tap in its first quarter second, or
 first second after flight, nor do **NEXT**, a flight's outcome and its report,
 so that thumbs still on the controls choose nothing there.
 
-The pages of large boxes have the whole screen, and their own **Back** at the
-top left. Beside the original pages are the arrows, **OK** and **BACK**, which
-cover nothing: they stand in a column at each edge, or on a folded iPhone Duo in
-a row below the page. **TILT**, **LOG** and **SEND** stand in the same places
+Every page has the whole screen, and its own **Back** at the top left. The
+manual, the hints and the mission builder's instructions are the texts of 1992:
+they name keys, and say so. **Classic menus**, among the options for the game,
+brings the original pages back, keys and all; there, words that name a key can
+be tapped, and the arrows, **OK** and **BACK** stand beside the page, in a
+column at each edge, or on a folded iPhone Duo in a row below it. **TILT**, **LOG** and **SEND** stand in the same places
 beside the main menu and the paused one.
 
 **MENU** in flight pauses: **Resume** goes on, and **End sortie** asks first and
@@ -356,7 +355,8 @@ Beside the original menus, the arrows move as the arrow keys do, **OK** is Enter
 and **BACK** is Escape. The main menu has nothing to go back to, so there is no
 **Back** there and Escape does nothing: only **Exit game**, under **More**, or
 **Exit** in the original menus, closes the app, and it asks first. Where the
-game asks for a name, **ABC** brings up the on-screen keyboard. The pages of
+game asks for a name, the on-screen keyboard comes up, and a tap on the name
+brings it back; beside an original page, **ABC** does. The pages of
 large boxes fill the screen, with as many rows as fit it at a thumb's height,
 more of them on an unfolded iPhone Duo; the original menus keep their own shape,
 between the buttons. The options leave out the mouse's, the window's and the
@@ -811,7 +811,9 @@ that drags the rudder, touches the guns, pulls the brakes and drags the throttle
 up, where the app's log says they are, all of which the session's record must
 show; a third, there too, that pauses the flight, opens its controls, asks for
 its score, ends it and goes on through the outcome and the reports to the main
-menu, each by the page's own buttons, which `--tell-taps` places;
+menu, each by the page's own buttons, which `--tell-taps` places, and so through
+the missions, worlds, airfields and training, and through the pilots, the high
+scores, the campaigns and the manual;
 sessions sent to a stand-in for the receiver, by
 [simulator-send.sh](simulator-send.sh);
 and on a standard iPhone, the iPhone Duo, an iPad and a small iPhone,

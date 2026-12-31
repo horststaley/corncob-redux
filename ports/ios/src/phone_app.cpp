@@ -248,7 +248,7 @@ pad_scene phone_app::scene_of(shown_frame const &shown) {
   /// The buttons for the menus, for flight or for walking, lit as the game is, and where the gauges are on the screen
   pad_scene scene{
     .context{!shown.flying ? pad_context::menus : shown.walking ? pad_context::walking : pad_context::flight},
-    .typing{shown.menu_text},
+    .typing{shown.menu_text && !shown.fills},
     .own_buttons{shown.fills},
     .picture{shown.picture},
     .report{shown.report},
@@ -514,6 +514,7 @@ bool phone_app::advance() {
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
+  if(shown.asks_typing) system.show_keyboard(true);
   buttons.show(scene_of(shown), system.time());
   // Leaving the aircraft shut it, which a still of it on foot is after.
   if(options.show_more && shown.stepped_out) buttons.show_more(true, system.time());
