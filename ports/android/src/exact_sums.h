@@ -3,7 +3,8 @@
 namespace corncob::android {
 
 // A sum of two doubles as the double nearest it and what that leaves out, itself a double: together the sum exactly, where
-// it isn't too large for a double (Knuth's two-sum). Built without contracting floating-point operations.
+// each step towards it stays finite (Knuth's two-sum). Near the largest double a step may not, though the sum itself does,
+// and then two sums may be compared wrongly. Built without contracting floating-point operations.
 struct exact_sum {
   double nearest;
   double rest;
