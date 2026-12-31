@@ -237,15 +237,19 @@ void set_ground(UILabel *const label, UIColor *const colour) {
     }
     arrows = made;
     knob = [UIView new];
-    knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.88];
+    [self colour];
     [self addSubview:knob];
   }
   return self;
 }
 
-- (void)place:(corncob::ios::menu_place const &)place {
+- (void)place:(corncob::ios::menu_place const &)place centre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved {
   CGFloat const side{place.width};
   [self.layer removeAllAnimations];
+  // Not as last shown: a thumb may have been on it when it was hidden.
+  shown_centre = centre;
+  shown_knob = moved;
+  [self colour];
   rest = CGPointMake(place.left + side / 2, place.top + side / 2);
   self.bounds = CGRectMake(0, 0, side, side);
   self.center = shown_centre ? CGPointMake(shown_centre->x, shown_centre->y) : rest;
@@ -261,15 +265,20 @@ void set_ground(UILabel *const label, UIColor *const colour) {
   move_knob(knob, CGPointMake(side / 2 + shown_knob.x, side / 2 + shown_knob.y), false);
 }
 
+- (void)colour {
+  knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:shown_centre ? 1.0 : 0.88];
+}
+
 - (void)showCentre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved {
   bool const held{centre.has_value()};
   bool const stays{centre == shown_centre};
   if(stays && moved == shown_knob) return;
-  if(held != shown_centre.has_value()) knob.backgroundColor = [UIColor colorWithWhite:1.0 alpha:held ? 1.0 : 0.88];
   // The ring goes to the thumb at once, and springs back with the knob.
   if(!stays) move_knob(self, held ? CGPointMake(centre->x, centre->y) : rest, !held);
+  bool const recolours{held != shown_centre.has_value()};
   shown_centre = centre;
   shown_knob = moved;
+  if(recolours) [self colour];
   CGFloat const middle{self.bounds.size.width / 2};
   move_knob(knob, CGPointMake(middle + moved.x, middle + moved.y), !held);
 }

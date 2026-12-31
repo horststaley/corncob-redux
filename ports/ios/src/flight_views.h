@@ -29,8 +29,8 @@ void set_ground(UILabel *label, UIColor *colour);
 
 // The thumb stick on foot: its ring, with an arrow each way, and its knob.
 @interface CorncobStickView : UIView
-// Where the ring is while no thumb is on it.
-- (void)place:(corncob::ios::menu_place const &)place;
+// Lays the ring out where it is while no thumb is on it, and shows it at once as the line below does.
+- (void)place:(corncob::ios::menu_place const &)place centre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved;
 // Where the thumb landed, which the ring is then about, if it is on the stick, and how far from there the knob is.
 - (void)showCentre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved;
 @end

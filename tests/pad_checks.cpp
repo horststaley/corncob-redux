@@ -301,6 +301,16 @@ void check_stick() {
       check(!held.pad.lift(1, 0, 0, held.now, held.now), "the stick's lift opens MORE");
       check(held.ways().empty() && !held.pad.walked_by().touched(), "a pilot walks on once the thumb lifts");
     }
+    // What Android keeps its back gesture off is all of where a thumb takes the stick.
+    auto const &reach{held.pad.walking()->stick_reach};
+    check(reach.left == 0 && std::abs(reach.top + reach.height - on.height) < 1e-9, std::format("the stick's reach ends before the edges of {}", on.name));
+    for(double x{0.5}; x < on.width; x += 6) {
+      for(double y{0.5}; y < on.height; y += 6) {
+        held.pad.touch(1, x, y, held.now, held.now);
+        if(held.pad.walked_by().touched()) check(x < reach.width && y >= reach.top, std::format("a thumb at {:.1f}, {:.1f} takes the stick beyond its reach on {}", x, y, on.name));
+        held.pad.cancel(1, held.now, held.now);
+      }
+    }
   }
   held_pad held{screens[3], scene_of(pad_context::walking)};
   auto const ring{held.pad.walking()->stick};
@@ -373,9 +383,8 @@ void check_drag() {
       held.to(1, x + side * (6 + on.width / 4), y - side * on.width / 16);
       auto const looked{held.pad.slides(held.now)};
       check(looked.view.right == 0 && std::abs(looked.view.up - side * 16.875) < 0.1, std::format("up {} the view went {:+.1f}", on.name, looked.view.up));
-      static_cast<void>(held.pad.lift(1, x, y, held.now, held.now));
-      check(!held.pad.slides(held.now).dragging, "a finger that lifted drags still");
-      check(drawn(held) == "0.0 0.0", "it turns on without a finger");
+      static_cast<void>(held.pad.lift(1, x + side * (6 + on.width / 4), y - side * on.width / 16, held.now, held.now));
+      check(drawn(held) == "0.0 0.0", "a finger that lifted drags still, or the view turns on without it");
     }
     check(held.notes.size() == 2 && held.notes[0].starts_with("slide control=drag left="), "each drag is recorded once");
   }

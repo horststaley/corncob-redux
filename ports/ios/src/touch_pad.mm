@@ -210,7 +210,7 @@ NSString *spoken(pad_key const &key) {
       if(laid != model.keys().end()) round_views[index].frame = rectangle(laid->frame);
     }
     stick_view.hidden = !model.stick_shown();
-    if(model.stick_shown()) [stick_view place:model.walking()->stick];
+    if(model.stick_shown()) [stick_view place:model.walking()->stick centre:model.walked_by().centre() knob:model.walked_by().knob()];
     if(auto const &walk{model.walking()}) {
       hint.frame = rectangle(walk->hint);
       hint.font = [UIFont systemFontOfSize:walk->hint.height * 0.5 weight:UIFontWeightSemibold];

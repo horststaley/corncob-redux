@@ -446,6 +446,9 @@ void pad::lay_out_walking() {
   /// The stick at the left thumb, the actions at the right, and the rest along the top, as in flight; while it is open, the
   /// pop-out between them; and all the picture besides to drag
   walk = lay_out_walk(area);
+  // The stick's reach goes on to the screen's edges, as the throttle's. Android keeps its back gesture off all of it.
+  auto &reach{walk->stick_reach};
+  reach = {0, reach.top, reach.left + reach.width, std::max(height - reach.top, 0.0)};
   auto const &places{*walk};
   auto now{[&](item const &each){return applies(each, scene.available, scene.pages);}};
   auto one{[&](control_id const id){return now({{pad_button::control, id}, ""});}};
@@ -511,10 +514,7 @@ bool pad::on_slider(std::optional<menu_place> const &place, double const x, doub
 }
 
 bool pad::on_stick_reach(double const x, double const y) const {
-  /// About the stick, and on to the screen's edges, as the throttle's
-  if(!stick_at) return false;
-  auto const &reach{walk->stick_reach};
-  return x < reach.left + reach.width && y >= reach.top;
+  return stick_at && contains(walk->stick_reach, x, y);
 }
 
 bool pad::takes(double const x, double const y) const {
