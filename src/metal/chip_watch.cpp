@@ -23,11 +23,12 @@ void chip_watch::ran_out(std::string_view const wait, double const waited, doubl
 bool chip_watch::behind(double const now) {
   // Read before the pictures lost, which their handlers add to first: a completion seen here is never of one not yet seen there.
   unsigned int const completed{completions->load()};
-  if(losing()) {
+  // Once, for the note too: one that isn't lost may end the run meanwhile.
+  if(unsigned int const run{lost->load()}; run >= lost_limit) {
     if(!late) {
       late = true;
       late_since = now;
-      notes.push_back(std::format("state=late wait=screen lost={}", lost->load()));
+      notes.push_back(std::format("state=late wait=screen lost={}", run));
     }
     return true;
   }
