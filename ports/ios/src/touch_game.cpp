@@ -786,7 +786,8 @@ std::bitset<game::control_count> touch_game::state::actable_controls() const {
 
 bool touch_game::state::charge_waits() {
   /// Whether a charge the pilot planted is there to set off, as combat::arm_charges finds it: looked for among all the world's
-  /// objects only as a flight starts, as one is planted and as one is gone
+  /// objects only as a flight starts, as one is planted and as one is gone. Whose it is needn't be asked, as nobody else plays
+  /// here
   auto const &objects{game->world().objects};
   auto waits{[&](unsigned int const index){
     auto const &object{objects[index]};
@@ -1477,6 +1478,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   shown.stepped_out = stepped_out;
   shown.boarded = boarded;
   if(!front.in_flight()) {
+    s.drag_waiting = {};                                                       // The finger it was asked by is let go of.
     s.walking_heading.reset();                                                 // Coming back from a tower replaces them.
     s.walking_place.reset();
     if(s.clock_was_flying) s.game->suspend_clock();

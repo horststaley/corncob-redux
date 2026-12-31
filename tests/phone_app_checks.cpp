@@ -858,6 +858,20 @@ void check_stepping_out(std::filesystem::path const &within) {
   run.pad.move(3, 600, 180, run.phone.now, run.phone.now);
   run.app->press(keys::escape);
   check(run.until([&]{return run.walking();}, 2) && run.phone.frame.dragged == 0, "a finger goes on turning after a pause");
+  // Nor does what a finger asked for in a frame of no time, just before the menu came.
+  run.pad.touch(4, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(4, 500, 180, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  check(run.walking() && run.phone.frame.dragged == 0, "a frame of no time turns the pilot");
+  run.app->press(keys::escape);
+  run.steps(5);
+  check(!run.flying(), "Escape doesn't open the menu");
+  run.app->press(keys::escape);
+  for(int frame{0}; frame != 30; ++frame) {
+    run.step();
+    check(run.phone.frame.dragged == 0, std::format("a drag from before the menu turns the view by {:.2f} after it", run.phone.frame.dragged));
+  }
+  check(run.walking(), "the walk doesn't go on after the menu");
   check(run.phone.settings["walkingHints"] == 0 && !run.pad.hinted().empty(), "the seconds of a pause count as a walk's");
 }
 
