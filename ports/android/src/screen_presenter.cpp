@@ -311,7 +311,9 @@ void screen_presenter::show_on(ANativeWindow *const window) {
     if(window) ANativeWindow_release(window);
   });
   // Android wants nothing drawn on a surface once it has been told that this is so.
-  if(!window) side.wait(surface_limit);
+  if(window) return;
+  side.wait(surface_limit);
+  drawn->game->set_aside();
 }
 
 void screen_presenter::prepare(std::function<void(gpu::gl_context &)> work) {

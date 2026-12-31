@@ -92,6 +92,12 @@ void gpu_frames::give(double const now) {
   queue.give(now);
 }
 
+void gpu_frames::set_aside() {
+  if(!lost) for(GLsync const fence : unfinished) glDeleteSync(fence);
+  unfinished.clear();
+  queue = {};
+}
+
 finished_picture *gpu_frames::copy(GLuint const finished, render::video_size const size) {
   if(lost) return nullptr;
   auto &into{pictures[next]};

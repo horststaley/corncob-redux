@@ -137,7 +137,7 @@ jobs:
             android: 35
           - name: touches and leaving, Android 12
             folder: touches-leaving
-            parts: menus,controls,away
+            parts: menus,controls,away,away_gpu
             # 800x360 points, a common size that is low enough for the buttons to need the top's edge.
             screen: 1080x2400@480
             # Android 12, which lacks much that the newest has.

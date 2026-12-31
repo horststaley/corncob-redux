@@ -67,6 +67,8 @@ public:
   bool takes(double now);
   // The frame is done here: the GPU has it to draw, if the game drew any of it there.
   void give(double now);
+  // The screen goes, so nothing asks after the frames in the queue until it is back: that time isn't the GPU's to answer for.
+  void set_aside();
   std::optional<std::string> note(double const now) {return queue.note(now);}
   // Copies a frame the game finished into a picture for the display, which must be done with those before; null if it can't.
   finished_picture *copy(GLuint finished, render::video_size size);

@@ -774,6 +774,29 @@ def away(phone, out):
         run.close()
 
 
+def away_gpu(phone, out):
+    """The player leaves for the home screen while the GPU draws, and comes back: the GPU draws on, and the time away isn't taken for a wait."""
+    gone = 6
+    run = Run(phone, out, "away_gpu", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--seconds=600", "--renderer=gpu")
+    try:
+        run.recorded(r"context scene=white_sands:flying:\S*:gpu", "a flight that the GPU draws")
+        run.key("HOME")
+        run.recorded(r"app state=background$", "that the app was left")
+        time.sleep(gone)
+        run.start()
+        run.recorded(r"app state=foreground$", "that the player came back")
+        run.wait_scene(r"menu:menu$", "the flight is paused")
+        run.key("BACK")
+        run.wait_scene(r"white_sands:flying:\S*:gpu", "the flight goes on, and the GPU draws it")
+        time.sleep(1)
+        run.still("gpu-flies-on", flying=True)
+        waits = [float(took) for took in re.findall(r" wait what=gpu took=([0-9.]+)$", run.session(), re.MULTILINE)]
+        run.check(max(waits, default=0) < gone, f"no wait for the GPU is as long as the time away, not {waits}")
+        return run.checks
+    finally:
+        run.close()
+
+
 def called(run):
     """The player takes a call away from the game, and comes back to it before the call ends: the sound is the call's until then, and the game's after."""
     phone, caller = run.phone, "5550100"
@@ -903,7 +926,7 @@ def pictures(phone, out):
     return len(SCENES)
 
 
-PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, pictures, hole)}
+PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, away_gpu, pictures, hole)}
 
 
 def main():

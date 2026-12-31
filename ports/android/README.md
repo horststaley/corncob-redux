@@ -12,8 +12,9 @@ every phone's is, or x86. Like the PC game, it starts in the original's look,
 drawn by the processor. The graphics menu changes to the GPU, and there every
 modern look is on until you turn it off. Any OpenGL ES from 3.0 up can draw them
 all, if it can draw into textures of floating-point numbers
-(`GL_EXT_color_buffer_float`). On a device whose GPU can't, or whose GPU mode
-fails, the processor goes on drawing: the menu says so, and the log says why.
+(`GL_EXT_color_buffer_float`, which 3.2 has built in). On a device whose GPU
+can't, or whose GPU mode fails, the processor goes on drawing: the menu says so,
+and the log says why.
 
 The app asks for no permission, not even the internet's: nothing about you or
 your play leaves the device.
@@ -120,6 +121,7 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `controls` | MORE at its upper edge, tapped and swiped down from, the rudder, the guns, the brakes and the throttle under a finger, Back, and the page about the controls as a keyboard is unplugged and plugged in. |
 | `tilt` | The device's own sensors, in both landscapes: turned clockwise, the stick goes right. |
 | `away` | The home screen and back, a call that ends after the player has come back to the game, everything on the screen made smaller, and Android ending the app in the background. |
+| `away_gpu` | The home screen and back while the graphics chip draws: it draws on afterwards, and the time away isn't taken for a wait. |
 | `hole` | A camera's hole that Android puts into the screen in flight. |
 | `pictures` | Five fixed scenes with every look on, the runway, the buildings and a banked horizon among them, drawn by the emulator's GPU and held to the desktop's, square by square. |
 
