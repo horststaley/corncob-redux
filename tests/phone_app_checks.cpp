@@ -876,6 +876,18 @@ void check_stepping_out(std::filesystem::path const &within) {
   }
   check(run.walking(), "the walk doesn't go on after the menu");
   check(run.phone.settings["walkingHints"] == 0 && !run.pad.hinted().empty(), "the seconds of a pause count as a walk's");
+  // What a finger asks for in a frame of no time while Ctrl looks around is gone too, once Ctrl is let go of.
+  run.app->key(keys::left_control, key_action::press, 0, 0, false);
+  run.pad.touch(5, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(5, 500, 180, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  run.app->key(keys::left_control, key_action::release, 0, 0, false);
+  run.steps(1);
+  check(run.phone.frame.dragged == 0, std::format("a drag while Ctrl was held turns the view by {:.2f} after it", run.phone.frame.dragged));
+  run.pad.move(5, 540, 180, run.phone.now, run.phone.now);
+  run.steps(1);
+  check(run.phone.frame.dragged > 5, "a finger that was there with Ctrl doesn't go on after it");
+  run.pad.cancel(5, run.phone.now, run.phone.now);
 }
 
 void check_hint_words(std::filesystem::path const &within) {
