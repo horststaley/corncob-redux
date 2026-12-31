@@ -586,7 +586,7 @@ bool pad::touch(finger_id const which, double const x, double const y, double co
   }
   auto const *const key{key_at(x, y)};
   if(!key) {
-    if(walk && popped && contains(*popped, x, y)) return false;                // Between two of its buttons.
+    if(walk && popped && contains(*popped, x, y)) return false;                // Where its last row has no more buttons.
     if(on_stick_reach(x, y)) {
       if(stick.push() != stick_push{}) return false;                           // As on the rudder.
       drop_stick(now);

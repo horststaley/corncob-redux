@@ -168,8 +168,8 @@ walking_turned walking_steering::took(walking_turned const &asked, double const 
   }
   finger = finger_next;
   if(holding) unheld = false;
-  // A capture drops the stick, and with it the turn.
-  return freely ? asked : walking_turned{};
+  // A capture drops the stick, and with it the turn, but for a finger's.
+  return freely ? asked : walking_turned{.dragged{asked.dragged}};
 }
 
 bool walking_hint::frame(double const seconds, bool const begins, double const by_drag, double const by_tilt) {

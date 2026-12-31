@@ -26,7 +26,7 @@ std::string_view constexpr sensitivity_setting{"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 std::string_view constexpr telemetry_setting{"telemetry"};
 
-// How many walks the hint on foot has shown on.
+// How many walks have counted for the hint on foot.
 std::string_view constexpr hint_setting{"walkingHints"};
 
 std::string names_of(std::vector<pad_tap> const &taps) {

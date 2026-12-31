@@ -343,10 +343,10 @@ the view while it drags; from there the tilt then moves it on, until **LEVEL**
 levels it. The arrow keys go before a finger, which can't move the view up and
 down while one of them does.
 
-On the first five walks of 2 seconds or more, a line under the row says how to
-turn, until in one of them you have dragged the view by about 15 degrees, any way,
-or turned as far by the tilt; then it is gone for good. Looking up or down by the
-tilt doesn't count.
+On your first walks a line under the row says how to turn. It is gone for good once
+five of them have lasted 2 seconds or more, or once in one you have dragged the
+view by about 15 degrees, any way, or turned as far by the tilt. Looking up or down
+by the tilt doesn't count.
 
 On foot's pop-out: **RESCUE** (calls rescue), **CHUTE**, **MAP**, **RADIO**,
 **GROUND**, **REMOTE**, **MISSION**, **SCORE** and **HELP**. With **REMOTE** on, you fly the remote aircraft with
@@ -448,8 +448,9 @@ sent either.
   and back counted, in degrees, and for how long. Builds before GEN-285 had
   buttons for walking, and recorded their presses as `forward`, `backward`,
   `strafe_left` and `strafe_right`;
-- the line that says how to turn on foot, as `hint`: on how many walks it has
-  shown, all 5 once it isn't needed any more, and whether it shows now;
+- the line that says how to turn on foot, as `hint`: how many walks of 2
+  seconds or more it has counted, all 5 once it isn't needed any more, and whether
+  it shows now;
 - the tilt's centre each time it is taken,
   with the attitude, the quarter turns the screen is mounted at and why:
   `flight`, a flight's start, `level`, **LEVEL**, `stepped_out`, leaving an

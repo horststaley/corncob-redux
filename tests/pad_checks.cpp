@@ -506,16 +506,19 @@ void check_hint() {
   check(held.pad.hinted() == "Drag to look.", "the hint doesn't show");
   held.pad.show_more(true, held.now);
   check(held.pad.hinted().empty(), "the hint is behind the pop-out");
-  // Everything goes on working beside the pop-out, and between its buttons nothing does.
+  // Everything goes on working beside the pop-out, and where its last row has no more buttons nothing does.
   held.push(1, 0, -40);
   held.down(2, of(control_id::pistol));
   check(held.ways() == "forward" && held.holds(control_id::pistol), "the pop-out stops the stick or FIRE");
   held.pad.cancel(2, held.now, held.now);
   auto const tray{*held.pad.tray()};
-  held.pad.touch(3, tray.left + tray.width / 2, tray.top + 1, held.now, held.now);
-  held.to(3, tray.left + tray.width / 2 + 60, tray.top + 1);
-  check(!held.pad.slides(held.now).dragging, "a finger between the pop-out's buttons drags the picture");
-  held.pad.cancel(3, held.now, held.now);
+  double const x{tray.left + tray.width - 2};
+  double const y{tray.top + tray.height - 2};
+  check(!held.pad.touch(3, x, y, held.now, held.now), "a finger beside the pop-out's last button presses one");
+  held.to(3, x - 20, y);
+  check(!held.pad.slides(held.now).dragging, "a finger beside the pop-out's last button drags the picture");
+  static_cast<void>(held.pad.lift(3, x - 20, y, held.now, held.now));
+  check(held.pad.take_taps().empty(), "a finger beside the pop-out's last button taps one");
   held.pad.show_more(false, held.now);
   check(held.pad.hinted() == "Drag to look.", "the hint doesn't come back");
   held.show(scene_of(pad_context::flight), held.now);

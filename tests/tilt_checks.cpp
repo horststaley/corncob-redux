@@ -614,7 +614,8 @@ struct steered_walk {
   bool by_key{false};
   bool by_tilt{false};
   bool looking_around{false};                                                  // By Ctrl.
-  double dragged_up{0};                                                        // By a finger, in degrees.
+  double dragged_up{0};                                                        // By a finger, in degrees,
+  double dragged_right{0};                                                     // as the steering tells it.
   ios::walking_drag drag{};                                                    // Of the next frame, and still held in those after it.
 
   steered_walk(made_up_device made, resources::geometry_bank const &geometry, world::theatre const &around = {}) : device{std::move(made)}, walk{geometry, around} {
@@ -646,6 +647,7 @@ struct steered_walk {
       by_key = by_key || what.by_key;
       by_tilt = by_tilt || what.by_tilt;
       dragged_up += what.dragged.up;
+      dragged_right += what.dragged.right;
       turned -= degrees(static_cast<maths::angle>(walk.pilot().attitude.heading - before));
     }
     return turned - from;
@@ -764,6 +766,13 @@ void key_checks() {
       require(!taken.walk.walked_freely(), "no vehicle captured the pilot");
       by_capture[steered] = steered ? taken.hold_for(0.25, -20, 40, right, fast) : taken.hold_for(0.25, 0, 40, {}, fast);
       require(!taken.walk.walked_freely() && !taken.by_key && !taken.by_tilt, "a key or the tilt is said to turn a pilot being captured");
+      // A finger still does, and is said to.
+      double const height{taken.view()};
+      taken.drag = {.by{.right{20}, .up{15}}, .held{true}};
+      double const by_finger{taken.hold_for(1 / 60.0, 0, 40)};
+      require(!taken.walk.walked_freely() && std::abs(by_finger - 20) < 1 && std::abs(taken.view() - height - 15) < 0.05 && taken.dragged_right == 20 && std::abs(taken.dragged_up - 15) < 0.05,
+              std::format("captured, a drag of 20 right and 15 up turned the pilot {:+.2f} and looked {:+.2f}, and is told as {:+.2f} and {:+.2f}", by_finger, taken.view() - height,
+                          taken.dragged_right, taken.dragged_up));
     }
     require(std::abs(by_capture[0] - by_capture[1]) < 0.01, std::format("captured, the pilot turned {:+.2f} degrees, and {:+.2f} with a key held", by_capture[0], by_capture[1]));
     // One who turns in the first of a long frame's steps, before the vehicle captures them in a later one, turned by the key.
@@ -1464,7 +1473,7 @@ void drag_checks() {
 }
 
 void hint_checks() {
-  /// The hint shows on the first five walks that last, and on none once either way has turned the view far enough
+  /// The hint shows until five walks have lasted, and on none once either way has turned the view far enough
   ios::walking_hint seen{0};
   require(!seen.shows(), "a hint shows before a walk");
   for(unsigned int walk{1}; walk <= 5; ++walk) {

@@ -114,16 +114,16 @@ private:
   by_finger finger_next;                                                       // The same once this frame has taken time.
 };
 
-// When to show the line that says how to turn on foot: on the first few walks, until the player has turned by either
-// of its ways.
+// When to show the line that says how to turn on foot: on each walk until a few have counted, or until the player has
+// turned by either of its ways.
 class walking_hint {
 public:
-  static unsigned int constexpr walks{5};                                      // How many walks it shows on at most,
+  static unsigned int constexpr walks{5};                                      // How many walks count, after which it shows no more,
   static double constexpr counts{2.0};                                         // the seconds on foot after which one counts, as some end at once,
   static double constexpr enough{15.0};                                        // and the degrees, by a finger or the tilt, that end it.
 
 private:
-  unsigned int seen;                                                           // The walks it has shown on, all of them once it was learnt.
+  unsigned int seen;                                                           // The walks that have counted, all of them once it was learnt.
   bool walking{false};
   double walked{0};                                                            // The seconds of this walk, up to those that count it.
   double dragged{0};
