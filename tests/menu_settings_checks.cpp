@@ -578,19 +578,20 @@ void check_training_kept(std::filesystem::path const &folder) {
     std::filesystem::remove_all(folder);
     game::campaign_store career{folder};
     if(pilot) career.create_pilot("Avery");
-    // What the page of their strengths says as it opens, on a desktop, and then with one made stronger.
-    auto told{[&](bool const change){
+    // What the page of their strengths says as it opens, on a desktop, and then with one made stronger. The words are the
+    // menus' own, which are gone by the end.
+    auto told{[&](bool const change) -> std::string {
       game::front_end front{assets, career, true};
       for(char const letter : {'m', 't', 'm', 'w'}) front.character(static_cast<unsigned char>(letter));
       if(change) front.command(game::interface_command::next);
       render::framebuffer frame;
       front.render(frame);
       check(front.current_page() == game::interface_page::training_wickedness, "the enemies' strengths aren't there");
-      return front.page_words();
+      return std::string{front.page_words()};
     }};
     std::string const before{told(false)};
     std::string const changed{told(true)};
-    bool const kept{std::string{told(false)} == changed};
+    bool const kept{told(false) == changed};
     check(before != changed && kept == pilot, std::format("the training is {}kept with{} a pilot", kept ? "" : "not ", pilot ? "" : "out"));
     check(before.contains("Saved as you change them\n") == kept && before.contains("Not kept without a pilot\n") != kept, std::format("the page tells otherwise whether the training is kept with{} a pilot", pilot ? "" : "out"));
   }

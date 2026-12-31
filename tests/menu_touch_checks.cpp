@@ -1425,7 +1425,7 @@ void check_names(workshop const &shop) {
 }
 
 void check_deleting(workshop const &shop) {
-  /// Tapping a world in the list of those to delete, however often, deletes none
+  /// Tapping a world in the original's list of those to delete, however often, deletes none; Enter deletes the one chosen, unasked
   auto const all{scenarios()};
   auto const shown{shop.open(*std::ranges::find(all, std::string{"worlds to delete"}, &scenario::name), "one")};
   auto const before{shown->career.theatres().size()};
@@ -1437,6 +1437,8 @@ void check_deleting(workshop const &shop) {
     }
   }
   check(shown->career.theatres().size() == before && shown->front.current_page() == interface_page::theatre_delete, "a tap on a world deleted it");
+  shown->front.command(accept);
+  check(shown->career.theatres().size() == before - 1 && shown->front.current_page() == interface_page::theatres, "Enter on a world with objectives left doesn't delete it at once");
 }
 
 void check_mission_drag(workshop const &shop) {
