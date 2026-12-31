@@ -174,24 +174,29 @@ std::optional<int> height_of(menus const &shown, std::string const &words, cornc
   graphics::page_canvas canvas{sample, font, graphics::menu_screen{}};
   // A blank on either side, so that neither "12 planes" nor "2 planes in storage" shows "2 planes". The page's edge is one.
   canvas.text(0, middle, " " + words + " ", letters, colour);
-  int const wide{(static_cast<int>(words.size()) + 2) * canvas.letter(letters)};
-  int const tall{2 * canvas.letter(letters)};
-  auto inked{[&](corncob::render::framebuffer const &frame, int const x, int const y){
-    if(x < 0 || x >= static_cast<int>(frame.width)) return false;
-    auto const &at{frame.pixels[static_cast<unsigned int>(y) * frame.width + static_cast<unsigned int>(x)]};
-    return at.red == colour.red && at.green == colour.green && at.blue == colour.blue;
-  }};
-  auto stands{[&](int const left, int const top){
-    for(int y{0}; y != tall; ++y) {
-      for(int x{0}; x != wide; ++x) {
-        if(inked(sample, x, middle - tall / 2 + y) != inked(shown.frame, left + x, top + y)) return false;
-      }
+  int const letter{canvas.letter(letters)};
+  size_t const wide{(words.size() + 2) * static_cast<size_t>(letter)};
+  int const tall{2 * letter};
+  // Rows of what is in the colour and what isn't, as text, which is quick to search.
+  auto inked{[&](corncob::render::framebuffer const &frame, int const y){
+    std::string row(frame.width, ' ');
+    for(size_t x{0}; x != row.size(); ++x) {
+      auto const &at{frame.pixels[static_cast<size_t>(y) * frame.width + x]};
+      if(at.red == colour.red && at.green == colour.green && at.blue == colour.blue) row[x] = '#';
     }
-    return true;
+    return row;
   }};
-  for(int top{0}; top + tall <= static_cast<int>(shown.frame.height); ++top) {
-    for(int left{-canvas.letter(letters)}; left + wide <= static_cast<int>(shown.frame.width) + canvas.letter(letters); ++left) {
-      if(stands(left, top)) return top + tall / 2;
+  std::vector<std::string> wanted, page;
+  for(int y{0}; y != tall; ++y) wanted.push_back(inked(sample, middle - letter + y).substr(0, wide));
+  std::string const beside(static_cast<size_t>(letter), ' ');
+  for(int y{0}; y != static_cast<int>(shown.frame.height); ++y) page.push_back(beside + inked(shown.frame, y) + beside);
+  // By the row of theirs with the most in it.
+  auto const fullest{static_cast<size_t>(std::ranges::max_element(wanted, {}, [](std::string const &row){return std::ranges::count(row, '#');}) - wanted.begin())};
+  for(size_t top{0}; top + wanted.size() <= page.size(); ++top) {
+    for(auto at{page[top + fullest].find(wanted[fullest])}; at != std::string::npos; at = page[top + fullest].find(wanted[fullest], at + 1)) {
+      bool stands{true};
+      for(size_t y{0}; stands && y != wanted.size(); ++y) stands = page[top + y].compare(at, wide, wanted[y]) == 0;
+      if(stands) return static_cast<int>(top) + letter;
     }
   }
   return std::nullopt;
@@ -863,12 +868,17 @@ void check_pictures(std::filesystem::path const &scratch) {
     shown.front.finish_sortie(result, &before);
     shown.type("\n\n");
   }};
-  std::array<picture, 42> constexpr pictures{{
+  auto constexpr several{[](menus &shown){
+    for(std::string_view const name : {"Avery", "Blake", "Casey"}) shown.career.create_pilot(name);
+    finish(shown, "morning");
+    shown.career.open_theatre("dusk", world::load_theatre("dusk"));
+  }};
+  std::array<picture, 57> constexpr pictures{{
     {"every mission", "m", 0, "", 0x28a1e9142f0f6160, 0x92b530dde8ee9eb8},
-    {"a question about whoever flew last", "", 0, "", 0x4b97a17b01474a57, 0x4b97a17b01474a57},
+    {"a question about whoever flew last", "", 0, "", 0x123793067ad6a3ea, 0xf755bc93d84fa4c8},
     {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
     {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},
-    {"More", "r", 1, "", 0x28bf7065fbd9197e, 0x437b5068881b93f},
+    {"More", "r", 1, "", 0x28bf7065fbd9197e, 0xe1edc976f2b31a7e},
     {"the question before leaving", "rx", 0, "", 0x74568be365448274, 0xcd4fe1190085b92a},
     {"the controls", "oc", 1, "", 0x1bc76ef6e213a10d, 0xd514911802f9852},
     {"the graphics", "og", 20, "", 0xcfd5fdbbb26e957e, 0xb8724c8d1109c380},
@@ -933,15 +943,30 @@ void check_pictures(std::filesystem::path const &scratch) {
       shown.type("k~");
     }},
     {"the original main menu", "", 0, "", 0x8284486af1cb5756, 0x8284486af1cb5756, [](menus &shown){shown.front.options().classic_menus = true;}},
-    {"the roster", "p", 0, "", 0x5a91dd5c5a3727d9, 0x5a91dd5c5a3727d9},
-    {"the campaigns", "rc", 0, "", 0x4c341f6a28a59ac4, 0x4c341f6a28a59ac4},
-    {"the demonstrations", "rd", 0, "", 0x837ed3cb07d2f1ec, 0x837ed3cb07d2f1ec},
-    {"the campaigns' demonstrations", "rcd", 0, "", 0xf23131c0f3edf9c, 0xf23131c0f3edf9c},
-    {"the manual", "rm", 0, "", 0x1706013da12d1af3, 0x1706013da12d1af3},
-    {"what the original menus tell", "ri", 0, "", 0xe413944417755e1e, 0xe413944417755e1e},
-    {"the registration", "rr", 0, "", 0xf14409ff2c0a1e86, 0xf14409ff2c0a1e86},
-    {"the builder's manual", "ru", 0, "", 0x775563ef39c598fe, 0x775563ef39c598fe},
-    {"the hints", "rh", 0, "", 0xd549190841ffff36, 0xd549190841ffff36},
+    {"the roster", "p", 0, "", 0xb5b46e90b0d71447, 0x885791733f568031},
+    {"the campaigns", "rc", 0, "", 0xf166f8f2f6574bb, 0x3e77f9aaf7a4b092},
+    {"the demonstrations", "rd", 0, "", 0x98a73c80d198ec3e, 0xbf05e02dfa950ea3},
+    {"the campaigns' demonstrations", "rcd", 0, "", 0x98a73c80d198ec3e, 0xbf05e02dfa950ea3},
+    {"the manual", "rm", 0, "", 0xed802a4ebc8bfdfe, 0xd89a747ffc169170},
+    {"what the original menus tell", "ri", 0, "", 0xcce40ede53d3686d, 0x3ca5ea1ef6bd57a6},
+    {"the registration", "rr", 0, "", 0xd370717626a7d37, 0x8409dd7da38a4aa7},
+    {"the pilots", "pa", 0, "", 0x458240242c40ecd3, 0x1ef4f727a2f065c3, several},
+    {"a pilot's name", "pcBla", 0, "", 0x2abe8652f6bf6f64, 0xc697a477d123568f},
+    {"the question before striking a pilot off", "pl\n", 0, "", 0x7625f8b6307249ab, 0xb01ecfe87bdc9e57},
+    {"nobody to bring back", "pe\n", 0, "", 0xb074934327038502, 0x14ba22d14efff329},
+    {"a pilot's medals", "pv", 0, "", 0x36758fc9147f46fd, 0x2c54958b8b045f54, several},
+    {"the worlds", "mm", 0, "", 0x7b2ca547ee448f73, 0x3e74619434631e65, several},
+    {"the worlds saved", "mma", 0, "", 0xb0b23747be15a896, 0xdd212aa25af2cd2f, several},
+    {"the question before deleting a world", "mmd\n", 0, "", 0xacb9ad825c1e46dd, 0xad9feb7d9f9439b7, several},
+    {"the airfields", "moa", 0, "", 0x37deb96b30fe71a3, 0x5039dffcf5ae2a7d},
+    {"the training", "mtm", 0, "", 0x4a912014696d596b, 0xa5e64bb91a4b3592},
+    {"the training's numbers", "mtmn", 0, "", 0xbd67adb548005533, 0xe7063a06a367ad0c},
+    {"the training's strengths", "mtmw", 0, "", 0x358519c7c53363db, 0xcf7b43497ba24eee},
+    {"the scores", "rss", 0, "", 0xf6b9dec9202040ea, 0x54cad71398b3f445, several},
+    {"the best careers", "rsc", 0, "", 0x3f7a8817dc442cc1, 0x6fa39fe45469f519, several},
+    {"a chapter of the manual", "rm3\n", 0, "", 0xa13828f644b85cdf, 0xc033a2eef1dcfdd3},
+    {"the builder's manual", "ru", 0, "", 0x791a8a99622cf05a, 0xbe083bb316710dcb},
+    {"the hints", "rh", 0, "", 0xa6a2a93cfd9751c3, 0x62f1947ee9ec6e4f},
   }};
   for(auto const &each : pictures) {
     for(bool const phone : {false, true}) {
@@ -982,6 +1007,77 @@ void check_pictures(std::filesystem::path const &scratch) {
       check(hash == (phone ? each.phone : each.desktop), std::format("the picture of {}{} is another: {:#x}", each.name, phone ? " on a phone" : "", hash));
     }
   }
+}
+
+void check_originals(std::filesystem::path const &scratch) {
+  /// Every page that the original menus have between flights, and those of a flight, is drawn as it was before there were others,
+  /// which none changes on purpose
+  uint64_t hash{0xcbf29ce484222325ull};
+  auto begin{[&](std::string_view const name){
+    auto shown{std::make_unique<menus>(fresh(scratch / name))};
+    shown->front.options().classic_menus = true;
+    for(std::string_view const pilot : {"Avery", "Blake", "Casey"}) shown->career.create_pilot(pilot);
+    shown->career.open_theatre("dusk", world::load_theatre("dusk"));
+    finish(*shown, "morning");
+    shown->type("c~");
+    return shown;
+  }};
+  for(std::string_view const way : {"", "d", "da", "dl", "dn", "de", "dl\n", "dcDrew", "dcDrew\n", "de\n", "dv", "di", "c", "co", "ca", "cd", "cv", "cv\n", "cf", "cfi", "cf\n", "ci", "t", "tn", "tw", "tw\n", "tw\n5", "tf", "ti", "h", "hs", "hc", "hf", "hd",
+                                   "hds", "hi", "hdi", "s", "sd", "se", "so", "sp", "si", "sh", "o", "o\n", "v", "v3", "v3\n", "v5\n", "i", "r", "dl\n\n"}) {
+    auto const shown{begin("originals")};
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+    shown->front.command(down);
+    if(!shown->front.quitting()) hash = picture_of(*shown, hash);
+    check(!shown->front.fills_screen(), std::format("after '{}' the original menus show a new page", way));
+  }
+  // The saved worlds, which are listed anew as a campaign is selected, and the question about a finished one.
+  for(std::string_view const way : {"s\n~d", "s\n~a", "s\n~v", "s\n~v\n"}) {
+    auto const shown{begin("originals")};
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+    shown->front.command(down);
+    hash = picture_of(*shown, hash);
+    if(!way.ends_with('d')) continue;
+    shown->type("\n");
+    check(shown->front.current_page() == interface_page::completed_theatre, "the original menus don't ask about a finished world");
+    hash = picture_of(*shown, hash);
+  }
+  // With whoever died, and the airfields of a world that has them all.
+  for(std::string_view const way : {"da\n", "de\n", "de\n\n", "so\nf", "so\nf\n"}) {
+    auto const shown{begin("originals")};
+    if(way.starts_with("d")) {
+      game::sortie_statistics fatal;
+      fatal.mark(game::sortie_status::killed);
+      shown->career.activate(0);
+      shown->career.finish_sortie("training", world::load_theatre("morning"), fatal);
+    }
+    shown->type(way);
+    hash = picture_of(*shown, hash);
+  }
+  // A flight's.
+  for(int const page : {0, 1, 2, 3, 4}) {
+    auto const shown{begin("originals")};
+    auto &front{shown->front};
+    front.begin_flight();
+    game::sortie_statistics result{.objectives_completed{2}, .maximum_damage{5}, .elapsed_seconds{1234}};
+    result.mark(game::sortie_status::home);
+    result.mark(game::sortie_status::landed);
+    if(page == 0) front.show_menu();
+    if(page == 1) front.ask_to_end_sortie();
+    if(page == 2) front.show_current_score(result);
+    if(page == 3) front.show_intelligence(world::load_theatre("morning"));
+    if(page == 4) {
+      game::pilot_record const recruit;
+      front.finish_sortie(result, &recruit);
+      for(int n{0}; n != 6; ++n) {
+        hash = picture_of(*shown, hash);
+        front.command(accept);
+      }
+    }
+    hash = picture_of(*shown, hash);
+  }
+  check(hash == 0xc90188d9217489f2ull, std::format("an original page is drawn otherwise: {:#x}", hash));
 }
 
 void check_older_careers(std::filesystem::path const &scratch) {
@@ -1091,6 +1187,76 @@ void check_unkept_options(std::filesystem::path const &scratch) {
         check(shown.front.current_page() == interface_page::control_setup, "the way back from an option that can't be kept leads elsewhere" + about);
       }
     }
+  }
+}
+
+void check_asked_world(std::filesystem::path const &scratch) {
+  /// The question whether to delete a world stays the same world's under a notice and whatever the wheel does, in the original
+  /// menus too, which ask about a finished one alone
+  for(int const with : {0, 1, 2}) {
+    bool const classic{with == 2};
+    for(int const meanwhile : {0, -1, 1}) {
+      menus shown{fresh(scratch / "asked-world"), with == 1};
+      shown.front.options().classic_menus = classic;
+      shown.career.create_pilot("Avery");
+      shown.career.open_theatre("morning", world::load_theatre("morning"));
+      finish(shown, "dusk");
+      shown.career.open_theatre("white_sands", world::load_theatre("white_sands"));
+      std::string const at{std::format(" with menus {} after {}", with, meanwhile == 0 ? "a notice" : "the wheel")};
+      auto const before{shown.career.theatres()};
+      shown.type(classic ? "s\n~d" : "mmd");
+      shown.front.command(down);
+      shown.type("\n");
+      check(shown.front.current_page() == interface_page::completed_theatre, "deleting a world isn't asked about" + at);
+      auto const asked{picture_of(shown)};
+      if(meanwhile != 0) {
+        shown.front.wheel(meanwhile);
+      } else {
+        std::filesystem::create_directory(shown.folder / "redux.cfg.tmp");     // A folder in the way of the settings' file.
+        shown.front.set_fullscreen(true);
+        check(shown.front.current_page() == interface_page::notice, "nothing tells of settings that can't be kept" + at);
+        shown.type("\n");
+      }
+      check(shown.front.current_page() == interface_page::completed_theatre && picture_of(shown) == asked, "another world is asked about" + at);
+      shown.type("y");
+      auto const after{shown.career.theatres()};
+      check(after.size() == 2 && after[0].title == before[0].title && after[1].title == before[2].title, "another world is deleted" + at);
+    }
+  }
+}
+
+void check_one_airfield(std::filesystem::path const &scratch) {
+  /// The one airfield of a world is chosen as its page opens, after a question too, so that one tap on it flies
+  for(bool const asked : {false, true}) {
+    menus shown{fresh(scratch / "one-airfield"), true};
+    shown.career.create_pilot("Avery");
+    if(asked) finish(shown, "morning");
+    shown.type(asked ? "mmf\n" : "mea");
+    check(shown.front.current_page() == interface_page::starting_airfield, "the airfield isn't shown");
+    shown.front.render(shown.frame);
+    check(shown.front.page_words().contains("\x10"), "the one airfield isn't the one chosen");
+    shown.tap(0u);
+    check(shown.front.take_launch().has_value(), "a tap on the one airfield doesn't fly");
+  }
+}
+
+void check_original_ends(std::filesystem::path const &scratch) {
+  /// End goes to the end of the original's texts, as paging down to it does
+  for(std::string_view const way : {"v5\n", "r", "ci", "so\nfi"}) {
+    std::array<uint64_t, 3> pictures{};
+    for(size_t n{0}; n != pictures.size(); ++n) {
+      menus shown{fresh(scratch / "original-ends")};
+      shown.front.options().classic_menus = true;
+      shown.career.create_pilot("Avery");
+      shown.career.open_theatre("morning", world::load_theatre("morning"));
+      shown.type("c~");
+      shown.type(way);
+      if(n == 1) shown.front.command(end);
+      for(int pages{0}; n == 2 && pages != 100; ++pages) shown.front.command(page_down);
+      pictures[n] = picture_of(shown);
+    }
+    check(pictures[1] == pictures[2], std::format("End doesn't go to the end of the original's text after '{}'", way));
+    std::cout << std::format("The original's text after '{}' {}\n", way, pictures[0] == pictures[2] ? "fits its page" : "is longer than its page");
   }
 }
 
@@ -1314,7 +1480,8 @@ void check_beneath_question(std::filesystem::path const &scratch) {
   for(size_t n{0}; n != again.size(); ++n) {
     std::string const about{n == 0 ? "" : " beneath a notice"};
     check(same(again[n], hand[n]), "Fly again's question stands over another airfield than by hand" + about);
-    check(!same(again[n], another[n]), "the question doesn't show the airfield flown from" + about);
+    // A notice of these pages covers all of the question.
+    check(same(again[n], another[n]) == (n == 1), "the question doesn't show the airfield flown from, or shows" + about);
   }
 }
 
@@ -1351,7 +1518,7 @@ void check_two_notices(std::filesystem::path const &scratch) {
     check(shown.front.current_page() == there, "the notice isn't raised" + from);
     shown.front.set_fullscreen(!shown.front.options().fullscreen);
     check(shown.front.current_page() == interface_page::notice, "a screen that can't be kept isn't told of" + from);
-    check(!shown.front.fills_screen(), "an original page's notice has the new pages' look" + from);
+    check(shown.front.fills_screen(), "a notice has another look than its page" + from);
     shown.type("\n");
     check(shown.front.current_page() == there, "a notice doesn't lead back" + from);
     shown.type("\n");
@@ -1702,7 +1869,8 @@ void check_moves(std::filesystem::path const &scratch) {
   using enum interface_page;
   for(auto const &[way, moves, page] : std::initializer_list<std::tuple<std::string_view, std::vector<game::interface_command>, interface_page>>{
         {"r", {}, high_score_menu}, {"r", {next}, documentation}, {"r", {previous}, documentation}, {"r", {next, next}, high_score_menu}, {"r", {down, next}, notice}, {"r", {down, next, previous}, campaigns},
-        {"rs", {down, down, down, down, down}, more}, {"rcd~~d", {down, down, down}, more}, {"rd~cd", {down, down, down}, campaigns}}) {
+        {"rs", {down, down, down, down}, high_scores}, {"rs", {up}, score_delete}, {"rs", {end, next}, score_delete}, {"rc", {down, next}, registration}, {"rc", {down, next, previous}, new_theatre},
+        {"p", {end}, notice}, {"p", {down, down, down, next}, notice}, {"mm", {down, next, next}, new_theatre}, {"mtm", {next, down}, interface_page::training}}) {
     menus shown{fresh(scratch / "moves")};
     shown.type(way);
     for(auto const move : moves) shown.front.command(move);
@@ -1814,7 +1982,7 @@ void check_moves(std::filesystem::path const &scratch) {
 
 void check_titles(std::filesystem::path const &scratch) {
   /// Each new page has its own name in the session's log
-  for(auto const &[way, title] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"", "Corncob 3D"}, {"r", "More"}, {"rx", "Leave the game?"}, {"o", "Options"}, {"m", "Missions"}, {"p", "Duty Roster"}, {"p~", "Corncob 3D"}}) {
+  for(auto const &[way, title] : std::initializer_list<std::pair<std::string_view, std::string_view>>{{"", "Corncob 3D"}, {"r", "More"}, {"rx", "Leave the game?"}, {"o", "Options"}, {"m", "Missions"}, {"p", "Pilots"}, {"rm", "Manual"}, {"rs", "Scores"}, {"mtm", "Training"}, {"mm", "Worlds"}, {"pa", "Information"}, {"p~", "Corncob 3D"}}) {
     menus shown{fresh(scratch / "titles")};
     shown.type(way);
     shown.front.render(shown.frame);
@@ -2149,11 +2317,15 @@ int main(int const argc, char const *const argv[]) {
   check_titles(scratch);
   check_switch(scratch);
   check_older_careers(scratch);
+  check_originals(scratch);
   check_corner(scratch);
   check_ways_back(scratch);
   check_failures(scratch);
   check_notices(scratch);
   check_unkept_options(scratch);
+  check_asked_world(scratch);
+  check_one_airfield(scratch);
+  check_original_ends(scratch);
   check_original_notice(scratch);
   check_arrows(scratch);
   check_wheel(scratch);

@@ -95,18 +95,31 @@ void check_places() {
   }
 }
 
+// The pictures of menus that are gone, for the next to draw on: a new one for each takes longer than drawing on it.
+std::vector<render::framebuffer> spare_frames;
+
+render::framebuffer spare_frame() {
+  if(spare_frames.empty()) return {};
+  auto frame{std::move(spare_frames.back())};
+  spare_frames.pop_back();
+  return frame;
+}
+
 // The menus over a career of their own, in a folder of theirs.
 struct menus {
   std::filesystem::path folder;
   corncob::resources::collection assets{corncob::resources::front_end_asset()};
   game::campaign_store career;
   game::front_end front;
-  render::framebuffer frame;
+  render::framebuffer frame{spare_frame()};
 
   explicit menus(std::filesystem::path const &folder) :
     folder{folder},
     career{folder},
     front{assets, career, true} {
+  }
+  ~menus() {
+    spare_frames.push_back(std::move(frame));
   }
   menus(menus const &) = delete;
   menus &operator=(menus const &) = delete;
@@ -147,6 +160,8 @@ std::string name_of(decltype(game::menu_spot::act) const &act) {
     return "left";
   case next:
     return "right";
+  case game::interface_command::any_key:
+    return "any";
   default:
     return "?";
   }
@@ -231,12 +246,13 @@ struct scenario {
   interface_page page;
   std::string items;
   bool scrolled{false};                                                        // By a drag, which the arrows scroll otherwise than.
+  bool original{false};                                                        // One of the pages of 1992.
 };
 
 // Whether a page is only read, so that a place beside what there is to tap goes on too.
 bool only_read(scenario const &chosen) {
   using enum interface_page;
-  return std::set{sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty";
+  return std::set{high_scores, sortie_summary, post_mission_report, career_announcement, campaign_victory, current_score}.contains(chosen.page) || chosen.name == "the new tower's briefing, empty" || chosen.name == "a pilot alive already, told anew";
 }
 
 std::function<void(menus &)> typed(std::string letters) {
@@ -443,6 +459,7 @@ std::vector<scenario> scenarios() {
     {"DOS", "pilots", flying([](auto &front){front.show_boss();}), boss, ""},
   };
   for(auto &each : all) {
+    each.original = true;
     each.open = [open = std::move(each.open)](menus &shown){
       shown.front.options().classic_menus = true;
       open(shown);
@@ -467,12 +484,59 @@ std::vector<scenario> scenarios() {
     {"graphics, dragged", "pilots", dragged("o", 7), control_setup, options(9, 7), true},
     {"graphics' end", "pilots", dragged("o", 100), control_setup, options(9, 13), true},
     {"options, paused", "pilots", flying([](auto &front){front.show_menu(); front.command(down); front.command(accept);}), control_setup, options(9)},
-    {"demonstrations from more", "pilots", typed("rd"), demonstrations, numbers(4)},
-    {"hints from more", "pilots", typed("rh"), registration, "enter escape"},
-    {"builder's manual from more", "pilots", typed("ru"), registration, "enter escape"},
-    {"registration from more", "pilots", typed("rr"), registration, "enter escape"},
-    {"manual from more", "pilots", typed("rm"), documentation, "enter escape"},
-    {"information from more", "pilots", typed("ri"), menu_information, "enter escape"},
+    {"demonstrations from more", "pilots", typed("rd"), demonstrations, numbers(3) + " escape"},
+    {"hints from more", "pilots", typed("rh"), registration, "escape"},
+    {"builder's manual from more", "pilots", typed("ru"), registration, "escape"},
+    {"registration from more", "pilots", typed("rr"), registration, "escape"},
+    {"manual from more", "pilots", typed("rm"), documentation, numbers(13) + " escape"},
+    {"manual from more, dragged", "pilots", dragged("rm", 100), documentation, numbers(13, 4) + " escape", true},
+    {"a chapter from more", "pilots", typed("rm3\n"), documentation, "enter escape"},
+    {"the last chapter from more", "pilots", typed("rm17\n"), documentation, "enter escape"},
+    {"information from more", "pilots", typed("ri"), menu_information, "escape"},
+    {"the new roster", "pilots", typed("p"), roster, numbers(7) + " escape"},
+    {"the new pilots to activate", "pilots", typed("pa"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"the new pilots to activate, dragged", "pilots", dragged("pa", 4), interface_page::pilots, numbers(13, 4) + " enter escape", true},
+    {"the new pilots to delete", "pilots", typed("pl"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"the new pilots to rename", "pilots", typed("pn"), interface_page::pilots, numbers(13) + " enter escape"},
+    {"a new pilot's name", "pilots", typed("pcSomebody"), pilot_name, "any enter escape"},
+    {"another name", "pilots", typed("pn\n Two"), pilot_name, "any enter escape"},
+    {"a new pilot asked about", "pilots", typed("pcSomebody\n"), pilot_activate, "0 1"},
+    {"deleting a pilot, asked anew", "pilots", typed("pl\n"), pilot_delete, "enter escape"},
+    {"a dead pilot, asked anew", "dead", typed("pa\n"), unavailable_pilot, "y n"},
+    {"resurrecting a pilot, asked anew", "dead", typed("pe\n"), pilot_resurrect, "enter escape"},
+    {"a resurrected pilot, asked anew", "dead", typed("pe\n\n"), resurrect_activate, "y n"},
+    {"a pilot alive already, told anew", "pilots", typed("pe\n"), unavailable_pilot, "enter"},
+    {"the new medals", "pilots", typed("pv"), records, "up insert down escape"},
+    {"the new records", "pilots", [](menus &shown){shown.type("pv"); shown.front.command(details);}, records, "up insert down escape"},
+    {"the only pilot's medals", "complete", typed("pv"), records, "insert escape"},
+    {"the new worlds", "pilots", typed("mm"), theatres, numbers(8) + " escape"},
+    {"a world to open", "pilots", typed("mmoo"), new_theatre, "e o p " + numbers(12) + " enter b escape"},
+    {"a world to open on Earth", "pilots", typed("rce"), new_theatre, "e o p " + numbers(4) + " enter b escape"},
+    {"a world to open, dragged", "pilots", dragged("mmoo", 100), new_theatre, "e o p " + numbers(12, 3) + " enter b escape", true},
+    {"the new open worlds", "pilots", typed("mma"), open_theatre, numbers(9) + " enter escape"},
+    {"the new worlds to delete", "pilots", typed("mmd"), theatre_delete, numbers(9) + " enter escape"},
+    {"the new worlds' records", "pilots", typed("mmv"), theatre_records, numbers(9) + " enter escape"},
+    {"a world's new report", "pilots", typed("mmv\n"), theatre_records, "up down escape"},
+    {"the only world's new report", "bare", typed("mmv\n"), theatre_records, "escape"},
+    {"deleting a finished world, asked anew", "complete", [](menus &shown){shown.type("mmd"); shown.front.command(down); shown.type("\n");}, completed_theatre, "y escape"},
+    {"deleting a world begun", "pilots", typed("mmd\n"), completed_theatre, "y escape"},
+    {"a finished world, asked anew", "complete", typed("mmf"), no_objectives, "enter escape"},
+    {"no aircraft, asked anew", "bare", typed("mmf\n"), no_aircraft, "p enter escape"},
+    {"the only airfield", "pilots", typed("mmf"), starting_airfield, "0 enter i escape"},
+    {"the new airfields", "pilots", typed("rco\nf"), starting_airfield, numbers(9) + " enter i escape"},
+    {"the new airfield's details", "pilots", typed("mmfi"), airfield_information, "escape"},
+    {"the new training", "pilots", typed("mtm"), training, numbers(5) + " escape"},
+    {"the new training's enemies", "pilots", typed("mtmn"), training_counts, "0 0- 0+ 1 1- 1+ 2 2- 2+ escape"},
+    {"the new training's wickedness", "pilots", typed("mtmw"), training_wickedness, "0 0- 0+ 1 1- 1+ 2 2- 2+ escape"},
+    {"the new training's briefing", "pilots", typed("mtmf"), mission_briefing, "enter escape"},
+    {"the new scores", "pilots", typed("rs"), high_score_menu, numbers(4) + " escape"},
+    {"the new high scores", "general", typed("rss"), high_scores, "enter"},
+    {"the new top careers", "general", typed("rsc"), high_scores, "enter"},
+    {"the new fastest careers", "general", typed("rsf"), high_scores, "enter"},
+    {"the new scores to delete", "pilots", typed("rsd"), score_delete, numbers(3) + " escape"},
+    {"deleting scores, asked anew", "pilots", typed("rsds"), score_delete_confirmation, "enter escape"},
+    {"the new campaigns", "pilots", typed("rc"), campaigns, numbers(8) + " escape"},
+    {"a notice on a new page", "new", typed("pa"), notice, ""},
     {"sortie's summary, to fly again", "pilots", flown(""), sortie_summary, "enter f"},
     {"mission's report, to fly again", "pilots", flown("\n"), post_mission_report, "enter f"},
     {"the new controls", "pilots", typed("oc\n"), bindings, numbers(12) + " +2 escape"},
@@ -509,14 +573,15 @@ struct workshop {
   std::filesystem::path careers;
   std::filesystem::path bench;
 
-  std::unique_ptr<menus> open(scenario const &chosen, std::string_view const place) const {
+  // What is only to be compared, or gets keys alone, needn't be drawn yet.
+  std::unique_ptr<menus> open(scenario const &chosen, std::string_view const place, bool const drawn = true) const {
     auto const folder{bench / place};
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder.parent_path());
     std::filesystem::copy(careers / chosen.career, folder, std::filesystem::copy_options::recursive);
     auto made{std::make_unique<menus>(folder)};
     chosen.open(*made);
-    made->draw();
+    if(drawn) made->draw();
     return made;
   }
 };
@@ -549,7 +614,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
             std::format("items {} and {}{} overlap", name_of(spot.act), name_of(next.act), about));
     }
     auto const tapped{shop.open(chosen, "one")};
-    auto const keyed{shop.open(chosen, "two")};
+    auto const keyed{shop.open(chosen, "two", false)};
     check(tapped->tap(spot) == name_of(spot.act), "a tap on item " + name_of(spot.act) + about + " is named otherwise");
     bool const same_menus{tapped->front.options().classic_menus == first->front.options().classic_menus};
     if(std::holds_alternative<unsigned int>(spot.act) && tapped->front.current_page() == chosen.page && !tapped->front.quitting() && same_menus) {
@@ -587,7 +652,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
   if(spots.empty()) {
     // Any key goes on, but where something is typed.
     auto const tapped{shop.open(chosen, "one")};
-    auto const keyed{shop.open(chosen, "two")};
+    auto const keyed{shop.open(chosen, "two", false)};
     bool const typing{chosen.page == interface_page::training_value};
     check(tapped->front.tap(320, 200) == (typing ? std::nullopt : std::optional<std::string>{"any"}), "a tap anywhere" + about + " is named otherwise");
     if(!typing) keyed->front.command(accept);
@@ -595,7 +660,7 @@ void check_page(workshop const &shop, scenario const &chosen, std::set<interface
     check(differs.empty(), "a tap anywhere" + about + " does other than Enter: " + differs);
   } else {
     auto const beside{shop.open(chosen, "one")};
-    auto const still{shop.open(chosen, "two")};
+    auto const still{shop.open(chosen, "two", false)};
     // Beside what leads on from a page that is only read, any place does.
     bool const goes_on{only_read(chosen)};
     check(beside->front.tap(2, 2) == (goes_on ? std::optional<std::string>{"any"} : std::nullopt), "a tap beside everything" + about + " is named otherwise");
@@ -681,7 +746,7 @@ void check_scrolling(workshop const &shop) {
     auto const differs{difference(*dragged, *still)};
     check(differs.empty(), std::string{"a drag changed a page with nothing to scroll, "} + name + ": " + differs);
   }
-  for(auto const name : {"a chapter", "hints", "a menu's information", "airfield's details", "tower's briefing"}) {
+  for(auto const name : {"a chapter", "hints", "a menu's information", "airfield's details", "tower's briefing", "a chapter from more", "hints from more", "information from more", "the new airfield's details"}) {
     auto const dragged{shop.open(named(name), "one")};
     auto const keyed{shop.open(named(name), "two")};
     dragged->front.drag(5);
@@ -696,8 +761,7 @@ void check_scrolling(workshop const &shop) {
   check(activated->career.active_pilot() && activated->career.active_pilot()->name() == "Somebody", "the wheel over the question left a new pilot inactive");
   // The question is about the second world, wherever the wheel turns meanwhile.
   auto const asked{shop.open(named("deleting a finished world"), "one")};
-  asked->front.wheel(-3);
-  asked->front.wheel(3);
+  asked->front.wheel(-1);
   asked->type("y");
   auto const left{asked->career.theatres()};
   check(left.size() == 1 && left.front().definition == "dusk", "the wheel over the question had another world deleted");
@@ -713,7 +777,7 @@ void check_lists(workshop const &shop) {
     auto const found{std::ranges::find(spots, decltype(game::menu_spot::act){choice}, &game::menu_spot::act)};
     return found == spots.end() ? std::optional<game::menu_spot>{} : *found;
   }};
-  for(auto const &[name, rows] : {std::pair{"options", 19u}, {"pilots to activate", 14u}, {"open worlds", 6u}, {"other worlds", 6u}}) {
+  for(auto const &[name, rows] : {std::pair{"options", 19u}, {"pilots to activate", 14u}, {"open worlds", 6u}, {"other worlds", 6u}, {"the new pilots to activate", 13u}, {"a world to open", 12u}}) {
     auto const shown{shop.open(named(name), "one")};
     std::string const about{std::string{" of "} + name};
     for(unsigned int n{0}; n != rows; ++n) shown->front.command(down);
@@ -1056,6 +1120,155 @@ void check_next(workshop const &shop) {
   }
 }
 
+// As the iPhone's.
+corncob::graphics::menu_screen constexpr phone_screen{.height{416}, .left{158}, .across{956}, .down{440}, .thumb{49}};
+
+void check_second_taps(workshop const &shop) {
+  /// A second tap where the first led to a question about what can't be undone doesn't answer it: on the lists where the
+  /// answer comes up under the finger. The other questions' answers are tapped too early in check_waiting
+  auto const all{scenarios()};
+  for(std::string_view const name : {"the new scores to delete", "the new pilots to delete", "scores to delete"}) {
+    auto const &chosen{*std::ranges::find(all, name, &scenario::name)};
+    int answers{0};                                                            // Second taps that were on the answer.
+    for(bool const fingers : {false, true}) {
+      if(fingers && chosen.original) continue;
+      auto open{[&]{
+        auto shown{shop.open(chosen, "one", false)};
+        if(fingers) shown->front.use_screen(phone_screen);
+        shown->draw();
+        return shown;
+      }};
+      auto const first{open()};
+      std::vector<game::menu_spot> const spots(first->front.tappable().begin(), first->front.tappable().end());
+      for(auto const &spot : spots) {
+        for(auto const &[across, down] : {std::pair{0.5, 0.5}, {0.5, 0.1}, {0.5, 0.9}, {0.9, 0.5}, {0.9, 0.9}}) {
+          auto const shown{open()};
+          auto &front{shown->front};
+          game::menu_touch touch{front};
+          render::frame_point const at{spot.left + across * (spot.right - spot.left), spot.top + down * (spot.bottom - spot.top)};
+          auto tap{[&](double const now){
+            touch.press(at, now);
+            touch.release(at, now + 0.05);
+          }};
+          touch.frame(0);
+          tap(2);
+          auto const question{front.current_page()};
+          if(question != interface_page::score_delete_confirmation && question != interface_page::pilot_delete) continue;
+          auto const before{files_in(shown->folder)};
+          shown->draw();
+          if(std::ranges::any_of(front.tappable(), [&](game::menu_spot const &there){
+            return name_of(there.act) == "enter" && at.x >= there.left && at.x < there.right && at.y >= there.top && at.y < there.bottom;
+          })) ++answers;
+          touch.frame(2.1);
+          tap(2.4);
+          tap(2.65);
+          check(files_in(shown->folder) == before, std::format("a second tap on item {} of {} answers what it led to{}", name_of(spot.act), name, fingers ? " on a phone" : ""));
+        }
+      }
+    }
+    check(answers != 0, std::format("no second tap on {} is on the answer", name));
+  }
+}
+
+void check_waiting(workshop const &shop) {
+  /// An answer that can't be undone counts once its page has shown for a while, and is dimmed until then, but on an original
+  /// page; the way out counts as soon as any tap does, and the keys at once. The original's list of worlds to delete, which
+  /// asks only about a finished one, has the wait itself, and no way out to tap
+  auto all{scenarios()};
+  auto const paused{[](menus &shown){shown.front.begin_flight(); shown.front.show_menu(); shown.type("e");}};
+  all.push_back({"ending the sortie, asked anew", "pilots", paused, interface_page::quit_confirmation, {}});
+  struct question {
+    std::string_view name;
+    std::string_view ends;
+    std::string_view back;
+  };
+  for(auto const &each : {question{"deleting a pilot, asked anew", "enter", "escape"}, {"resurrecting a pilot, asked anew", "enter", "escape"}, {"a dead pilot, asked anew", "y", "n"}, {"deleting a world begun", "y", "escape"},
+                          {"deleting a finished world, asked anew", "y", "escape"}, {"deleting scores, asked anew", "enter", "escape"}, {"ending the sortie, asked anew", "0", "1"}, {"deleting a pilot", "enter", "escape"},
+                          {"resurrecting a pilot", "enter", "escape"}, {"a dead pilot", "y", "n"}, {"deleting a finished world", "y", "escape"}, {"deleting scores", "enter", "escape"}, {"end of the sortie", "0", "1"}, {"worlds to delete", "enter", ""}}) {
+    auto const &chosen{*std::ranges::find(all, each.name, &scenario::name)};
+    for(bool const fingers : {false, true}) {
+      if(fingers && chosen.original) continue;
+      std::string const about{std::format(" of {}{}", each.name, fingers ? " on a phone" : "")};
+      // The menus of a page that is on the screen from 10 seconds on, and what else is needed of them.
+      struct opened {
+        std::unique_ptr<menus> shown;
+        std::unique_ptr<game::menu_touch> touch;
+      };
+      auto open{[&](std::string_view const place){
+        auto shown{shop.open(chosen, place, false)};
+        if(fingers) shown->front.use_screen(phone_screen);
+        auto touch{std::make_unique<game::menu_touch>(shown->front)};
+        shown->draw();
+        touch->frame(10);
+        return opened{std::move(shown), std::move(touch)};
+      }};
+      auto spot_of{[&](menus const &shown, std::string_view const name){
+        auto const spots{shown.front.tappable()};
+        auto const found{std::ranges::find_if(spots, [&](game::menu_spot const &spot){return name_of(spot.act) == name;})};
+        if(found == spots.end()) throw std::runtime_error{std::format("nothing named {}{}", name, about)};
+        return *found;
+      }};
+      auto tap{[&](opened const &on, std::string_view const name, double const from, double const until){
+        auto const spot{spot_of(*on.shown, name)};
+        render::frame_point const at{(spot.left + spot.right) / 2.0, (spot.top + spot.bottom) / 2.0};
+        on.touch->press(at, from);
+        auto const took{on.touch->release(at, until)};
+        return took && took->item == name;
+      }};
+      auto const early{open("one")};
+      check(!tap(early, each.ends, 10.3, 10.35) && !tap(early, each.ends, 10.55, 10.8) && early.shown->front.current_page() == chosen.page, "a tap too early counts on the answer" + about);
+      check(tap(early, each.ends, 10.65, 10.7) && (early.shown->front.current_page() != chosen.page || early.shown->front.take_finish()), "the answer takes no tap once it has waited" + about);
+      auto const resting{open("one")};
+      auto const before{files_in(resting.shown->folder)};
+      check(!tap(resting, each.ends, 10.7, 12.5) && resting.shown->front.current_page() == chosen.page && files_in(resting.shown->folder) == before, "a thumb that rested on the answer gives it" + about);
+      if(!each.back.empty()) {
+        auto const out{open("one")};
+        check(tap(out, each.back, 10.3, 10.35) && out.shown->front.current_page() != chosen.page, "the way out has to wait" + about);
+      }
+      auto const kept{open("one")};
+      kept.shown->front.command(cancel);
+      check(kept.shown->front.current_page() != chosen.page, "Escape has to wait" + about);
+      // Nothing changes but the box, and nothing at all once it is ready.
+      auto const pictured{open("one")};
+      auto const plain{shop.open(chosen, "two", false)};
+      if(fingers) plain->front.use_screen(phone_screen);
+      plain->draw();
+      auto const box{spot_of(*plain, each.ends)};
+      int const scale{fingers ? 2 : 1};
+      for(auto const &[now, ready] : {std::pair{10.0, false}, {10.55, false}, {10.65, true}}) {
+        pictured.touch->frame(now);
+        pictured.shown->draw();
+        auto const &frame{pictured.shown->frame};
+        int inside{0};
+        int outside{0};
+        for(unsigned int n{0}; n != frame.pixels.size(); ++n) {
+          auto const &a{frame.pixels[n]};
+          auto const &b{plain->frame.pixels[n]};
+          if(a.red == b.red && a.green == b.green && a.blue == b.blue) continue;
+          int const x{static_cast<int>(n % frame.width) / scale};
+          int const y{static_cast<int>(n / frame.width) / scale};
+          ++(x >= box.left && x < box.right && y >= box.top && y < box.bottom ? inside : outside);
+        }
+        check(outside == 0 && (inside != 0) == (!ready && !chosen.original), std::format("{} pixels of the box and {} others are drawn otherwise after {:.2f} seconds{}", inside, outside, now - 10, about));
+      }
+    }
+  }
+}
+
+void check_ways_back(workshop const &shop) {
+  /// The way back from the worlds' pages leads back at once, whatever a pilot's records showed before
+  auto const all{scenarios()};
+  auto const &records{*std::ranges::find(all, std::string_view{"the new records"}, &scenario::name)};
+  for(auto const &[letters, page] : {std::pair{"mmoo", interface_page::new_theatre}, {"mma", interface_page::open_theatre}, {"mmd", interface_page::theatre_delete}, {"mmv", interface_page::theatre_records}, {"mmd\n", interface_page::completed_theatre}}) {
+    auto const shown{shop.open(records, "one", false)};
+    for(int n{0}; n != 5 && shown->front.current_page() != interface_page::menu; ++n) shown->front.command(cancel);
+    shown->type(letters);
+    check(shown->front.current_page() == page, std::format("'{}' doesn't open its page after a pilot's records", letters));
+    shown->front.command(cancel);
+    check(shown->front.current_page() == interface_page::theatres, std::format("the way back from '{}' leads nowhere after a pilot's records", letters));
+  }
+}
+
 void check_edges(workshop const &shop) {
   /// The line where two things to tap meet is the second's, as the mouse can point at it to the pixel
   for(auto const &each : scenarios()) {
@@ -1212,7 +1425,7 @@ void check_names(workshop const &shop) {
 }
 
 void check_deleting(workshop const &shop) {
-  /// Tapping a world in the list of those to delete, however often, deletes none
+  /// Tapping a world in the original's list of those to delete, however often, deletes none; Enter deletes the one chosen, unasked
   auto const all{scenarios()};
   auto const shown{shop.open(*std::ranges::find(all, std::string{"worlds to delete"}, &scenario::name), "one")};
   auto const before{shown->career.theatres().size()};
@@ -1224,6 +1437,8 @@ void check_deleting(workshop const &shop) {
     }
   }
   check(shown->career.theatres().size() == before && shown->front.current_page() == interface_page::theatre_delete, "a tap on a world deleted it");
+  shown->front.command(accept);
+  check(shown->career.theatres().size() == before - 1 && shown->front.current_page() == interface_page::theatres, "Enter on a world with objectives left doesn't delete it at once");
 }
 
 void check_mission_drag(workshop const &shop) {
@@ -1484,39 +1699,49 @@ void check_two_players(workshop const &shop, std::string_view const from) {
 } // anonymous namespace
 
 int main(int const argc, char const *const argv[]) {
-  /// Taps, clicks, drags and the wheel on every page of the menus, against the keys
+  /// Taps, clicks, drags and the wheel on every page of the menus, against the keys: all of it, or the part named, which
+  /// ctest runs beside the others
   if(argc < 2) throw std::invalid_argument{"menu_touch_checks requires a scratch directory"};
   std::filesystem::path const scratch{argv[1]};
   if(scratch.filename() != "menu-touch-checks") throw std::invalid_argument{"menu touch check directory must be named menu-touch-checks"};
+  std::string_view const part{argc > 2 ? argv[2] : ""};
+  if(!std::set<std::string_view>{"", "pages", "originals", "moves"}.contains(part)) throw std::invalid_argument{"menu_touch_checks has no such part"};
   std::filesystem::remove_all(scratch);
-  check_pointer();
-  check_places();
   workshop const shop{.careers{scratch / "careers"}, .bench{scratch / "bench"}};
   make_careers(shop.careers);
   std::set<interface_page> seen;
-  for(auto const &each : scenarios()) check_page(shop, each, seen);
-  check_scrolling(shop);
-  check_lists(shop);
-  check_twice(shop);
-  check_stale(shop);
-  check_rows(shop);
-  check_next(shop);
-  check_edges(shop);
-  check_gaps(shop);
-  check_words(shop);
-  check_backslashes(shop);
-  check_names(shop);
-  check_deleting(shop);
-  check_bars(shop);
-  check_story(shop);
-  check_radio(shop);
-  check_mission_drag(shop);
-  check_touch(shop);
-  check_after_flight(shop);
-  check_two_players(shop, "the original main menu");
-  check_two_players(shop, "more");
+  for(auto const &each : scenarios()) {
+    if(part.empty() || part == (each.original ? "originals" : "pages")) check_page(shop, each, seen);
+  }
+  if(part.empty() || part == "moves") {
+    check_pointer();
+    check_places();
+    check_scrolling(shop);
+    check_lists(shop);
+    check_twice(shop);
+    check_stale(shop);
+    check_rows(shop);
+    check_next(shop);
+    check_second_taps(shop);
+    check_waiting(shop);
+    check_ways_back(shop);
+    check_edges(shop);
+    check_gaps(shop);
+    check_words(shop);
+    check_backslashes(shop);
+    check_names(shop);
+    check_deleting(shop);
+    check_bars(shop);
+    check_story(shop);
+    check_radio(shop);
+    check_mission_drag(shop);
+    check_touch(shop);
+    check_after_flight(shop);
+    check_two_players(shop, "the original main menu");
+    check_two_players(shop, "more");
+  }
   std::filesystem::remove_all(scratch);
   if(failures != 0) return EXIT_FAILURE;
-  std::cout << std::format("taps, clicks, drags and the wheel: all checks passed, on {} pages\n", seen.size());
+  std::cout << std::format("taps, clicks, drags and the wheel{}{}: all checks passed, on {} pages\n", part.empty() ? "" : ", ", part, seen.size());
   return EXIT_SUCCESS;
 }
