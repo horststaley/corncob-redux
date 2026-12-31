@@ -591,7 +591,7 @@ std::string last_field(std::string const &text, std::string const &kind, std::st
 }
 
 void check_on_foot(std::filesystem::path const &within) {
-  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard does both still, with and
+  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard's arrows still turn, with and
   /// without the tilt; the charge is planted, set off once from a way off, and not shown when there is none
   for(bool const tilting : {false, true}) {
     running run{within, tilting ? "on-foot-tilting" : "on-foot", parked};
@@ -705,7 +705,7 @@ void check_on_foot(std::filesystem::path const &within) {
     }
     run.tap({pad_button::recentre});
     steps(3);
-    // The keys of a hardware keyboard, alone and with a finger.
+    // The arrow keys of a hardware keyboard.
     run.phone.keyboard_connected = true;
     double const by_keys{heading()};
     run.app->key(keys::right, key_action::press, 0, 0, false);
@@ -728,6 +728,9 @@ void check_on_foot(std::filesystem::path const &within) {
     run.down(3, {pad_button::control, control_id::pistol});
     steps(60 * 12);
     check(run.walking() && run.pad.walked_by().push().forward && run.pad.holding({pad_button::control, control_id::pistol}), "it doesn't walk and fire on" + with);
+    run.pad.move(3, 400, 180, run.phone.now, run.phone.now);
+    steps(1);
+    check(run.phone.frame.dragged > 20 && run.pad.walked_by().push().forward && run.pad.holding({pad_button::control, control_id::pistol}), "FIRE's finger doesn't aim as it fires" + with);
     static_cast<void>(run.pad.lift(2, 0, 0, run.phone.now, run.phone.now));
     run.pad.cancel(3, run.phone.now, run.phone.now);
     check(run.find(boom) != nullptr, "BOOM has gone before the charge" + with);

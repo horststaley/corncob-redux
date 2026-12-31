@@ -450,9 +450,14 @@ void check_aiming() {
   auto const [jump_x, jump_y]{held.middle(of(control_id::jump))};
   held.to(1, jump_x, jump_y);
   check(held.holds(control_id::pistol) && !held.holds(control_id::jump), "FIRE's finger over JUMP jumps");
-  // With the stick held too, and a finger on the picture leaves it to FIRE's.
+  // The stick may be held too, and a finger on the picture leaves the view to FIRE's.
   held.push(2, 40, 0);
   check(held.ways() == "right" && held.holds(control_id::pistol), "a pilot can't walk and aim at once");
+  held.pad.slides(held.now);
+  held.pad.touch(3, 450, 180, held.now, held.now);
+  held.to(3, 480, 150);
+  check(drawn(held) == "0.0 0.0 still", "a finger on the picture turns the view while FIRE's aims");
+  held.pad.cancel(3, held.now, held.now);
   // BOOM's going moves nothing from under it.
   auto scene{scene_of(pad_context::walking)};
   scene.available.reset(static_cast<std::size_t>(control_id::detonate));

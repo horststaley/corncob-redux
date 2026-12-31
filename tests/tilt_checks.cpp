@@ -1159,11 +1159,12 @@ void middle_checks() {
     for(int frame{0}; frame != 9; ++frame) slowest.frame(held(0, 40), {.flying{true}});
     require(slowest.last().starts_with("event=middle"), "a frame a second never settles the view");
   }
-  // Nor do seconds without readings count, whether or not there were some before.
-  {
+  // Nor do seconds without readings count, whether there was one before or a second of them.
+  for(double const before : {0.0, 1.0}) {
     stepped_out pilot{10, geometry};
-    pilot.hold_for(1, 0, 10);
+    pilot.hold_for(before, 0, 10);
     pilot.device.now += 10;
+    pilot.hold_for(1.0 / 30, 0, 40);                                           // A centre due by then levels the view as it is taken.
     auto const after{watch(pilot, 4.8, steady(40))};
     require(after.off < 0.01 && !pilot.device.last().starts_with("event=middle"), "a time without readings counts towards the hold's settling");
     pilot.hold_for(0.5, 0, 40);
@@ -1324,7 +1325,7 @@ void drag_checks() {
     require(std::abs(off.view()) < 0.05, std::format("after LEVEL with Ctrl and another screen, the tilt held the view at {:+.2f}", off.view()));
   }
   // Pressed between two samples, a frame or three before the centre it takes, LEVEL levels the view at once all the same, whatever
-  // moved it, and what a finger or a key does from there stays.
+  // moved it, and what a finger does from there stays.
   for(double const sensitivity : {0.0, 1.0}) {
     for(int const late : {1, 3}) {
       for(std::string const by : {"a finger", "a key", "the tilt"}) {
