@@ -90,6 +90,8 @@ struct shown_frame {
   // degrees.
   double dragged{0};
   double tilted{0};
+  // What a finger asked of the view in a frame that took no time, as a flight's first does: the pad's to ask for again.
+  view_drag undone{};
   flight_readings readings;                                                    // In flight, for the flight controls.
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;

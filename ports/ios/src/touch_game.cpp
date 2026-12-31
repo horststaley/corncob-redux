@@ -293,10 +293,8 @@ struct touch_game::state {
   double swung{0};
   double lean_turned{0};
   double swing_turned{0};
-  // How far a finger's drags turned the view since that line, in degrees, there and back taken off,
+  // How far a finger's drags turned the view since that line, in degrees, there and back taken off.
   view_drag dragged{};
-  // and what the last frames asked of the view in no time, as the first of a flight takes, still to be done.
-  view_drag drag_waiting{};
   // A charge that waits to be set off, by its place among the world's objects; whether to look for one, and whether the pilot
   // carried one in the last frame, to plant.
   std::optional<unsigned int> planted;
@@ -1256,6 +1254,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     tilt = s.made_up_tilt(now - s.started, live && s.game->player() == game::player_mode::in_aircraft);
   }
   s.steered = {};
+  view_drag undone{};
   double drag_shown{0};
   double tilt_shown{0};
   double walk_shown{0};
@@ -1351,11 +1350,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(afoot) {
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        s.drag_waiting = looking_around ? view_drag{} : view_drag{.right{s.drag_waiting.right + held.drag.by.right}, .up{s.drag_waiting.up + held.drag.by.up}};
+        if(!looking_around) undone = held.drag.by;
         // A tilt that is on but gives no reading is one not measured, which LEVEL knows from none.
         auto const walks_by{by_controller ? std::nullopt : tilt || !held.tilts ? tilt : tilt_reading{.measured{false}}};
-        turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around,
-                                  {.by{s.drag_waiting}, .held{held.drag.held}, .levels{held.drag.levels}});
+        turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around, held.drag);
         if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }
       input.weapons.gun = input.weapons.gun || held.gun;
@@ -1381,7 +1379,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
       // A demonstration goes by its recording alone, whatever the hands do.
       if(afoot) turned = s.demonstration_session ? walking_turned{} : s.steering.took(turned, simulated, s.game->walked_freely());
-      if(simulated > 0 || !afoot || s.halted()) s.drag_waiting = {};
+      if(simulated > 0 || s.halted()) undone = {};
       s.dragged.right += turned.dragged.right;
       s.dragged.up += turned.dragged.up;
       s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;
@@ -1471,13 +1469,13 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   shown.pages = front.in_flight() && !s.keys->scripted && !s.game->in_builder() && !s.game->in_map();
   shown.walked = walk_shown;
   shown.dragged = drag_shown;
+  shown.undone = undone;
   shown.tilted = tilt_shown;
   shown.flight_started = flight_started;
   shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;
   shown.boarded = boarded;
   if(!front.in_flight()) {
-    s.drag_waiting = {};                                                       // The finger it was asked by is let go of.
     s.walking_heading.reset();                                                 // Coming back from a tower replaces them.
     s.walking_place.reset();
     if(s.clock_was_flying) s.game->suspend_clock();

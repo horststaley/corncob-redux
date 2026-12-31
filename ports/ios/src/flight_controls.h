@@ -254,6 +254,8 @@ public:
   std::vector<look_drag> release_all(double now);
   // How far the view was turned since the last call.
   view_drag take();
+  // What was taken but couldn't be done waits again, with what comes.
+  void put_back(view_drag const &undone);
   bool dragging() const {return drags.has_value();}
 };
 

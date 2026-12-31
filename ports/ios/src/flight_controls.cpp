@@ -371,6 +371,11 @@ view_drag look_slider::take() {
   return std::exchange(waiting, {});
 }
 
+void look_slider::put_back(view_drag const &undone) {
+  waiting.right += undone.right;
+  waiting.up += undone.up;
+}
+
 unsigned int missiles_ready(unsigned int const heat) {
   /// Each adds 5, and 1 is taken away between them, before the next may go at 16 or less
   unsigned int const cooled{heat == 0 ? 0 : heat - 1};

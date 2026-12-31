@@ -296,6 +296,8 @@ public:
 
   // Once a frame in flight: what the sliders ask, and what the engine and the weapons then are.
   pad_slides slides(double now);
+  // What a finger asked of the view in a frame that took no time is asked for again in the next, unless it is let go of by then.
+  void put_back(view_drag const &undone) {look.put_back(undone);}
   void read(flight_readings const &now);
   // Steps the throttle without a finger, as a screen reader does, each of the size a key's is.
   void step_throttle(int steps);

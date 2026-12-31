@@ -888,6 +888,25 @@ void check_stepping_out(std::filesystem::path const &within) {
   run.steps(1);
   check(run.phone.frame.dragged > 5, "a finger that was there with Ctrl doesn't go on after it");
   run.pad.cancel(5, run.phone.now, run.phone.now);
+  // What a finger asks for in a frame of no time is done in the next, once; and not after a fold between the two.
+  for(bool const folds : {false, true}) {
+    run.pad.touch(6, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(6, 406, 180, run.phone.now, run.phone.now);
+    run.pad.move(6, 446, 180, run.phone.now, run.phone.now);
+    run.app->refresh(run.phone.now, 1.0 / 60.0);
+    check(run.phone.frame.dragged == 0, "a finger turns the pilot in no time");
+    auto const &part{run.phone.part};
+    if(folds) {
+      run.pad.resize(part.width - 40, part.height, {0, 0, part.width - 40, part.height}, run.phone.now);
+      run.app->resized();
+    }
+    run.steps(1);
+    check(std::abs(run.phone.frame.dragged - (folds ? 0 : 40 * 270 / part.width)) < 0.1,
+          std::format("a drag of 40 points in a frame of no time turned the view by {:.2f} in the next{}", run.phone.frame.dragged, folds ? ", after a fold" : ""));
+    run.steps(1);
+    check(run.phone.frame.dragged == 0, "a drag in a frame of no time turns the view twice");
+    run.pad.cancel(6, run.phone.now, run.phone.now);
+  }
 }
 
 void check_hint_words(std::filesystem::path const &within) {
