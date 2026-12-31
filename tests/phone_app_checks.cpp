@@ -888,6 +888,19 @@ void check_stepping_out(std::filesystem::path const &within) {
   run.steps(1);
   check(run.phone.frame.dragged > 5, "a finger that was there with Ctrl doesn't go on after it");
   run.pad.cancel(5, run.phone.now, run.phone.now);
+  // An arrow key that looks goes before a finger in such a frame as well: once it is let go of, the finger's turn is done and
+  // its look up is gone.
+  run.app->key(keys::up, key_action::press, 0, 0, false);
+  run.pad.touch(8, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(8, 446, 180, run.phone.now, run.phone.now);
+  run.pad.move(8, 446, 140, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  check(run.phone.frame.dragged == 0, "a finger turns the pilot in no time under a key");
+  run.app->key(keys::up, key_action::release, 0, 0, false);
+  run.steps(1);
+  check(std::abs(run.phone.frame.dragged - 40 * 270 / run.phone.part.width) < 0.1,
+        std::format("a drag of 40 points across and 40 up while Up was held moved the view by {:.2f} after it", run.phone.frame.dragged));
+  run.pad.cancel(8, run.phone.now, run.phone.now);
   // What a finger asks for in a frame of no time is done in the next, once; and not after a fold between the two.
   for(bool const folds : {false, true}) {
     run.pad.touch(6, 400, 180, run.phone.now, run.phone.now);

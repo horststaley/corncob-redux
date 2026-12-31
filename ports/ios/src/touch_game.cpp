@@ -1350,7 +1350,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(afoot) {
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        if(!looking_around) undone = held.drag.by;
         // A tilt that is on but gives no reading is one not measured, which LEVEL knows from none.
         auto const walks_by{by_controller ? std::nullopt : tilt || !held.tilts ? tilt : tilt_reading{.measured{false}}};
         turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around, held.drag);
@@ -1377,9 +1376,9 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // The slider sets the engine outright, before the keys that step it.
       if(held.throttle && !walking && !s.demonstration_session) s.game->set_throttle(*held.throttle);
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
+      if(simulated <= 0 && !s.halted()) undone = turned.heeded;
       // A demonstration goes by its recording alone, whatever the hands do.
       if(afoot) turned = s.demonstration_session ? walking_turned{} : s.steering.took(turned, simulated, s.game->walked_freely());
-      if(simulated > 0 || s.halted()) undone = {};
       s.dragged.right += turned.dragged.right;
       s.dragged.up += turned.dragged.up;
       s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;

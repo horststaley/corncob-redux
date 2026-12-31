@@ -150,6 +150,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     input.stick.pitch = static_cast<int16_t>(drag.by.up < 0 ? -swing_ending : swing_ending);
   }
   turned.dragged = {.right{drag.by.right}, .up{looked_up}};
+  turned.heeded = drag.by;
   if(keys.looking() && !thrown) {
     if(tilt) looked_from = look_by_tilt(*tilt);
     else looked_at = pitch;

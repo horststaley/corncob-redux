@@ -66,6 +66,8 @@ struct walking_turned {
   double by_lean{0};
   double by_swing{0};
   view_drag dragged{};                                                         // How far a finger turned the view, in degrees.
+  view_drag heeded{};                                                          // What it asked for, but for what keys go before: a look key before
+                                                                               // its look up or down, and Ctrl before all of it.
 };
 
 // What fingers ask of the view in a frame: how far to turn it, whether one drags it still, and, as a number that has grown since the
