@@ -421,7 +421,7 @@ bool frame_finisher::read(id<MTLCommandQueue> const queue, render::framebuffer &
   [blit endEncoding];
   failures.watch(commands, "reading the finished frame back");
   if(!commit_and_wait(commands, watch, "readback")) return false;
-  if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{"the Metal renderer failed reading the finished frame back: " + describe(commands.error)};
+  if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{failed("reading the finished frame back", commands.error)};
   std::memcpy(output.pixels.data(), staging.contents, row_bytes * frame.height);
   return true;
 }

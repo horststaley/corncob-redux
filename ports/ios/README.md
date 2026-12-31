@@ -756,7 +756,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
-| `--stall-chip=SECONDS@SECONDS` | keeps the graphics chip from finishing anything for the first, up to 60, from the second on, to check that the game outlasts it |
+| `--stall-chip=SECONDS@SECONDS` | keeps the graphics chip from finishing anything for the first, up to 60, from the second on, to check that the game outlasts it, by a row of waits of 2 seconds, as Metal ends one after 5 on GitHub's Macs |
+| `--stall-in-one` | does so by one wait, to see the system end it, which the app prints |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each

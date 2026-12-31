@@ -198,7 +198,7 @@ void phone_app::outlast_chip() {
   if(recorded) recorded->line("chip", "state=renewed times={} processor={:d}", renewals, game->without_gpu());
   if(changed) system.announce(simpler_looks, 5);
   // A stall that is still to go on is the chip's, not only the old queue's. Setting up has taken some of its time.
-  if(double const left{stalled_until - system.time()}; left > 0) system.stall_gpu(left);
+  if(double const left{stalled_until - system.time()}; left > 0) system.stall_gpu(left, options.stall_in_one);
 }
 
 void phone_app::end_session() {
@@ -513,7 +513,7 @@ bool phone_app::advance() {
   }
   if(options.stall_at >= 0 && stalled_until == 0 && now - started >= options.stall_at) {
     stalled_until = now + options.stall_for;
-    system.stall_gpu(options.stall_for);
+    system.stall_gpu(options.stall_for, options.stall_in_one);
   }
   auto const screen{system.screen()};
   game->set_menu_screen(fill_screen(screen.width, screen.height, screen.reach));

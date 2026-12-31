@@ -531,9 +531,11 @@ PYTHON
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
     # The graphics chip kept from finishing anything for 6 seconds in flight: a wait runs out, and the flight goes on after.
-    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --seconds=35 \
+    # In one wait, which a Mac's Metal ends itself after 5, with an error, and x86Sim doesn't.
+    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --stall-in-one --seconds=35 \
       --no-sound --no-music
     grep -q '^Stalling the graphics chip, as --stall-chip asks' "$out/stalled.log" || { echo "::error::The graphics chip was not stalled"; failed=1; }
+    grep "^The graphics chip's stall ended" "$out/stalled.log" || { echo "::error::The stall of the graphics chip did not end"; failed=1; }
     read_session stalled
     recorded stalled 'chip state=late wait=(buffers|screen) waited=3\.'
     recorded stalled 'chip state=back after=[0-9.]+$'

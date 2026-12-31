@@ -14,6 +14,10 @@ std::string describe(NSError *const error) {
   return error.localizedDescription ? std::string{error.localizedDescription.UTF8String} : std::string{"no reason given"};
 }
 
+std::string failed(std::string const &step, NSError *const error) {
+  return "the Metal renderer failed " + step + (error ? ", error " + std::to_string(error.code) : std::string{}) + ": " + describe(error);
+}
+
 id<MTLCommandBuffer> command_buffer(id<MTLCommandQueue> const queue) {
   /// The queue's next command buffer, or the reason there is none
   id<MTLCommandBuffer> const commands{[queue commandBuffer]};
@@ -135,7 +139,7 @@ void failure_note::watch(id<MTLCommandBuffer> const commands, char const *const 
   [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
     if(done.status != MTLCommandBufferStatusError) return;
     std::scoped_lock const held{note->lock};
-    if(note->reason.empty()) note->reason = "the Metal renderer failed " + what + ": " + describe(done.error);
+    if(note->reason.empty()) note->reason = failed(what, done.error);
   }];
 }
 

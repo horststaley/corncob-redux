@@ -167,7 +167,7 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)updateSending;
 - (void)describe:(telemetry::recorder &)session;
 - (void)describeState:(telemetry::recorder &)session;
-- (void)stallChip:(double)seconds;
+- (void)stallChip:(double)seconds inOne:(bool)inOne;
 - (void *)renewGraphics;
 - (void)stoppedFor:(std::string const &)reason;
 - (void)exitWith:(int)status;
@@ -239,7 +239,7 @@ public:
   bool write_still(corncob::render::framebuffer const &frame, std::filesystem::path const &file) override {
     return write_png(frame, [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]]);
   }
-  void stall_gpu(double const seconds) override {[controller stallChip:seconds];}
+  void stall_gpu(double const seconds, bool const in_one) override {[controller stallChip:seconds inOne:in_one];}
   void *renew_graphics() override {return [controller renewGraphics];}
   void stopped(std::string const &reason) override {[controller stoppedFor:reason];}
   void leave(int const status) override {[controller exitWith:status];}
@@ -554,19 +554,30 @@ public:
   return (__bridge void *)queue;
 }
 
-// Work the graphics chip can't finish until these seconds are up, nor any of the app's after it.
-- (void)stallChip:(double)seconds {
+// Work the graphics chip can't finish until these seconds are up, nor any of the app's after it. Metal ends a wait after 5
+// seconds, with a time-out error, on GitHub's Macs, so it is a row of short ones, or in one to see that happen.
+- (void)stallChip:(double)seconds inOne:(bool)inOne {
   id<MTLSharedEvent> const event{[device newSharedEvent]};
-  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
-  if(!event || !commands) {
-    std::cout << "Could not stall the graphics chip" << std::endl;
-    return;
+  auto const pieces{inOne ? 1u : static_cast<unsigned int>(std::ceil(seconds / 2))};
+  auto const began{std::chrono::steady_clock::now()};
+  for(unsigned int number{1}; number <= pieces; ++number) {
+    id<MTLCommandBuffer> const commands{event ? [queue commandBuffer] : nil};
+    if(!commands) {
+      std::cout << "Could not stall the graphics chip" << std::endl;
+      return;
+    }
+    [commands encodeWaitForEvent:event value:number];
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
+      if(number != pieces && done.status != MTLCommandBufferStatusError) return;
+      double const after{std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()};
+      std::string const how{done.status == MTLCommandBufferStatusError ? std::format("by the system, error {}", done.error.code) : std::string{"as asked"}};
+      std::cout << std::format("The graphics chip's stall ended {} after {:.1f} s\n", how, after) << std::flush;
+    }];
+    [commands commit];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(seconds * number / pieces * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      event.signaledValue = number;
+    });
   }
-  [commands encodeWaitForEvent:event value:1];
-  [commands commit];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(seconds * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    event.signaledValue = 1;
-  });
   std::cout << "Stalling the graphics chip, as --stall-chip asks" << std::endl;
 }
 

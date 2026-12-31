@@ -84,7 +84,8 @@ public:
   corncob::metal::chip_watch *losing{nullptr};                                 // Of one whose pictures all end in an error.
   unsigned int asked{0};                                                       // How many frames were given to show.
   std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time,
-  double stalled_until{0};                                                     // and when the last of them ends.
+  double stalled_until{0};                                                     // when the last of them ends,
+  bool in_one_stall{false};                                                    // and whether it was asked for in one wait.
   std::vector<int> queues;                                                     // The graphics set up again, a queue each,
   bool renews{true};                                                           // where they can be,
   double renewing{0};                                                          // which takes so many seconds.
@@ -146,7 +147,8 @@ public:
     std::ofstream{file} << still.width << 'x' << still.height;
     return true;
   }
-  void stall_gpu(double const seconds) override {
+  void stall_gpu(double const seconds, bool const in_one) override {
+    in_one_stall = in_one;
     stalls.push_back(seconds);
     stalled_until = now + seconds;
   }
@@ -814,12 +816,12 @@ void check_frames(std::filesystem::path const &within) {
 void check_chip(std::filesystem::path const &within) {
   /// While the graphics chip is behind, the game's time stands still, and the session says so at once
   std::vector<std::string> arguments{aloft};
-  arguments.emplace_back("--stall-chip=6@2");
+  arguments.insert(arguments.end(), {"--stall-chip=6@2", "--stall-in-one"});
   running run{within, "chip", arguments};
   auto const count{[&](std::string_view const what){return run.count(what);}};
   check(run.until([&]{return run.flying();}), "a flight starts");
   run.steps(130);
-  check(run.phone.stalls == std::vector{6.0}, "the chip is stalled as asked, once");
+  check(run.phone.stalls == std::vector{6.0} && run.phone.in_one_stall, "the chip is stalled as asked, once");
   auto const finished{run.chip.expect()};
   run.phone.stuck = &run.chip;
   run.step();
@@ -862,6 +864,7 @@ void check_stuck_chip(std::filesystem::path const &within) {
     running run{within, "stuck", arguments};
     check(run.until([&]{return run.flying();}) && port_renderer::made == 1, "a flight starts, drawn by the GPU");
     check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
+    check(!run.phone.in_one_stall, "by short waits, unless told otherwise");
     // Each queue the chip is given gets stuck, with work on it that never completes.
     auto const stick{[&]{
       static_cast<void>(run.chip.expect());

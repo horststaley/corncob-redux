@@ -27,6 +27,8 @@ namespace corncob::metal {
 id<MTLLibrary> compile_library(id<MTLDevice> device, unsigned char const *source, NSDictionary<NSString *, NSObject *> *macros);
 id<MTLFunction> function(id<MTLLibrary> library, char const *name);
 std::string describe(NSError *error);
+// Why the step failed, as the chip's work for it ended in this error: its number first, which tells a time-out from the rest.
+std::string failed(std::string const &step, NSError *error);
 // A command buffer from the queue. Throws std::runtime_error if Metal gives none, whose messages would all do nothing.
 id<MTLCommandBuffer> command_buffer(id<MTLCommandQueue> queue);
 // An encoder just begun. Throws std::runtime_error if Metal began none, whose commands would all do nothing.

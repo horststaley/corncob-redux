@@ -86,8 +86,9 @@ public:
 
   // Writes a frame as a PNG; false if it could not be.
   virtual bool write_still(render::framebuffer const &frame, std::filesystem::path const &file) = 0;
-  // Keeps the graphics chip from finishing anything for so long, for --stall-chip.
-  virtual void stall_gpu(double) {}
+  // Keeps the graphics chip from finishing anything for so long, for --stall-chip; in one wait, which the system may end
+  // sooner, for --stall-in-one.
+  virtual void stall_gpu(double, bool) {}
   // Sets up the way to the screen and to the graphics chip again, the chip having been stuck for seconds: gives the new
   // queue, or null if it could not. The old ones are left as they are, never freed, as the chip may still use them.
   virtual void *renew_graphics() {return nullptr;}
