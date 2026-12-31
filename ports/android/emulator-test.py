@@ -792,6 +792,7 @@ def away_gpu(phone, out):
         run.still("gpu-flies-on", flying=True)
         waits = [float(took) for took in re.findall(r" wait what=gpu took=([0-9.]+)$", run.session(), re.MULTILINE)]
         run.check(max(waits, default=0) < gone, f"no wait for the GPU is as long as the time away, not {waits}")
+        run.check(not (failed := re.search(r"^The GPU renderer (?:is unavailable|failed).*", run.log(), re.MULTILINE)), f"the GPU draws on: {failed and failed.group()}")
         return run.checks
     finally:
         run.close()
@@ -910,7 +911,11 @@ def pictures(phone, out):
     folder.mkdir()
     failures = []
     for name in SCENES:
-        picture = Image.open(io.BytesIO(phone.adb("exec-out", "cat", f"{there}/drawn/{name}.ppm", timeout=60, binary=True))).convert("RGB")
+        drawn = phone.adb("exec-out", "cat", f"{there}/drawn/{name}.ppm", timeout=60, binary=True)
+        try:
+            picture = Image.open(io.BytesIO(drawn)).convert("RGB")
+        except (OSError, ValueError) as error:
+            raise EmulatorFailure(f"the emulator doesn't hand back the picture of {name} whole: {error}") from None
         picture.save(folder / f"{name}.png")
         wanted = Image.open(desktops / f"{name}.ppm").convert("RGB")
         if picture.size != wanted.size:

@@ -109,7 +109,13 @@ elif ".ppm" in line:
         ImageDraw.Draw(scene).rectangle((100, 50, 109, 57), "white")
     if how == "draws the fixed scenes too small":
         scene = scene.reduce(2)
-    scene.save(sys.stdout.buffer, "PPM")
+    if how == "hands back half a picture":
+        import io
+        whole = io.BytesIO()
+        scene.save(whole, "PPM")
+        sys.stdout.buffer.write(whole.getvalue()[:len(whole.getvalue()) // 2])
+    else:
+        scene.save(sys.stdout.buffer, "PPM")
 elif words[0] == "install":
     if how == "hangs as the app is installed":
         time.sleep(300)
@@ -233,6 +239,7 @@ CASES = (
     ("draws the fixed scenes a little differently", 0, "horizon has 10 pixels at most", "pictures"),
     ("leaves out the runway's end", 1, "horizon isn't as on the desktop: 80 pixels are far from it in the square at 80,40", "pictures"),
     ("draws the fixed scenes too small", 1, "runway is (120, 60), not (240, 120)", "pictures"),
+    ("hands back half a picture", 3, "the emulator doesn't hand back the picture of runway whole", "pictures"),
     ("fails to draw the fixed scenes", 1, "the fixed scenes aren't drawn: status 1", "pictures"),
     ("doesn't install", 1, "NO_MATCHING_ABIS"),
     ("never starts", 3, "the emulator ended as it started"),
@@ -309,12 +316,15 @@ def main():
                 print(f"it ended with {process.returncode}, {results}, and said:\n{said}")
         # What it can't do, it says, and plays nothing.
         folder = Path(within) / "plays"
-        for what, arguments in (("no such part", [folder / "app.apk", folder / "new", "--parts", "flight,none"]), ("no such app", [folder / "none.apk", folder / "new"]),
-                                ("a folder in use", [folder / "app.apk", folder / "out"]), ("pictures with none to hold them to", [folder / "app.apk", folder / "new", "--parts", "pictures"]),
-                                ("a folder without the desktop's pictures", [folder / "app.apk", folder / "new", "--pictures", folder / "gpu_pictures", folder])):
-            status = subprocess.run([sys.executable, TESTER, *arguments], env={**os.environ, "ANDROID_HOME": str(folder / "sdk")}, capture_output=True).returncode
-            print(f"{'ok' if status == 2 else '::error::not so'}: {what} ends with 2")
-            failures += status != 2
+        app, new = folder / "app.apk", folder / "new"
+        for what, words, arguments in (("no such part", "there is no part none", [app, new, "--parts", "flight,none"]), ("no such app", "none.apk", [folder / "none.apk", new]),
+                                       ("a folder in use", "has files in it already", [app, folder / "out"]),
+                                       ("pictures with none to hold them to", "the pictures need --pictures", [app, new, "--parts", "pictures"]),
+                                       ("a folder without the desktop's pictures", "runway.ppm", [app, new, "--pictures", folder / "gpu_pictures", folder])):
+            done = subprocess.run([sys.executable, TESTER, *arguments], env={**os.environ, "ANDROID_HOME": str(folder / "sdk")}, capture_output=True, text=True)
+            good = done.returncode == 2 and words in done.stderr
+            print(f"{'ok' if good else '::error::not so'}: {what} ends with 2" + ("" if good else f", not {done.returncode}: {done.stderr}"))
+            failures += not good
     print("Every check passed." if not failures else f"{failures} checks failed.")
     return 1 if failures else 0
 
