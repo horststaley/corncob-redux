@@ -96,9 +96,11 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     dispatch_semaphore_t const signalled{in_flight};
     std::shared_ptr<metal::chip_watch::counter> const count{watch->expect()};
     std::shared_ptr<metal::chip_watch::counter> const lost{watch->lost_pictures()};
+    // Whether the commands hold a picture: without one, as when there is no drawable, their end tells of none shown.
+    __block bool pictured{false};
     [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
       if(done.status == MTLCommandBufferStatusError) ++*lost;
-      else *lost = 0;
+      else if(pictured) *lost = 0;
       ++*count;
       dispatch_semaphore_signal(signalled);
     }];
@@ -141,6 +143,7 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       }
       [encoder endEncoding];
       [commands presentDrawable:drawable];
+      pictured = true;
     }
     [commands commit];
     render::mark_frame(render::frame_part::swap);
