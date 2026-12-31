@@ -596,10 +596,14 @@ void check_on_foot(std::filesystem::path const &within) {
   for(bool const tilting : {false, true}) {
     running run{within, tilting ? "on-foot-tilting" : "on-foot", parked};
     std::string const with{tilting ? ", tilt on" : ", tilt off"};
+    if(!tilting) {
+      run.phone.settings["tiltSensitivityChosen"] = 0;
+      run.launch();
+    }
     double back{40};
     auto steps{[&](int const count){
       for(int each{0}; each < count; ++each) {
-        if(tilting) run.phone.held = held_at(0, back, run.phone.now);
+        run.phone.held = held_at(0, back, run.phone.now);
         run.step();
       }
     }};
@@ -730,6 +734,93 @@ void check_on_foot(std::filesystem::path const &within) {
     run.tap(boom);
     steps(30);
     check(run.walking() && !run.find(boom), "a pilot who has walked away sets the charge off, and BOOM goes" + with);
+  }
+}
+
+void check_level(std::filesystem::path const &within) {
+  /// LEVEL levels any view with the tilt; with tilt off or a controller connected only one that a finger dragged, on this walk
+  enum class holds {tilt, off, controller};
+  for(auto const by : {holds::tilt, holds::off, holds::controller}) {
+    std::string const with{by == holds::tilt ? ", tilt on" : by == holds::off ? ", tilt off" : ", a controller connected"};
+    running run{within, by == holds::tilt ? "level-tilt" : by == holds::off ? "level-off" : "level-controller", parked};
+    run.phone.settings["tiltSensitivityChosen"] = by == holds::off ? 0 : 1;
+    run.launch();
+    if(by == holds::controller) run.phone.sticks.emplace();
+    auto steps{[&](int const count){
+      for(int each{0}; each < count; ++each) {
+        run.phone.held = held_at(0, 40, run.phone.now);
+        run.step();
+      }
+    }};
+    auto step_out{[&]{
+      // Past the radio's messages.
+      for(int wait{0}; wait != 30; ++wait) {
+        steps(10);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      run.pad.show_more(true, run.phone.now);
+      run.tap({pad_button::control, control_id::eject});
+      for(int wait{0}; wait != 45; ++wait) {
+        steps(10);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      check(run.walking(), "EJECT steps out for LEVEL" + with);
+    }};
+    // A finger so many points down the picture, past its slack: how far it looked.
+    auto drag{[&](double const down){
+      run.pad.touch(1, 400, 120, run.phone.now, run.phone.now);
+      run.pad.move(1, 400, 120 + std::copysign(6, down), run.phone.now, run.phone.now);
+      run.pad.move(1, 400, 120 + std::copysign(6, down) + down, run.phone.now, run.phone.now);
+      steps(1);
+      static_cast<void>(run.pad.lift(1, 400, 120 + std::copysign(6, down) + down, run.phone.now, run.phone.now));
+      return run.phone.frame.dragged;
+    }};
+    auto level{[&]{
+      run.tap({pad_button::recentre});
+      steps(3);
+    }};
+    // How high the view is, by how far down there is from it, which leaves it all the way down.
+    auto height{[&]{return drag(220) + drag(220) - 87.89;}};
+    auto look_up{[&]{
+      run.app->key(keys::up, key_action::press, 0, 0, false);
+      steps(30);
+      run.app->key(keys::up, key_action::release, 0, 0, false);
+      steps(3);
+    }};
+    step_out();
+    look_up();
+    level();
+    double const by_key{height()};
+    check(by == holds::tilt ? std::abs(by_key) < 0.1 : std::abs(by_key - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30 at {:.2f}{}", by_key, with));
+    level();
+    drag(-60);
+    level();
+    double const by_finger{height()};
+    check(std::abs(by_finger) < 0.1, std::format("LEVEL left a view that a finger raised at {:.2f}{}", by_finger, with));
+    if(by != holds::off) continue;
+    // The view left dragged, away from the aircraft, on whose left the pilot stands a little behind the wing, and back into it.
+    drag(-60);
+    auto walk{[&](double const right, double const down, int const longest){
+      auto const &ring{run.pad.walking()->stick};
+      double const x{ring.left + ring.width / 2};
+      double const y{ring.top + ring.height / 2};
+      run.pad.touch(2, x, y, run.phone.now, run.phone.now);
+      run.pad.move(2, x + right * ring.width / 2, y + down * ring.width / 2, run.phone.now, run.phone.now);
+      for(int step{0}; step != longest && !(run.flying() && !run.walking()); ++step) {
+        steps(1);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      static_cast<void>(run.pad.lift(2, x, y, run.phone.now, run.phone.now));
+    }};
+    walk(-1, 0, 60 * 3);
+    walk(0, -1, 25);
+    walk(1, 0, 60 * 5);
+    check(run.flying() && !run.walking(), "the pilot doesn't climb in again");
+    step_out();
+    look_up();
+    level();
+    double const next{height()};
+    check(std::abs(next - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30, on the walk after one with a finger, at {:.2f}", next));
   }
 }
 
@@ -1346,6 +1437,7 @@ int main(int const argc, char *const argv[]) {
     check_absence(within);
     check_tilt(within);
     check_on_foot(within);
+    check_level(within);
     check_stepping_out(within);
     check_hint_words(within);
     check_dropped_frames(within);
