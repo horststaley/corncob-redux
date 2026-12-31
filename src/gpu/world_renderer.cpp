@@ -1331,6 +1331,7 @@ world_renderer::~world_renderer() {
   try {
     context.make_current();
   } catch(...) {
+    if(finisher) finisher->abandon();
     return;
   }
   release();

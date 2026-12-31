@@ -38,11 +38,14 @@ public:
   // Whether a context of this version can finish frames exactly as the processor does: it must fuse multiply-adds
   // where the processor does, which needs OpenGL 4.0 or OpenGL ES 3.2.
   static bool possible(gl_dialect const &dialect) noexcept;
-  // Compiles its shaders in the current context, which must be current whenever it is used, and when it is destroyed.
+  // Compiles its shaders in the current context, which must be current whenever it is used, and when it is
+  // destroyed unless it was abandoned.
   frame_finisher(gl_api const &api, gl_dialect const &dialect);
   ~frame_finisher();
   frame_finisher(frame_finisher const &) = delete;
   frame_finisher &operator=(frame_finisher const &) = delete;
+  // Once its context is lost, which frees what was made in it: destroying it then calls no OpenGL.
+  void abandon() noexcept {abandoned = true;}
   void finish(kept_views const &kept, graphics::frame_finish const &finish);
   // The last frame finished, as an RGBA8 texture whose first row is the frame's top, and its size.
   GLuint texture() const noexcept {return composed;}
@@ -64,6 +67,7 @@ private:
     apply_program,
     program_count,
   };
+  bool abandoned{false};
   std::array<GLuint, program_count> programs{};
   GLuint empty_array{0};
   GLuint shadow_array{0};

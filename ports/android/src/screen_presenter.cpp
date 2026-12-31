@@ -127,7 +127,7 @@ void screen_presenter::drawing::start() {
 // Makes a new context ready to draw with.
 void screen_presenter::drawing::prepare() {
   EGLSurface const onto{surface != EGL_NO_SURFACE ? surface : nowhere};
-  if(context == EGL_NO_CONTEXT || onto == EGL_NO_SURFACE || !eglMakeCurrent(display, onto, onto, context)) fail("OpenGL ES 3 cannot be used");
+  if(onto == EGL_NO_SURFACE || !eglMakeCurrent(display, onto, onto, context)) fail("OpenGL ES 3 cannot be used");
   GLuint const vertex{compiled(GL_VERTEX_SHADER, vertex_source)};
   GLuint const fragment{compiled(GL_FRAGMENT_SHADER, fragment_source)};
   program = glCreateProgram();
@@ -154,8 +154,9 @@ void screen_presenter::drawing::prepare() {
 void screen_presenter::drawing::renew() {
   eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   if(context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
-  context = newest_context(display, config, EGL_NO_CONTEXT);
+  context = EGL_NO_CONTEXT;
   try {
+    context = newest_context(display, config, EGL_NO_CONTEXT);
     prepare();
     if(surface != EGL_NO_SURFACE) eglSwapInterval(display, 1);
   } catch(std::exception const &error) {

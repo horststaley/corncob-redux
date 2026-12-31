@@ -528,7 +528,7 @@ frame_finisher::frame_finisher(gl_api const &api, gl_dialect const &dialect) :
 }
 
 frame_finisher::~frame_finisher() {
-  release();
+  if(!abandoned) release();
 }
 
 void frame_finisher::release() noexcept {

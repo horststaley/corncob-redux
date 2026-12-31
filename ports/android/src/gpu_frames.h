@@ -15,7 +15,7 @@
 
 namespace corncob::android {
 
-// A new context of the newest OpenGL ES there is, from 3.2 down to 3.0, or none.
+// A new context of the newest OpenGL ES there is, from 3.2 down to 3.0; throws std::runtime_error if there is none.
 EGLContext newest_context(EGLDisplay display, EGLConfig config, EGLContext sharing);
 
 // A frame the GPU finished, copied for the display, whose context shares it: the display waits for the copy by the one

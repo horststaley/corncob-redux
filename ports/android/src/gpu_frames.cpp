@@ -17,7 +17,7 @@ EGLContext newest_context(EGLDisplay const display, EGLConfig const config, EGLC
     std::array<EGLint, 5> const version{EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, minor, EGL_NONE};
     if(EGLContext const made{eglCreateContext(display, config, sharing, version.data())}; made != EGL_NO_CONTEXT) return made;
   }
-  return EGL_NO_CONTEXT;
+  throw std::runtime_error{std::format("this device makes no OpenGL ES 3 context (EGL error {:#x})", eglGetError())};
 }
 
 gpu_frames::gpu_frames(EGLDisplay const display, EGLConfig const config, EGLContext const sharing) :
@@ -25,10 +25,10 @@ gpu_frames::gpu_frames(EGLDisplay const display, EGLConfig const config, EGLCont
   context{newest_context(display, config, sharing)} {
   std::array<EGLint, 5> constexpr smallest{EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
   nowhere = eglCreatePbufferSurface(display, config, smallest.data());
-  if(context != EGL_NO_CONTEXT && nowhere != EGL_NO_SURFACE) return;
+  if(nowhere != EGL_NO_SURFACE) return;
   auto const error{eglGetError()};
   forget();
-  throw std::runtime_error{std::format("this device gives the game no OpenGL ES 3 of its own (EGL error {:#x})", error)};
+  throw std::runtime_error{std::format("this device gives the game's OpenGL ES nothing to draw on (EGL error {:#x})", error)};
 }
 
 void gpu_frames::forget() noexcept {
