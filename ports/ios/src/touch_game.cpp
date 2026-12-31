@@ -304,6 +304,7 @@ struct touch_game::state {
   ~state();
   game::preferences &preferences() {return front->options();}
   void choose_renderer();
+  void note_failure();
   void configure_renderer();
   void launch(game::launch_request const &launch);
   // Whether the GPU was too far behind for what it was last asked, so that there is nothing of it to show.
@@ -416,12 +417,15 @@ void touch_game::state::choose_renderer() {
       std::cerr << "The GPU renderer is unavailable, so the CPU renderer draws instead: " << gpu_problem << '\n';
     }
   }
-  if(gpu_renderer && gpu_problem.empty() && !gpu_renderer->failure().empty()) {
-    gpu_problem = gpu_failure = gpu_renderer->failure();
-    std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
-  }
+  note_failure();
   front->set_renderer_problem(settings.scene.renderer == graphics::renderer_kind::gpu ? gpu_problem : std::string{});
   renderer->attach(gpu_renderer.get());
+}
+
+void touch_game::state::note_failure() {
+  if(!gpu_renderer || !gpu_problem.empty() || gpu_renderer->failure().empty()) return;
+  gpu_problem = gpu_failure = gpu_renderer->failure();
+  std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
 }
 
 void touch_game::state::configure_renderer() {
@@ -933,17 +937,20 @@ bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
   s.timed_from_gpu = false;
   // A frame kept on the old chip's side is lost.
   if(s.flight_frame_kept) s.flight_frame_valid = s.flight_frame_kept = false;
+  // Not the settings' word, from before the last frame, in which it may have failed.
+  bool const drew{graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video)};
   s.renderer->attach(nullptr);
   static_cast<void>(s.gpu_renderer.release());
   s.queue = queue;
   if(on_processor && s.gpu_problem.empty()) s.gpu_problem = "the graphics chip stopped answering";
   // Made now rather than for the next frame, to tell of one that can't be.
-  bool const drew{s.preferences().gpu_drawing};
   s.choose_renderer();
   return drew && !graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video);
 }
 
 std::string touch_game::take_gpu_failure() {
+  // Looked for now, not with the next frame: there may be none before the graphics are set up again.
+  self->note_failure();
   return std::exchange(self->gpu_failure, {});
 }
 

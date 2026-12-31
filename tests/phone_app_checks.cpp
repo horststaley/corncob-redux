@@ -1083,6 +1083,23 @@ void check_stuck_chip(std::filesystem::path const &within) {
     check(run.app->runs() && run.count(" chip state=failed reason=") == 1 && run.phone.announced.size() == 1, "a renderer that fails is told of once, in the session and on the screen");
     check(run.count(" drawing=cpu") == 1, "and the processor draws");
   }
+  {
+    // It does so in the last frame before the chip gets stuck.
+    port_renderer::made = 0;
+    running run{within, "failed-stuck", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    port_renderer::fails = true;
+    run.step();
+    port_renderer::fails = false;
+    run.phone.stuck = nullptr;
+    check(run.count(" chip state=failed reason=") == 1, "a renderer that fails is told of in that frame");
+    run.steps(310);
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && port_renderer::made == 1, "and stays gone when the graphics are set up again");
+    run.steps(130);
+    check(run.count(" drawing=cpu") == 1 && run.count(" chip state=failed ") == 1 && run.phone.announced.size() == 1, "the processor drawing, which is told of once");
+  }
   port_renderer::there = false;
 }
 
