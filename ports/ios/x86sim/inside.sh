@@ -23,7 +23,7 @@ jobs="\
 alone	flights	iphone:flights iphone:shaky
 one	hands	iphone:walking iphone:landing iphone:session iphone:pages
 two	menus	iphone:menus iphone:slides iphone:crash iphone:controls
-three	sending	iphone:home iphone:sending
+three	sending	iphone:home iphone:missions iphone:records iphone:sending
 four	duo	duo
 five	ipad	ipad
 five	small	small"

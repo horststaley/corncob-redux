@@ -67,6 +67,7 @@ struct shown_frame {
   bool flight_started{false};                                                  // This is a flight's first frame.
   bool radio{false};                                                           // Out of flight for a radio message.
   bool menu_text{false};                                                       // A page asking for typing, such as a pilot's name.
+  bool asks_typing{false};                                                     // It asks for the keyboard now, without a button for it.
   bool back{true};                                                             // BACK does something on the page.
   bool picture{false};                                                         // One of the original's pictures, with only the next to go to.
   bool report{false};                                                          // A flight's, right after its outcome.

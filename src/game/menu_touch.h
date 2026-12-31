@@ -34,12 +34,16 @@ private:
   int scrolled{0};
   double pressed_at{0};
   double seen_at{0};                                                           // The latest frame.
+  double ends_from{0};                                                         // When a press on what can't be undone begins to count,
+  bool may_end{false};                                                         // and whether the one held did.
 
   view current() const;
   // Lets go of what is held, if the page has changed; whether it is the one last seen.
   bool follow();
 
 public:
+  static double constexpr ending_waits{0.6};                                   // How long a page shows before an answer that can't be undone counts.
+
   explicit menu_touch(front_end &front);
   // Once each frame is on the screen, in flight too, so that a page counts as shown from when it can be seen. Until then
   // it takes no press.

@@ -1,6 +1,6 @@
 #include <algorithm>
+#include <cctype>
 #include <format>
-#include <numeric>
 #include <utility>
 #include "front_end.h"
 #include "game/report_format.h"
@@ -26,22 +26,6 @@ int constexpr small_line{17};                                                  /
 int constexpr large_line{25};                                                  // and one in larger letters.
 render::rgba_pixel constexpr red{255, 85, 85};
 
-int total(quality_counts const &counts) {
-  /// As the original's reports add them, signed and wrapping
-  return maths::word(std::accumulate(counts.begin(), counts.end(), 0));
-}
-std::vector<std::string> wrapped(std::string_view text, size_t const columns) {
-  std::vector<std::string> lines;
-  while(text.size() > columns) {
-    auto const space{text.rfind(' ', columns)};
-    auto const end{space == std::string_view::npos || space == 0 ? columns : space};
-    lines.emplace_back(text.substr(0, end));
-    text.remove_prefix(end);
-    text.remove_prefix(std::min(text.size(), text.find_first_not_of(' ')));
-  }
-  if(!text.empty()) lines.emplace_back(text);
-  return lines;
-}
 std::string how_it_ended(sortie_statistics const &result) {
   std::string text;
   for(auto const &[flag, words] : std::array{
@@ -238,8 +222,13 @@ void front_end::draw_touch_controls(page_canvas &canvas) const {
 
 // Texts longer than the page, by their lines.
 
+bool front_end::reads_document() const noexcept {
+  /// The manual's chapters are a list first
+  return page == interface_page::menu_information || page == interface_page::registration || page == interface_page::airfield_information
+    || (page == interface_page::documentation && (document_chapter != 0 || !fills_screen(page)));
+}
 bool front_end::scrolls_text() const noexcept {
-  return fills_screen(page) && (page == interface_page::briefing || (page == interface_page::bindings && !shows_keys()));
+  return fills_screen(page) && (page == interface_page::briefing || (page == interface_page::bindings && !shows_keys()) || reads_document());
 }
 bool front_end::large_text() const {
   /// Where every line of it still fits, in two for what a control does
@@ -253,12 +242,13 @@ front_end::page_list front_end::lay_out_text() const {
   bool const large{large_text()};
   int const line{page == interface_page::bindings ? (large ? 56 : 40) : large ? large_line : small_line};
   int const top{page == interface_page::bindings ? lay_out_keys().top : heading_height() + 2 * gap};
-  int const rows{std::max(1, (page_foot() - top) / line)};
-  int const pitch{page == interface_page::bindings ? (page_foot() - top) / rows : line};
+  int const foot{page_foot() - (page == interface_page::documentation ? page_screen.tall(46, 28) + gap : 0)}; // What goes on to the next chapter.
+  int const rows{std::max(1, (foot - top) / line)};
+  int const pitch{page == interface_page::bindings ? (foot - top) / rows : line};
   return {.tabs{0}, .tabs_foot{0}, .top{top}, .pitch{pitch}, .rows{rows}, .foot{top + rows * pitch}};
 }
 unsigned int front_end::text_length() const {
-  if(page != interface_page::bindings) return static_cast<unsigned int>(tower_lines.size());
+  if(page != interface_page::bindings) return static_cast<unsigned int>(page_text.size());
   return static_cast<unsigned int>((controls_tab == touch_controls::walking ? touch.walking : touch.flying).size());
 }
 unsigned int front_end::first_line() const {
@@ -273,13 +263,148 @@ void front_end::scroll_text(int const lines) {
   choose_start();
 }
 
+void front_end::write_text() {
+  if(!scrolls_text()) return;
+  if(page == interface_page::briefing) write_briefing();
+  else if(page != interface_page::bindings) write_document();
+}
+void front_end::fit_text() {
+  /// Written anew as it shows again, since the screen may have changed while another page was over it
+  if(!scrolls_text()) return;
+  write_text();
+  scroll_text(0);
+}
+void front_end::write_document() {
+  /// The original's words, without its marks of emphasis, whose lines are yellow instead. Those too long go on in the next
+  page_text.clear();
+  bool const large{large_text()};
+  size_t const columns{static_cast<size_t>((page_area().width - 38) / (large ? 12 : 8))};
+  auto note{[this](std::string_view const words){page_text.push_back({.words{words}, .marked{true}});}};
+  if(on_phone() && page != interface_page::airfield_information) {
+    note("This was written for a computer, so it names keys.");
+    note("Controls and help tells what the buttons here do.");
+  }
+  if(page == interface_page::documentation || document_name == "Registration") note("Prices, orders and addresses here are those of 1992.");
+  if(!page_text.empty()) page_text.emplace_back();
+  bool marking{false};
+  // In large letters its paragraphs are set anew, and its tables are as they were, in small ones where they are too wide.
+  std::vector<text_line> paragraph;
+  // A word or two that didn't fit their line in the text itself.
+  auto stray{[](std::string_view const words){
+    return !words.empty() && words.size() <= 12 && words.front() != ' ' && std::ranges::all_of(words, [](char const c){return std::isalpha(static_cast<unsigned char>(c)) || c == ' ' || c == '.' || c == ',';});
+  }};
+  auto set{[&]{
+    auto indent{[](std::string_view const words){return std::min(words.size(), words.find_first_not_of(' '));}};
+    auto spaced{[&](text_line const &each){return each.words.find("   ", indent(each.words)) != std::string::npos;}};
+    if(std::ranges::any_of(paragraph, spaced)) {
+      bool const narrow{std::ranges::any_of(paragraph, [&](auto const &each){return each.words.size() > columns;})};
+      for(auto &each : paragraph) {
+        each.narrow = narrow;
+        page_text.push_back(std::move(each));
+      }
+      paragraph.clear();
+      return;
+    }
+    size_t constexpr full{58};                                                 // A line as long goes on in the next.
+    for(size_t n{0}; n < paragraph.size();) {
+      auto joined{std::move(paragraph[n])};
+      // A rule is as long as there is room for.
+      auto const lettered{[](char const c){return c == ' ' || std::isalnum(static_cast<unsigned char>(c));}};
+      if(joined.words.size() > columns && std::ranges::none_of(joined.words.substr(indent(joined.words)), lettered)) joined.words.resize(columns);
+      size_t last{joined.words.size()};
+      size_t margin{indent(joined.words)};
+      while(++n < paragraph.size() && last >= full && std::isalnum(static_cast<unsigned char>(paragraph[n].words[indent(paragraph[n].words)]))) {
+        auto const &next{paragraph[n]};
+        if(!stray(next.words)) last = next.words.size();
+        margin = std::min(margin, indent(next.words));
+        joined.words += ' ' + next.words.substr(indent(next.words));
+        joined.marked = joined.marked || next.marked;
+      }
+      margin = std::min(margin, columns / 4);
+      auto const first{std::min(indent(joined.words), columns / 4)};
+      bool begun{false};
+      for(auto &part : wrapped(std::string_view{joined.words}.substr(indent(joined.words)), columns - std::max(first, margin))) {
+        page_text.push_back({.words{std::string(begun ? margin : first, ' ') + part}, .marked{joined.marked}});
+        begun = true;
+      }
+    }
+    paragraph.clear();
+  }};
+  for(auto const &line : document_lines) {
+    std::string plain;
+    bool marked{marking};
+    for(size_t n{0}; n < line.size(); ++n) {
+      if(line[n] != '\\' || n + 1 == line.size()) {
+        plain += line[n];
+        continue;
+      }
+      char const mark{line[++n]};
+      if(mark == '(' || mark == ')') marking = mark == '(';
+      else plain += mark;
+      marked = marked || marking;
+    }
+    plain.erase(plain.find_last_not_of(" \f") + 1);
+    if(large) {
+      if(page == interface_page::airfield_information) {
+        // Its last column stands far from the rest, and what is to be done there far from the edge.
+        if(auto const last{plain.rfind(" (")}; plain.ends_with(')') && last != std::string::npos) {
+          if(auto const words{plain.find_last_not_of(' ', last)}; words != std::string::npos && last - words > 10) plain.erase(words + 1, 10);
+        }
+        if(plain.starts_with("         Mission")) plain.erase(0, 7);
+      }
+      if(plain.empty()) {
+        set();
+        page_text.emplace_back();
+      } else {
+        paragraph.push_back({.words{std::move(plain)}, .marked{marked}});
+      }
+      continue;
+    }
+    if(plain.empty()) page_text.emplace_back();
+    // Such words go back to their line if they fit there now.
+    if(stray(plain) && !page_text.empty() && page_text.back().words.size() > 50 && page_text.back().words.size() + 1 + plain.size() <= columns) {
+      page_text.back().words += ' ' + plain;
+      continue;
+    }
+    for(auto &part : wrapped(plain, columns)) page_text.push_back({.words{std::move(part)}, .marked{marked}});
+  }
+  set();
+  while(!page_text.empty() && page_text.back().words.empty()) page_text.pop_back();
+}
+void front_end::render_text(render::framebuffer &target) const {
+  page_canvas canvas{target, menu_font, page_area(), &said};
+  int const width{page_area().width};
+  bool const chapter{page == interface_page::documentation};
+  bool const large{large_text()};
+  auto const name{chapter ? chapters().at(document_chapter - 1) : document_name};
+  // A name too long for the heading stands small beside it, as far as there is room.
+  auto const place{std::format("Chapter {}", document_chapter)};
+  bool const fits{static_cast<int>(name.size()) * canvas.letter(page_canvas::size::title) <= width - 180};
+  auto const beside{static_cast<size_t>((width - 140) / canvas.letter(small)) - 2 * place.size()};
+  if(page == interface_page::airfield_information) draw_heading(canvas, (heading_height() + gap) / 2, "Airfield", name);
+  else draw_heading(canvas, (heading_height() + gap) / 2, fits ? name : place, !chapter ? std::string{} : fits ? std::format("{}/{}", document_chapter, chapters().size()) : name.substr(0, beside));
+  auto const places{lay_out_text()};
+  unsigned int const length{text_length()};
+  unsigned int const first{first_line()};
+  unsigned int const end{std::min(first + static_cast<unsigned int>(places.rows), length)};
+  for(unsigned int n{first}; n < end; ++n) {
+    canvas.text(12, places.top + static_cast<int>(n - first) * places.pitch + places.pitch / 2, page_text[n].words, large && !page_text[n].narrow ? label : small, page_text[n].marked ? page_canvas::yellow : page_canvas::white);
+  }
+  draw_scrolling(canvas, width - 14, places, first, end, length);
+  if(chapter) {
+    bool const last{document_chapter == chapters().size()};
+    draw_button(canvas, {8, page_foot() - page_screen.tall(46, 28), width - 8, page_foot()}, {.words{last ? "The chapters" : "Next chapter"}, .act{interface_command::accept}, .key{}, .entered{true}});
+  }
+  draw_keys(canvas, chapter ? "Up/Down, Page Up/Down: read on   Enter: next chapter" : "Up/Down, Page Up/Down: read on", "Esc: back");
+}
+
 // The tower's briefing.
 
 void front_end::write_briefing() {
   /// Its words as they are, without the rules and the empty lines between its missions, and a box to tap in place of each
   /// line that says where one starts, as high as a thumb. A line longer than the page goes on in the next; in large letters
   /// its paragraphs are set anew, as they were for 72 letters a line
-  tower_lines.clear();
+  page_text.clear();
   mission_starts.clear();
   bool const large{large_text()};
   int const line_height{large ? large_line : small_line};
@@ -289,14 +414,15 @@ void front_end::write_briefing() {
   auto say{[&](std::string words){
     bool const joins{large && goes_on && !words.empty() && words.front() != ' '};
     goes_on = words.size() >= full;
-    if(joins) tower_lines.back() += ' ' + words;
-    else tower_lines.push_back(std::move(words));
-    while(tower_lines.back().size() > columns) {
-      auto rest{std::move(tower_lines.back())};
+    if(joins) page_text.back().words += ' ' + words;
+    else page_text.push_back({.words{std::move(words)}});
+    page_text.back().marked = page_text.back().words.contains("Mission Code Name");
+    while(page_text.back().words.size() > columns) {
+      auto rest{std::move(page_text.back().words)};
       auto const space{rest.rfind(' ', columns)};
       size_t const end{space == std::string::npos || space <= rest.find_first_not_of(' ') ? columns : space};
-      tower_lines.back() = rest.substr(0, end);
-      tower_lines.push_back(rest.substr(std::min(rest.size(), rest.find_first_not_of(' ', end))));
+      page_text.back().words = rest.substr(0, end);
+      page_text.push_back({.words{rest.substr(std::min(rest.size(), rest.find_first_not_of(' ', end)))}});
     }
   }};
   unsigned int const box_lines{static_cast<unsigned int>((page_screen.tall(34, 24) + 2 * gap + line_height - 1) / line_height)};
@@ -319,8 +445,8 @@ void front_end::write_briefing() {
         blank = false;
         continue;
       }
-      mission_starts.push_back({.line{static_cast<unsigned int>(tower_lines.size())}, .lines{box_lines}, .to{*start}});
-      tower_lines.insert(tower_lines.end(), box_lines, {});
+      mission_starts.push_back({.line{static_cast<unsigned int>(page_text.size())}, .lines{box_lines}, .to{*start}});
+      page_text.insert(page_text.end(), box_lines, {});
       goes_on = false;
       blank = true;
       continue;
@@ -333,13 +459,7 @@ void front_end::write_briefing() {
     if(auto const named{plain.find(by_key)}; named != std::string::npos && (page_screen.thumb > 0 || !may_start)) plain.replace(named, by_key.size(), may_start ? "with that box," : "once in an aircraft,");
     say(nothing ? std::string{} : std::move(plain));
   }
-  while(!tower_lines.empty() && blank && tower_lines.back().empty() && (mission_starts.empty() || mission_starts.back().line + box_lines < tower_lines.size())) tower_lines.pop_back();
-}
-void front_end::fit_briefing() {
-  /// Written anew as it shows again, since the screen may have changed while another page was over it
-  if(page != interface_page::briefing || !fills_screen(page)) return;
-  write_briefing();
-  scroll_text(0);
+  while(!page_text.empty() && blank && page_text.back().words.empty() && (mission_starts.empty() || mission_starts.back().line + box_lines < page_text.size())) page_text.pop_back();
 }
 void front_end::choose_start() {
   /// The first that shows whole, or none
@@ -361,8 +481,7 @@ void front_end::render_briefing(render::framebuffer &target) const {
   unsigned int const end{std::min(first + static_cast<unsigned int>(places.rows), length)};
   auto down{[&](unsigned int const line){return places.top + static_cast<int>(line - first) * places.pitch;}};
   for(unsigned int n{first}; n < end; ++n) {
-    auto const &line{tower_lines[n]};
-    canvas.text(16, down(n) + places.pitch / 2, line, letters, line.contains("Mission Code Name") ? page_canvas::yellow : page_canvas::white);
+    canvas.text(16, down(n) + places.pitch / 2, page_text[n].words, letters, page_text[n].marked ? page_canvas::yellow : page_canvas::white);
   }
   for(unsigned int n{0}; n != mission_starts.size(); ++n) {
     auto const &start{mission_starts[n]};
@@ -437,11 +556,16 @@ void front_end::draw_report(page_canvas &canvas, sortie_statistics const &result
   // A score of six figures takes fewer words.
   if(static_cast<int>(sum.size()) * canvas.letter(small) > width - 32) sum = std::format("{} for targets, x {} x {}, / {} for planes", factors.base, factors.present, factors.mission, result.aircraft_lost + 1);
   canvas.text(16, from + (large ? 58 : 34), sum, fitting(sum, width - 32), page_canvas::cyan);
-  std::array<std::pair<std::string_view, int>, 4> const columns{{{"This flight", width * 50 / 100}, {"Most ever", width * 66 / 100}, {"Best flight", width * 82 / 100}, {"Career", width - 20}}};
-  int const heads{from + (large ? 86 : 54)};
+  draw_counts(canvas, result, after, &before, "This flight", from + (large ? 86 : 54), foot);
+}
+void front_end::draw_counts(page_canvas &canvas, sortie_statistics const &result, pilot_record const &after, pilot_record const *const before, std::string_view const first, int const from, int const foot) const {
+  /// All that a flight counts beside the pilot's records. A heart marks one it broke, if it is known what stood before
+  int const width{page_area().width};
+  std::array<std::pair<std::string_view, int>, 4> const columns{{{first, width * 50 / 100}, {"Most ever", width * 66 / 100}, {"Best flight", width * 82 / 100}, {"Career", width - 20}}};
+  int const heads{from};
   for(auto const &[words, x] : columns) canvas.text(x, heads, words, small, page_canvas::cyan, right);
   int const top{heads + 10};
-  int const pitch{std::min(large ? 40 : 26, (foot - top) / static_cast<int>(report_rows.size()))};
+  int const pitch{std::min(roomy() ? 40 : 26, (foot - top) / static_cast<int>(report_rows.size()))};
   auto const letters{on_phone() && pitch >= 26 && width >= 740 ? label : small};
   auto const peaks{after.individual_records()};
   auto const best{after.best_sortie()};
@@ -455,7 +579,7 @@ void front_end::draw_report(page_canvas &canvas, sortie_statistics const &result
     int const now{row.value(result)};
     std::array<int, 4> const values{now, row.value(peaks), row.value(best), row.value(career)};
     for(unsigned int column{0}; column != values.size(); ++column) canvas.text(columns[column].second, halfway, std::to_string(values[column]), letters, column == 0 ? page_canvas::yellow : page_canvas::white, right);
-    if(n < enemies && now > row.value(before.individual_records())) canvas.text(columns[0].second + 4, halfway, "\x03", small, red);
+    if(n < enemies && before && now > row.value(before->individual_records())) canvas.text(columns[0].second + 4, halfway, "\x03", small, red);
   }
 }
 void front_end::render_current_score(render::framebuffer &target) const {
@@ -502,27 +626,34 @@ void front_end::render_sortie_report(render::framebuffer &target) const {
   draw_report(canvas, result, after, mission_prior, score_context::campaign, report_top() + below - line_height, foot - gap);
 }
 void front_end::render_career_report(render::framebuffer &target) const {
-  /// The pilot after the flight: the career so far, the flight's part in it, and the decorations worn
+  /// The pilot after the flight
   page_canvas canvas{target, menu_font, page_area(), &said};
-  int const width{page_area().width};
   draw_heading(canvas, 20, "Your career", pilot_in_short());
-  pilot_record const *const pilot{returned_pilot ? &*returned_pilot : nullptr};
-  pilot_record const record{pilot ? *pilot : pilot_record{}};
+  draw_career(canvas, returned_pilot ? &*returned_pilot : nullptr, "This flight", draw_going_on(canvas, "Go on") - gap);
+}
+int front_end::draw_standing(page_canvas &canvas, std::string_view const status, pilot_record const &record) const {
+  /// Three lines on whoever or whatever a report is about. Gives where what stands under them is headed
   auto const career{record.career()};
   bool const large{roomy()};
   auto const letters{large ? label : small};
   int const apart{large ? 26 : 18};
-  bool const confined{pilot && pilot->condition(report_time()) == pilot_condition::stockade};
-  int const first{large ? 50 : 46};
-  canvas.text(16, first, "Status: " + duty_description(pilot) + (confined ? " until " + release_date(pilot->suspended_until()) : ""), letters, page_canvas::white);
+  int const first{heading_height() + (large ? 14 : 10)};
+  canvas.text(16, first, status, letters, page_canvas::white);
   canvas.text(16, first + apart, std::format("{} mission{}, {}.{} hours in the air", record.sorties(), record.sorties() == 1 ? "" : "s", career.elapsed_seconds / 3600, career.elapsed_seconds / 360 % 10), letters, page_canvas::white);
   canvas.text(16, first + 2 * apart, std::format("Best score {}   Total score {}", record.best_sortie_score(), record.career_score()), letters, page_canvas::yellow);
-  int const foot{draw_going_on(canvas, "Go on") - gap};
+  return first + 2 * apart + (large ? 28 : 20);
+}
+void front_end::draw_career(page_canvas &canvas, pilot_record const *const pilot, std::string_view const first_heading, int const foot) const {
+  /// The career so far, the last flight's part in it, and the decorations worn
+  int const width{page_area().width};
+  pilot_record const record{pilot ? *pilot : pilot_record{}};
+  auto const career{record.career()};
+  bool const large{roomy()};
+  int const heads{draw_standing(canvas, status_of(pilot), record)};
   int const across{large ? width * 54 / 100 : width / 2 - 4};
-  int const heads{first + 2 * apart + (large ? 28 : 20)};
   int const top{heads + 10};
   int const pitch{std::min(large ? 36 : 26, (foot - top) / static_cast<int>(medal_definitions.size()))};
-  canvas.text(across - 80, heads, "This flight", small, page_canvas::cyan, right);
+  canvas.text(across - 80, heads, first_heading, small, page_canvas::cyan, right);
   canvas.text(across - 8, heads, "Career", small, page_canvas::cyan, right);
   auto const flight{record.last_sortie()};
   // In larger letters only where a letter's room stays between a name and its numbers.
