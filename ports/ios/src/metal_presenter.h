@@ -39,7 +39,7 @@ public:
   metal_presenter(id<MTLDevice> device, id<MTLCommandQueue> queue, CAMetalLayer *layer, metal::chip_watch *watch);
   // area is where the frame may go, in the drawable's pixels: the screen clear of its notch and rounded corners. Whether
   // the frame was presented: one is dropped when Metal gives no command buffer, encoder or drawable, or
-  // when the wait for the GPU runs out.
+  // when the wait for the GPU runs out. Nor does one count while those before it were lost.
   bool present(render::framebuffer const *pixels, id<MTLTexture> texture, render::video_size texture_size, render::framebuffer const *readout, frame_area const &area, bool fills);
 };
 

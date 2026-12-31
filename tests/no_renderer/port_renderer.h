@@ -13,7 +13,9 @@ namespace corncob::ios {
 
 class port_renderer final : public graphics::world_backend {
 private:
-  void render(graphics::world_frame const &, graphics::view_drawing const &, render::framebuffer &) override {}
+  void render(graphics::world_frame const &, graphics::view_drawing const &, render::framebuffer &) override {
+    if(fails) throw std::runtime_error{"the GPU's work was stopped: a test"};
+  }
   std::string const none;
 
 public:
@@ -21,6 +23,7 @@ public:
   static inline unsigned int made{0};                                          // how many were,
   static inline unsigned int freed{0};                                         // how many of them have gone,
   static inline void *last_queue{nullptr};                                     // and what the last was made with.
+  static inline bool fails{false};                                             // Whether drawing fails.
 
   port_renderer(void *, void *const queue, metal::chip_watch *) {
     if(!there) throw std::runtime_error{"checks have no GPU"};

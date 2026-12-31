@@ -184,6 +184,7 @@ private:
   double stuck_at{0};                                                          // When the chip was last found behind, 0 if it isn't,
   double stuck_for{0};                                                         // and for how many seconds, not counting the time away.
   unsigned int renewals{0};                                                    // How often the graphics were set up again.
+  bool given_up{false};                                                        // That it was in vain has been said.
   bool presented{false};                                                       // A frame has been shown, which the log says once.
   double started{0};
   double last_shown{0};                                                        // When the frame before was shown, 0 after a pause.

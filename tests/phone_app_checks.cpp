@@ -81,6 +81,7 @@ public:
   bool shows{true};                                                            // Whether a frame can be shown,
   bool breaks{false};                                                          // or showing it fails the game.
   corncob::metal::chip_watch *stuck{nullptr};                                  // Of a graphics chip that a frame waits for in vain.
+  corncob::metal::chip_watch *losing{nullptr};                                 // Of one whose pictures all end in an error.
   unsigned int asked{0};                                                       // How many frames were given to show.
   std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time,
   double stalled_until{0};                                                     // and when the last of them ends.
@@ -111,6 +112,13 @@ public:
     if(stuck) {
       stuck->ran_out("screen", 3, long_time());
       return false;
+    }
+    if(losing) {
+      auto const count{losing->expect()};
+      bool const told{!losing->losing()};
+      ++*losing->lost_pictures();
+      ++*count;
+      return told;
     }
     if(breaks) throw std::runtime_error{"the picture could not be made: a test"};
     frame = shown;
@@ -885,6 +893,7 @@ void check_stuck_chip(std::filesystem::path const &within) {
     stick();
     run.steps(1200);
     check(run.app->runs() && run.phone.queues.size() == 2 && run.phone.asked == before + 1, "stuck a third time, the game waits, and sets nothing up");
+    check(run.phone.announced.size() == 2, "which the screen says once more");
   }
   check(port_renderer::freed == 0, "nor are the old ones freed as the game goes");
   {
@@ -902,7 +911,7 @@ void check_stuck_chip(std::filesystem::path const &within) {
     ++*finished;
     run.steps(130);
     check(run.phone.asked == asked + 130 && port_renderer::made == 1 && port_renderer::freed == 0, "and the old ones go on once the chip is back");
-    check(run.count(" drawing=cpu") == 0 && run.phone.announced.empty(), "the GPU drawing as before, with nothing to say");
+    check(run.count(" drawing=cpu") == 0 && run.phone.announced.size() == 1, "the GPU drawing as before, the screen having said once that there was still no picture");
   }
   {
     port_renderer::made = port_renderer::freed = 0;
@@ -946,6 +955,40 @@ void check_stuck_chip(std::filesystem::path const &within) {
     run.steps(310);
     check(run.phone.queues.size() == 1 && run.phone.stalls.size() == 2, "a stall not yet over goes on on the new queue");
     check(std::abs(run.phone.stalled_until - until) < 0.1, "to end when it was to, however long setting up took");
+  }
+  {
+    // The chip goes on, but the system ends every picture for the screen in an error.
+    port_renderer::made = port_renderer::freed = 0;
+    running run{within, "lost", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    run.phone.losing = &run.chip;
+    run.steps(4);
+    check(run.count(" chip state=late wait=screen lost=3\n") == 1, "pictures that end in an error are noticed");
+    auto const asked{run.phone.asked};
+    run.steps(180);
+    check(run.phone.asked - asked <= 3, "and the game all but stands still, a frame a second tried");
+    run.steps(130);
+    check(run.phone.queues.size() == 1 && run.count(" chip state=renewed times=1 processor=0\n") == 1, "after 5 seconds the graphics are set up again");
+    run.steps(700);
+    check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2, "and again, and then the screen says that it was in vain");
+    run.steps(1200);
+    check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2 && port_renderer::freed == 0, "once, and nothing more is set up, nor freed");
+    run.phone.losing = nullptr;
+    *run.chip.lost_pictures() = 0;
+    auto const later{run.phone.asked};
+    run.steps(130);
+    check(run.phone.asked == later + 130 && run.count(" chip state=back ") == 1, "the flight goes on once a picture is shown");
+  }
+  {
+    // The system ends the renderer's work in an error.
+    running run{within, "failed", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    check(run.count(" chip ") == 0 && run.phone.announced.empty(), "with nothing to say");
+    port_renderer::fails = true;
+    run.steps(130);
+    port_renderer::fails = false;
+    check(run.app->runs() && run.count(" chip state=failed reason=") == 1 && run.phone.announced.size() == 1, "a renderer that fails is told of once, in the session and on the screen");
+    check(run.count(" drawing=cpu") == 1, "and the processor draws");
   }
   port_renderer::there = false;
 }

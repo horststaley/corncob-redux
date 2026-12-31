@@ -447,14 +447,18 @@ sent either.
   line;
 - the graphics chip falling behind, as `chip`: a wait for it that ran out after
   3 seconds, `state=late`, with which, `buffers`, `screen`, `views`, `readback`
-  or `closing`, and how long it `waited`; and the chip completing something
-  again, `state=back`, with the seconds `after`. In between, the game stands
-  still and shows no frames. Where that lasts 5 seconds, the graphics are set up
+  or `closing`, and how long it `waited`, or the last three pictures for the
+  screen having ended in an error, with how many were `lost`; and the chip
+  completing something again, or a picture, `state=back`, with the seconds
+  `after`. In between, the game stands still and shows no frames, but for one a
+  second while pictures are lost, to see whether they still are. Where that
+  lasts 5 seconds, the graphics are set up
   again, `state=renewed`, at most twice in a play, which `times` counts, the
   second time, or if there is no GPU renderer to be had, with `processor=1`: the
   processor draws until the app restarts, whatever the settings say, and they
   stay as they are. `state=not_renewed` if the way to the screen could not be
-  set up;
+  set up; and `state=failed`, with the `reason`, if the GPU renderer's work ended
+  in an error, as when the system stops it, since when the processor draws too;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that

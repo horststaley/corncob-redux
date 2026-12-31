@@ -21,11 +21,25 @@ void chip_watch::ran_out(std::string_view const wait, double const waited, doubl
 }
 
 bool chip_watch::behind(double const now) {
+  if(losing()) {
+    if(!late) {
+      late = true;
+      late_since = now;
+      notes.push_back(std::format("state=late wait=screen lost={}", lost->load()));
+    }
+    return true;
+  }
   if(unsigned int const completed{completions->load()}; late && (completed != completed_then || completed == expected)) {
     late = false;
     notes.push_back(std::format("state=back after={:.3f}", std::max(now - late_since, 0.0)));
   }
   return late;
+}
+
+bool chip_watch::tries(double const now) {
+  if(!losing() || now < next_try) return false;
+  next_try = now + 1;
+  return true;
 }
 
 std::vector<std::string> chip_watch::take_notes() {

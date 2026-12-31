@@ -30,6 +30,7 @@ std::string_view constexpr telemetry_setting{"telemetry"};
 double constexpr stuck_limit{5};
 double constexpr longest_step{0.1};
 unsigned int constexpr most_renewals{2};
+char constexpr simpler_looks[]{"GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART"};
 
 std::string names_of(std::vector<pad_tap> const &taps) {
   std::string names;
@@ -178,8 +179,12 @@ void phone_app::outlast_chip() {
   double const now{system.time()};
   if(stuck_at > 0) stuck_for += std::clamp(now - stuck_at, 0.0, longest_step);
   stuck_at = now;
-  if(stuck_for < stuck_limit || renewals == most_renewals) return;
+  if(stuck_for < stuck_limit) return;
   stuck_for = 0;
+  if(renewals == most_renewals) {
+    if(!std::exchange(given_up, true)) system.announce("STILL NO PICTURE: TRY RESTARTING THE GAME", 10);
+    return;
+  }
   bool const last{++renewals == most_renewals};
   void *const queue{system.renew_graphics()};
   if(!queue) {
@@ -191,7 +196,7 @@ void phone_app::outlast_chip() {
   stuck_at = 0;
   bool const changed{game->renew_graphics(queue, last)};
   if(recorded) recorded->line("chip", "state=renewed times={} processor={:d}", renewals, game->without_gpu());
-  if(changed) system.announce("GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART", 5);
+  if(changed) system.announce(simpler_looks, 5);
   // A stall that is still to go on is the chip's, not only the old queue's. Setting up has taken some of its time.
   if(double const left{stalled_until - system.time()}; left > 0) system.stall_gpu(left);
 }
@@ -475,11 +480,11 @@ bool phone_app::advance() {
   // While the graphics chip is behind, none can be: the game's time stands still, so that nothing flies unseen.
   bool const behind{chip && chip->behind(system.long_time())};
   note_chip();
-  if(behind) {
+  if(behind && !chip->tries(system.long_time())) {
     outlast_chip();
     return false;
   }
-  stuck_at = stuck_for = 0;
+  if(!behind) stuck_at = stuck_for = 0;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
   held.touched = buttons.held_controls();
@@ -520,6 +525,11 @@ bool phone_app::advance() {
     if(missed) std::cout << "Could not capture " << options.capture << ": the run ended first" << std::endl;
     finish(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     return false;
+  }
+  // Its work ended in an error, as when the system stops it: the processor draws from here on.
+  if(std::string const failure{game->take_gpu_failure()}; !failure.empty()) {
+    if(recorded) recorded->line("chip", "state=failed reason={}", telemetry::brief(failure));
+    system.announce(simpler_looks, 5);
   }
   centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}}, read_at);
   was_flying = shown.flying;

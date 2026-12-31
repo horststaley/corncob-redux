@@ -221,6 +221,7 @@ struct touch_game::state {
   std::unique_ptr<platform::audio_output> audio_output;
   std::unique_ptr<port_renderer> gpu_renderer;
   std::string gpu_problem;
+  std::string gpu_failure;                                                     // Why the GPU renderer failed, until it is taken.
   render::video_size view_size{1280, 720};
   bool reserve_aircraft{false};
   bool editing_session{false};
@@ -416,7 +417,7 @@ void touch_game::state::choose_renderer() {
     }
   }
   if(gpu_renderer && gpu_problem.empty() && !gpu_renderer->failure().empty()) {
-    gpu_problem = gpu_renderer->failure();
+    gpu_problem = gpu_failure = gpu_renderer->failure();
     std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
   }
   front->set_renderer_problem(settings.scene.renderer == graphics::renderer_kind::gpu ? gpu_problem : std::string{});
@@ -940,6 +941,10 @@ bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
   bool const drew{s.preferences().gpu_drawing};
   s.choose_renderer();
   return drew && !graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video);
+}
+
+std::string touch_game::take_gpu_failure() {
+  return std::exchange(self->gpu_failure, {});
 }
 
 bool touch_game::without_gpu() const {

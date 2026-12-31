@@ -109,6 +109,8 @@ public:
   bool renew_graphics(void *queue, bool on_processor);
   // Whether the processor draws for as long as the game runs, whatever the settings say.
   bool without_gpu() const;
+  // Why the GPU renderer failed as it drew, since when the processor draws; told once, and empty if it didn't.
+  std::string take_gpu_failure();
   touch_game(touch_game const &) = delete;
   touch_game &operator=(touch_game const &) = delete;
 

@@ -91,6 +91,48 @@ void counter_checks() {
   require(*count == 1, "the count went with the watch");
 }
 
+void lost_checks() {
+  /// Three pictures in a row that end in an error leave the chip behind, though it completes them, until one doesn't
+  chip_watch watch{1};
+  auto const lost{watch.lost_pictures()};
+  auto const lose{[&]{
+    auto const count{watch.expect()};
+    ++*lost;
+    ++*count;
+  }};
+  auto const show{[&]{
+    auto const count{watch.expect()};
+    *lost = 0;
+    ++*count;
+  }};
+  lose();
+  lose();
+  require(!watch.losing() && !watch.behind(1) && !watch.tries(1), "two lost pictures leave the chip behind");
+  show();
+  lose();
+  lose();
+  require(!watch.behind(2) && watch.take_notes().empty(), "pictures lost apart are counted together");
+  lose();
+  require(watch.losing() && watch.behind(3) && watch.allowance() == 0, "three lost pictures don't leave the chip behind");
+  require(watch.take_notes() == lines{"state=late wait=screen lost=3"}, "lost pictures aren't told of once");
+  require(watch.tries(3) && !watch.tries(3.9) && watch.tries(4), "another picture isn't tried once a second");
+  lose();
+  require(watch.behind(4.5) && watch.take_notes().empty(), "a picture lost brings the chip back");
+  show();
+  require(!watch.behind(5) && !watch.tries(5) && watch.take_notes() == lines{"state=back after=2.000"}, "one that isn't doesn't");
+  // Lost after a wait ran out, their completions don't bring it back either.
+  watch.expect();
+  watch.ran_out("screen", 1, 6);
+  for(unsigned int more{0}; more != 3; ++more) lose();
+  require(watch.behind(7) && watch.tries(7) && watch.take_notes() == lines{"state=late wait=screen waited=1.000"}, "pictures lost after a wait ran out bring the chip back");
+  show();
+  require(!watch.behind(8), "a picture after those doesn't");
+  // No other watch's.
+  for(unsigned int more{0}; more != 3; ++more) lose();
+  watch = chip_watch{1};
+  require(!watch.behind(9) && *watch.lost_pictures() == 0, "an old watch's lost pictures count for the new one");
+}
+
 void thread_checks() {
   /// Handlers on other threads complete work at any moment: while a wait runs out, while the chip is looked at, and once
   /// another watch is in the place of theirs. None is lost, and none counts for the other watch
@@ -127,6 +169,7 @@ int main() {
     late_checks();
     last_completion_checks();
     counter_checks();
+    lost_checks();
     thread_checks();
   } catch(std::exception const &error) {
     std::cerr << error.what() << '\n';

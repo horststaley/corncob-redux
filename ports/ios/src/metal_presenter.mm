@@ -95,7 +95,10 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
     std::shared_ptr<metal::chip_watch::counter> const count{watch->expect()};
-    [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+    std::shared_ptr<metal::chip_watch::counter> const lost{watch->lost_pictures()};
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
+      if(done.status == MTLCommandBufferStatusError) ++*lost;
+      else *lost = 0;
       ++*count;
       dispatch_semaphore_signal(signalled);
     }];
@@ -141,7 +144,7 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     }
     [commands commit];
     render::mark_frame(render::frame_part::swap);
-    return presenting;
+    return presenting && !watch->losing();
   }
 }
 
