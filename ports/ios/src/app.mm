@@ -277,6 +277,7 @@ public:
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
   CAMetalLayer *layer;                                                         // The view's own, or a later one over it.
+  id<MTLTexture> given;                                                        // The last frame's, which the app may give again.
   CADisplayLink *link;
   CorncobTouchPad *pad;
   // The game's app, which uses the pad and the system and so goes before them.
@@ -825,7 +826,8 @@ public:
 }
 
 - (bool)present:(corncob::ios::shown_frame const &)shown in:(corncob::ios::frame_area const &)area {
-  return presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area, shown.fills);
+  given = (__bridge id<MTLTexture>)shown.texture;
+  return presenter->present(shown.pixels, given, shown.texture_size, shown.readout, area, shown.fills);
 }
 
 - (void)tick:(CADisplayLink *)sender {

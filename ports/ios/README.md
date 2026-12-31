@@ -450,9 +450,9 @@ sent either.
   or `closing`, and how long it `waited`, or the last three pictures for the
   screen having ended in an error, with how many were `lost`; and the chip
   completing something again, or a picture, `state=back`, with the seconds
-  `after`. In between, the game stands still and shows no frames, but for one a
-  second while pictures are lost, to see whether they still are. Where that
-  lasts 5 seconds, the graphics are set up
+  `after`. In between, the game stands still and shows no frames. While pictures
+  are lost, it gives the last again once a second, to see whether that is lost too.
+  Where that lasts 5 seconds, the graphics are set up
   again, `state=renewed`, at most twice in a play, which `times` counts, the
   second time, or if there is no GPU renderer to be had, with `processor=1`: the
   processor draws until the app restarts, whatever the settings say, and they

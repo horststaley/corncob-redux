@@ -57,8 +57,8 @@ public:
   // none left to come: the last may have come just as the wait ran out, and with nothing new given no other would. While
   // pictures are lost, only one that isn't ends it.
   bool behind(double now);
-  // Whether to make a frame though the chip is behind: once a second while pictures are lost, as only another can tell
-  // whether they still are.
+  // Whether to give the screen a picture though the chip is behind: once a second while pictures are lost, as only another
+  // can tell whether they still are.
   bool tries(double now);
   // A line for the session's record for each wait that ran out and each time the chip came back, as fields; each once.
   std::vector<std::string> take_notes();

@@ -176,6 +176,7 @@ private:
   bool shown_filling{false};
   render::video_size shown_picture{0, 0};
   render::video_size shown_places{0, 0};
+  shown_frame given;                                                           // The frame last given to the screen, seen or not.
   std::string taps_told;                                                       // What --tell-taps last printed.
 
   bool was_flying{false};
@@ -196,6 +197,7 @@ private:
   unsigned int parts{0};                                                       // sessions this is: each long absence starts another.
 
   bool advance();
+  void unseen();
   void act_on(pad_tap tap);
   void press_now(int code);
   void change_view();

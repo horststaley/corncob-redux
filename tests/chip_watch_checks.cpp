@@ -159,6 +159,21 @@ void thread_checks() {
     require(*count == handlers * each, "a completion on another thread was lost");
     require(*watch.expect() == 0, "an old watch's completions count for the new one");
   }
+  // The third picture lost, after a wait ran out: its completion never brings the chip back, whenever it is looked at.
+  for(unsigned int round{0}; round < 2000; ++round) {
+    chip_watch watch{1};
+    auto const count{watch.expect()};
+    auto const lost{watch.lost_pictures()};
+    watch.expect();
+    *lost = 2;
+    watch.ran_out("screen", 1, 1);
+    std::jthread const handler{[count, lost] {
+      ++*lost;
+      ++*count;
+    }};
+    while(!watch.losing()) require(watch.behind(2), "a picture lost on another thread brings the chip back");
+    require(watch.behind(2), "three pictures lost on another thread don't leave the chip behind");
+  }
 }
 
 } // anonymous namespace

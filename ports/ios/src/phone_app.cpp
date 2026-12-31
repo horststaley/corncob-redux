@@ -480,11 +480,15 @@ bool phone_app::advance() {
   // While the graphics chip is behind, none can be: the game's time stands still, so that nothing flies unseen.
   bool const behind{chip && chip->behind(system.long_time())};
   note_chip();
-  if(behind && !chip->tries(system.long_time())) {
+  if(behind) {
+    if(chip->tries(system.long_time())) {
+      system.present(given, frame_pixels());
+      unseen();
+    }
     outlast_chip();
     return false;
   }
-  if(!behind) stuck_at = stuck_for = 0;
+  stuck_at = stuck_for = 0;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
   held.touched = buttons.held_controls();
@@ -548,11 +552,10 @@ bool phone_app::advance() {
   buttons.read(shown.readings);
   system.draw_pad();
   auto const area{frame_pixels()};
+  given = shown;
   bool const seen{system.present(shown, area)};
   if(!seen) {
-    game->drop_frame_timing();
-    game->menu_unseen();
-    buttons.unseen();
+    unseen();
   } else {
     game->frame_seen(system.time());
     buttons.seen(system.time());
@@ -570,6 +573,13 @@ bool phone_app::advance() {
     if(options.seconds <= 0 || !written) finish(written ? EXIT_SUCCESS : EXIT_FAILURE);
   }
   return seen;
+}
+
+void phone_app::unseen() {
+  /// The frame last made never reached the screen, so nothing on it can be meant
+  game->drop_frame_timing();
+  game->menu_unseen();
+  buttons.unseen();
 }
 
 bool phone_app::write_capture() {

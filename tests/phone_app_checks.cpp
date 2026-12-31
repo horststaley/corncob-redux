@@ -81,7 +81,8 @@ public:
   bool shows{true};                                                            // Whether a frame can be shown,
   bool breaks{false};                                                          // or showing it fails the game.
   corncob::metal::chip_watch *stuck{nullptr};                                  // Of a graphics chip that a frame waits for in vain.
-  corncob::metal::chip_watch *losing{nullptr};                                 // Of one whose pictures all end in an error.
+  corncob::metal::chip_watch *losing{nullptr};                                 // Of one whose pictures all end in an error,
+  bool mends{false};                                                           // or do so no more.
   unsigned int asked{0};                                                       // How many frames were given to show.
   std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time,
   double stalled_until{0};                                                     // when the last of them ends,
@@ -117,8 +118,10 @@ public:
     if(losing) {
       auto const count{losing->expect()};
       bool const told{!losing->losing()};
-      ++*losing->lost_pictures();
+      if(mends) *losing->lost_pictures() = 0;
+      else ++*losing->lost_pictures();
       ++*count;
+      frame = shown;
       return told;
     }
     if(breaks) throw std::runtime_error{"the picture could not be made: a test"};
@@ -1027,19 +1030,26 @@ void check_stuck_chip(std::filesystem::path const &within) {
     run.steps(4);
     check(run.count(" chip state=late wait=screen lost=3\n") == 1, "pictures that end in an error are noticed");
     auto const asked{run.phone.asked};
+    auto const flown{run.count(" flight ")};
+    auto const size{run.phone.frame.size};
+    run.phone.frame = {};
     run.steps(180);
-    check(run.phone.asked - asked <= 3, "and the game all but stands still, a frame a second tried");
+    check(run.phone.asked - asked >= 2 && run.phone.asked - asked <= 3, "a picture a second is tried");
+    check(size.width > 0 && run.phone.frame.size.width == size.width && run.phone.frame.size.height == size.height, "the last again");
+    check(run.count(" flight ") == flown, "while nothing flies");
     run.steps(130);
     check(run.phone.queues.size() == 1 && run.count(" chip state=renewed times=1 processor=0\n") == 1, "after 5 seconds the graphics are set up again");
     run.steps(700);
     check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2, "and again, and then the screen says that it was in vain");
     run.steps(1200);
     check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2 && port_renderer::freed == 0, "once, and nothing more is set up, nor freed");
-    run.phone.losing = nullptr;
-    *run.chip.lost_pictures() = 0;
+    check(run.count(" flight ") <= flown + 2, "nor has the flight gone on but for the frames after each");
+    run.phone.mends = true;
+    check(run.until([&]{return run.count(" chip state=back ") == 1;}, 2), "a picture tried that is shown brings the chip back");
     auto const later{run.phone.asked};
+    auto const before{run.count(" flight ")};
     run.steps(130);
-    check(run.phone.asked == later + 130 && run.count(" chip state=back ") == 1, "the flight goes on once a picture is shown");
+    check(run.phone.asked == later + 130 && run.count(" flight ") > before, "and the flight goes on");
   }
   {
     // The system ends the renderer's work in an error.
