@@ -32,7 +32,7 @@ private:
   // on the CPU read from the last pass; and while shadows are on in the palette's colours, its palette index as the
   // indexed frame keeps it; and while smooth edges are on, in the blending target alone, the run that last drew the
   // pixel in the pass, which the pass's fringes, drawn after it, are tested against. Smooth edges are drawn in full
-  // colour alone, so the last two never go together, and share a place: OpenGL ES promises four outputs and no more.
+  // colour alone, so the last two never go together, and share a place: some OpenGL ES has no more than four outputs.
   std::array<GLuint, output_count> outputs{};
   // While smooth edges are on, the views are drawn first into a target that blends in linear light, as colour_target
   // does: each pixel's linear levels out of 65535, or, where only smaller numbers can be blended, their shares of that,

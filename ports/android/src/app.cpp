@@ -237,10 +237,12 @@ private:
   // What the screen, the buttons' drawing and the sound have kept the game waiting for, or would have: said in the log and the session's record.
   void note_waits() {
     for(auto const &note : {presenter.note(), presenter.gpu_note(time()), sound_note(), gate.note(time())}) {
-      if(!note) continue;
-      std::cerr << "WARNING: the system is slow: " << *note << std::endl;
-      if(auto *const session{app ? app->session() : nullptr}) session->write("wait", *note);
+      if(note) tell_wait(*note);
     }
+  }
+  void tell_wait(std::string const &note) {
+    std::cerr << "WARNING: the system is slow: " << note << std::endl;
+    if(auto *const session{app ? app->session() : nullptr}) session->write("wait", note);
   }
 
   // Has Android draw the buttons, and say when they are on their way to the screen, by that number, if it isn't 0.
@@ -278,6 +280,7 @@ public:
       env->CallVoidMethod(activity, on_activity.feel, static_cast<jint>(what));
       returned();
     };
+    presenter.on_giving_up([this](std::string const &note){tell_wait(note);});
     app.emplace(*this, pad, std::move(options), documents, &presenter, nullptr);
     touched.emplace(pad, *app);
   }
@@ -429,6 +432,7 @@ public:
   void note_state(std::string_view const state) {
     app->break_frames();
     pacer.start_afresh();
+    if(state == "background") note_waits();
     if(auto *const session{app->session()}) {
       session->line("app", "state={}", state);
       // Android may end an app in the background at any time: what it has recorded is written first.

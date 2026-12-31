@@ -35,8 +35,8 @@ struct gl_dialect {
   std::string version_line() const;
 };
 
-// The outputs a pixel may have, by their bits in a choice of them, and the most that are drawn at once: OpenGL ES promises
-// four targets and no more.
+// The outputs a pixel may have, by their bits in a choice of them, and the most that are drawn at once: every OpenGL ES
+// has four targets at the least, and some have no more.
 enum output_kind : unsigned int {
   colour_output,
   glow_output,

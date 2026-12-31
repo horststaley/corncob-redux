@@ -3,8 +3,10 @@
 #include <array>
 #include <atomic>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include "frame_queue.h"
@@ -41,7 +43,7 @@ private:
   unsigned int next{0};
   bool failure_reported{false};
   std::atomic<bool> lost{false};                                               // Said on the display's thread.
-  std::atomic<bool> gave_up{false};                                            // On a frame it needed back; said where the renderer is made too.
+  std::function<void(std::string const &)> tell;
   bool let_go{false};                                                          // The lost context, by the game's thread.
 
   void forget() noexcept;
@@ -60,6 +62,8 @@ public:
   void release() noexcept override {}                                          // It stays current: nothing else draws on its thread.
   gpu::gl_loader loader() const noexcept override;
   void wait_until_drawn() override;
+  // For the session's record: told on the game's thread that a frame it needed back never came, at once, as that may end the game.
+  void on_giving_up(std::function<void(std::string const &)> told) {tell = std::move(told);}
   // Android has taken the graphics away, as it may when it resets the GPU: from now on the renderer is told so whenever it
   // would draw, and nothing is shown of it.
   void lose() noexcept {lost = true;}
@@ -72,7 +76,7 @@ public:
   void give(double now);
   // Nothing asks after the frames in the queue any more, or not until the screen is back: that time isn't the GPU's to answer for.
   void set_aside();
-  // For the session's record, once each: that the GPU is late, how late it was, and that a frame needed back never came.
+  // For the session's record, once each: that the GPU is late, and how late it was.
   std::optional<std::string> note(double now);
   // Copies a frame the game finished into a picture for the display, which must be done with those before; null if it can't.
   finished_picture *copy(GLuint finished, render::video_size size);

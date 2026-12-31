@@ -52,6 +52,8 @@ public:
   void give(double now);
   // That the GPU is late, and how late it was, once each.
   std::optional<std::string> gpu_note(double now);
+  // Told at once that the game waited for a frame it needed back from the GPU, and that it never came.
+  void on_giving_up(std::function<void(std::string const &)> told);
 };
 
 } // namespace corncob::android

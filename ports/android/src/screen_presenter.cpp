@@ -344,6 +344,10 @@ std::optional<std::string> screen_presenter::gpu_note(double const now) {
   return drawn->game->note(now);
 }
 
+void screen_presenter::on_giving_up(std::function<void(std::string const &)> told) {
+  drawn->game->on_giving_up(std::move(told));
+}
+
 bool screen_presenter::present(ios::shown_frame const &shown, ios::frame_area const &area) {
   if(!shows() || (!shown.texture && (!shown.pixels || shown.pixels->pixels.empty()))) return false;
   auto const placed{ios::place_frame(area, shown.texture ? shown.texture_size : render::video_size{shown.pixels->width, shown.pixels->height}, shown.fills)};

@@ -59,7 +59,7 @@ void gpu_frames::wait_until_drawn() {
   GLenum const waited{fence ? glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, read_limit) : static_cast<GLenum>(GL_WAIT_FAILED)};
   if(fence) glDeleteSync(fence);
   if(waited == GL_TIMEOUT_EXPIRED) {
-    gave_up = true;
+    if(tell) tell(std::format("what=readback late={:.2f}", static_cast<double>(read_limit) / 1e9));
     throw std::runtime_error{std::format("the GPU had not drawn a frame after {} seconds", read_limit / 1'000'000'000)};
   }
   if(waited == GL_WAIT_FAILED) throw std::runtime_error{"the GPU can't be waited for"};
@@ -107,7 +107,6 @@ void gpu_frames::set_aside() {
 
 std::optional<std::string> gpu_frames::note(double const now) {
   ask_after(now);
-  if(gave_up.exchange(false)) return std::format("what=readback late={:.2f}", static_cast<double>(read_limit) / 1e9);
   return queue.note(now);
 }
 
