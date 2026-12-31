@@ -1573,6 +1573,45 @@ void no_time_checks() {
   }
 }
 
+void drop_checks() {
+  /// DROP's button is there on a roof, and until it is let go of: under a low one the session lifts the pilot up again as soon as
+  /// it is, so a button that went as they landed would have them bounce
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const &tower{geometry.definition(world::object_type::control_tower)};
+  for(int32_t const roof : {600, 1600}) {
+    // The tower sunk so far that its roof is 6 or 16 metres up, as a fall from all its height is fatal.
+    int32_t const middle{roof - flight::raised_walking_height(0, tower.collision_extents.z)};
+    world::theatre around;
+    around.start = maths::world_position{0, 3000, roof + flight::landing_state::aircraft_height};  // The pilot begins 3000 south of it.
+    around.objects.push_back({.position{0, 0, middle}, .attitude{}, .type{world::object_type::control_tower},
+                              .flags{static_cast<uint16_t>(tower.flags | std::to_underlying(world::object_flag::present))}});
+    game::session walk{geometry, around};
+    double clock{0};
+    bool drops{false};
+    walk.update_frame(clock, {});
+    // As a finger that holds the button for as long as it is there.
+    auto hold{[&](bool const held, int const frames){
+      for(int frame{0}; frame != frames; ++frame) {
+        bool const drop{held && drops};
+        walk.update_frame(clock += 1.0 / 60, {.drop_through{drop}});
+        drops = ios::can_drop_through(walk.pilot(), drops, drop);
+      }
+    }};
+    hold(false, 60);
+    require(walk.pilot().standing && walk.pilot().surface_height == roof && drops, std::format("on a roof {} up the pilot, {} up, can't drop", roof, walk.pilot().surface_height));
+    hold(true, 5);
+    require(!walk.pilot().standing && drops, std::format("the pilot doesn't fall through a roof {} up, or DROP goes as they do", roof));
+    hold(true, 300);
+    for(int frame{0}; frame != 120; ++frame) {
+      hold(true, 1);
+      require(walk.pilot().standing && walk.pilot().surface_height == 0 && drops, std::format("with DROP held under a roof {} up the pilot doesn't stay on the ground", roof));
+    }
+    hold(false, 2);
+    bool const lifted{walk.pilot().surface_height == roof};
+    require(lifted == (roof == 600) && drops == lifted, std::format("DROP let go of under a roof {} up leaves the pilot {} up, and its button {}", roof, walk.pilot().surface_height, drops ? "there" : "gone"));
+  }
+}
+
 void hint_checks() {
   /// The hint shows until five walks have lasted, and on none once either way has turned the view far enough
   ios::walking_hint seen{0};
@@ -2699,6 +2738,7 @@ int main() {
   middle_checks();
   drag_checks();
   no_time_checks();
+  drop_checks();
   hint_checks();
   two_ways_checks();
   turning_round_checks();

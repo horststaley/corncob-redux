@@ -1385,8 +1385,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       drag_shown = std::abs(turned.dragged.right) + std::abs(turned.dragged.up);
       tilt_shown = std::abs(turned.by_lean + turned.by_swing) * elapsed;
       if(afoot && simulated > 0) walk_shown = elapsed;
-      // Something at least a metre up; still there while the pilot is dropping through it.
-      s.on_platform = afoot && (s.game->pilot().surface_height >= 100 || (s.on_platform && input.drop_through));
+      s.on_platform = afoot && can_drop_through(s.game->pilot(), s.on_platform, input.drop_through);
       s.turned_by_key = s.turned_by_key || turned.by_key;
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
       s.lean_turned += turned.by_lean * elapsed;

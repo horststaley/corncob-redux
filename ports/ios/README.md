@@ -317,7 +317,7 @@ right, and the rest is the same row along the top:
 | JUMP | left of FIRE | jumps while held |
 | PLANT | above FIRE | plants the charge you carry, and is dim once you have none |
 | BOOM | above PLANT | detonates the charge; there only while one you planted waits |
-| DROP | up and left of FIRE | drops through what you stand on while held; there only while you stand on something |
+| DROP | up and left of FIRE | drops through what you stand on while held; there only while you stand on something, and until you let go of it |
 | LEVEL | top left | recentres the tilt, which levels the view; with tilt off or a controller connected, it levels a view that a finger has dragged up or down |
 | VIEW | top right | your own eyes or the camera behind you |
 | MENU | top right | the game's menu, which pauses |

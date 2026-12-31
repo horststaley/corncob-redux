@@ -50,6 +50,11 @@ int walking_pitch(double degrees_up);
 // The session's strafe, positive left, for the pad's stick pushed to a side or the keys held.
 int16_t walking_strafe(bool left, bool right);
 
+// Whether the pilot has something to drop through: what they are on, at least a metre up, and then for as long as they go on
+// dropping, also once they are on the ground. The session lifts a pilot under a low platform back onto it as soon as they no
+// longer drop, so DROP's button has to stay under the finger. before is whether they had in the frame before.
+bool can_drop_through(game::person_state const &pilot, bool before, bool dropping) noexcept;
+
 // On foot, the tilt to a side turns the pilot at a rate for as long as it is held, and the tilt forward or back holds the
 // view at a pitch set by its pitch, rather than moving the pitch at a rate, so that a
 // device held level gives a level view however long it is held. The view's pitch is left to the session while the pilot

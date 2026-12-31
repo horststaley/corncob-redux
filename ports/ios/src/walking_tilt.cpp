@@ -52,6 +52,10 @@ int16_t walking_strafe(bool const left, bool const right) {
   return static_cast<int16_t>(left - right);
 }
 
+bool can_drop_through(game::person_state const &pilot, bool const before, bool const dropping) noexcept {
+  return pilot.surface_height >= 100 || (before && dropping);
+}
+
 void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::person_state const &pilot, double const raised) {
   input.stick.roll = walking_turn(tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity));
   if(pilot.swing_frames > 0) {
