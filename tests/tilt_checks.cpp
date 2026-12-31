@@ -1487,6 +1487,92 @@ void drag_checks() {
   require(fresh.hold_for(0.1, flat) == 0 && std::abs(fresh.view() - from) < 0.01, "a finger turns the pilot while Ctrl looks around");
 }
 
+void no_time_checks() {
+  /// A frame that takes no time leaves nothing behind, whatever was asked of it: what the menu or a fold then took back, too
+  resources::geometry_bank const geometry{resources::engine_data_asset()};
+  auto const flat{[](double){return held(0, 40);}};
+  // A view dragged up in such a frame while no tilt was measured, and let go of: the tilt then finds the view as it was.
+  steered_walk pilot{phone(TILT_LANDSCAPE_RIGHT), geometry};
+  pilot.step_out(0, 40);
+  pilot.hold_for(0.1, 0, 40);
+  pilot.hold_for(0.1, flat, {}, false, 0, 0);
+  game::input_state input;
+  auto const asked{pilot.steering.steer(input, {}, std::nullopt, pilot.device.centre.taken(), pilot.walk.pilot(), pilot.clock, false, {.by{.up{12}}, .held{true}, .levels{pilot.device.centre.levelled()}})};
+  double const seconds{pilot.walk.update_frame(pilot.clock, input)};
+  require(asked.dragged.up == 12 && seconds == 0, "the drag wasn't one of a frame of no time");
+  pilot.steering.took(asked, seconds, pilot.walk.walked_freely());
+  pilot.hold_for(0.1, 0, 20);
+  require(std::abs(pilot.view() - looked(20)) < 0.1, std::format("after a drag that was let go of the tilt looked to {:+.2f}, not {:+.2f}", pilot.view(), looked(20)));
+  // Whatever is asked, made up at random but the same in every run: a pilot whose frames have such ones between them goes the
+  // same way as one whose frames don't.
+  std::uint64_t state{285};
+  auto const random{[&](double const least, double const most){
+    state = state * 6'364'136'223'846'793'005u + 1'442'695'040'888'963'407u;
+    return least + (most - least) * static_cast<double>(state >> 11) / 9'007'199'254'740'992.0;
+  }};
+  auto const one_in{[&](int const many){return random(0, many) < 1;}};
+  struct asking {
+    std::optional<ios::tilt_reading> tilt;
+    game::walking_keys keys;
+    ios::walking_drag drag;
+    unsigned int centres{0};
+    bool looking_around{false};
+  };
+  auto const another{[&](asking next){
+    if(one_in(20)) next.keys = {.left{one_in(4)}, .right{one_in(4)}, .up{one_in(4)}, .down{one_in(4)}};
+    if(one_in(30)) next.looking_around = !next.looking_around;
+    if(one_in(20)) next.drag.held = !next.drag.held;
+    next.drag.by = one_in(3) ? ios::view_drag{.right{random(-20, 20)}, .up{random(-20, 20)}} : ios::view_drag{};
+    if(one_in(40)) ++next.drag.levels;
+    if(one_in(40)) ++next.centres;
+    if(one_in(20)) {
+      if(one_in(3)) next.tilt = one_in(2) ? std::nullopt : std::optional{ios::tilt_reading{.measured{false}}};
+      else next.tilt = ios::tilt_reading{.looks{!one_in(3)}};
+    }
+    if(next.tilt && next.tilt->measured) {
+      next.tilt->deflection.pitch = radians(random(-40, 40));
+      next.tilt->walk.tilt = next.tilt->walk.lean = radians(random(-30, 30));
+    }
+    return next;
+  }};
+  for(int run{0}; run != 200; ++run) {
+    ios::walking_steering plain;
+    ios::walking_steering broken;
+    game::person_state walker;
+    asking now;
+    for(int frame{0}; frame != 300; ++frame) {
+      double const at{frame / 60.0};
+      auto const next{another(now)};
+      while(one_in(3)) {
+        // Of a moment before the next, with anything asked but more centres and LEVELs than there have been by then.
+        auto between{another(now)};
+        between.drag.levels = std::min(between.drag.levels, next.drag.levels);
+        between.centres = std::min(between.centres, next.centres);
+        game::input_state idle;
+        auto const none{broken.took(broken.steer(idle, between.keys, between.tilt, between.centres, walker, at, between.looking_around, between.drag), 0, true)};
+        require(!none.by_key && !none.by_tilt && none.dragged.right == 0 && none.dragged.up == 0, "something turned the pilot in no time");
+      }
+      now = next;
+      std::array<game::input_state, 2> asks;
+      std::array<ios::walking_turned, 2> turned;
+      for(auto const which : {0, 1}) {
+        auto &steering{which == 0 ? plain : broken};
+        auto &input{asks[static_cast<std::size_t>(which)]};
+        turned[static_cast<std::size_t>(which)] = steering.took(steering.steer(input, now.keys, now.tilt, now.centres, walker, at, now.looking_around, now.drag), 1 / 60.0, true);
+      }
+      auto const &[one, other]{asks};
+      require(one.look_pitch == other.look_pitch && one.look_yaw == other.look_yaw && one.stick.roll == other.stick.roll && one.stick.pitch == other.stick.pitch &&
+              turned[0].dragged.up == turned[1].dragged.up && turned[0].by_tilt == turned[1].by_tilt,
+              std::format("run {}, frame {}: after frames of no time the view goes {} down rather than {}", run, frame, other.look_pitch, one.look_pitch));
+      // As the session does: it tumbles and swings now and then, and otherwise looks as far as it is asked to.
+      auto const pitch{std::bit_cast<std::int16_t>(walker.attitude.pitch) + one.look_pitch - (now.looking_around ? 0 : one.stick.pitch)};
+      walker.attitude.pitch = static_cast<std::uint16_t>(std::clamp(pitch, -ios::walking_look_limit, ios::walking_look_limit));
+      if(one_in(60)) walker.swing_frames = one_in(2) ? 1 : 0;
+      if(one_in(60)) walker.tumble.y = one_in(3) ? 100 : 0;
+    }
+  }
+}
+
 void hint_checks() {
   /// The hint shows until five walks have lasted, and on none once either way has turned the view far enough
   ios::walking_hint seen{0};
@@ -2612,6 +2698,7 @@ int main() {
   key_checks();
   middle_checks();
   drag_checks();
+  no_time_checks();
   hint_checks();
   two_ways_checks();
   turning_round_checks();

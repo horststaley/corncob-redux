@@ -5,7 +5,6 @@
 #include <format>
 #include <numbers>
 #include <string_view>
-#include <tuple>
 #include <utility>
 #include "game/key_input.h"
 #include "game/session.h"
@@ -69,7 +68,7 @@ void walk_by_tilt(game::input_state &input, tilt_reading const &tilt, game::pers
 
 walking_turned walking_steering::steer(game::input_state &input, game::walking_keys const &held, std::optional<tilt_reading> const &reading, unsigned int const centres,
                                        game::person_state const &pilot, double const now, bool const looking_around, walking_drag const &asked) {
-  before_drag.reset();
+  before = *this;
   auto const tilt{reading && reading->measured ? reading : std::nullopt};
   auto const keys{looking_around ? game::walking_keys{} : held};
   auto drag{looking_around ? walking_drag{} : asked};
@@ -117,7 +116,6 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     if(tilt) {
       // A view the tilt is yet to hold, as after a centre, is to be level first.
       double const from{unheld && !moved ? look_by_tilt(*tilt) + raised : view_of(pilot)};
-      before_drag = {raised, moved};
       double const to{std::clamp(from + drag.by.up, -look_limit, look_limit)};
       looked_up = to - from;
       raised = to - look_by_tilt(*tilt);
@@ -131,7 +129,7 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
     }
   }
   // Nor by one that asks for more where the view goes no further.
-  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || looked_up != 0)}, .levels{asked.levels}};
+  finger = {.looked{!thrown && ((finger.looked && !levelled) || looked_up != 0)}, .levels{asked.levels}};
   if(tilt) {
     auto steady{*tilt};
     if(key_turned && now - *key_turned < rest) steady.walk = {};
@@ -162,13 +160,9 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
 
 walking_turned walking_steering::took(walking_turned const &asked, double const seconds, bool const freely) noexcept {
   if(seconds <= 0) {
-    looked_from.reset();
-    looked_at.reset();
-    // Nor did a drag, which is asked for again.
-    if(before_drag) std::tie(raised, moved) = *before_drag;
+    static_cast<walking_memory &>(*this) = before;
     return {};
   }
-  finger = finger_next;
   if(holding) unheld = false;
   // A capture drops the stick, and with it the turn, but for a finger's.
   return freely ? asked : walking_turned{.dragged{asked.dragged}};

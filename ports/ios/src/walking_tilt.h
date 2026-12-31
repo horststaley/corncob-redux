@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <utility>
 #include "flight_controls.h"
 #include "tilt.h"
 
@@ -78,13 +77,30 @@ struct walking_drag {
   unsigned int levels{0};
 };
 
+// What the steering below remembers from frame to frame.
+struct walking_memory {
+  std::optional<double> key_turned;                                            // When a turning key was last held.
+  // While a look key is held, where the tilt then held the view, in degrees, or without a tilt the pilot's pitch before it.
+  std::optional<double> looked_from;
+  std::optional<int> looked_at;
+  bool unheld{true};                                                           // Whether the tilt is yet to hold the view, as after a centre or a tumble,
+  bool moved{false};                                                           // whether keys or a finger have moved the view while no tilt held it,
+  double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
+  unsigned int centre{0};                                                      // The centres taken when those were last so.
+  struct by_finger {
+    bool looked{false};                                                        // Whether a finger has looked up or down since LEVEL,
+    std::optional<unsigned int> levels{};                                      // pressed so often by then, none before the first frame.
+  };
+  by_finger finger;
+};
+
 // On foot, the keys held, a finger's drag and the tilt together. The drag turns the pilot by as much as it asks, besides what the
 // tilt turns them. Up and down it moves the view on from where it is; the tilt holds still for as long as the finger drags,
 // and from then on adds only its change since. While a key turns the pilot, and for a moment after, the tilt
 // doesn't. A key that looks up or down moves the view on from where it is, and the tilt then holds it from there,
 // until the next centre, or LEVEL, levels it again. Where no tilt is to hold the view, LEVEL levels one that a finger looked up or
 // down, and leaves one that only keys or a stick moved.
-class walking_steering {
+class walking_steering : walking_memory {
 public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
   static double constexpr rest{0.5};
@@ -94,26 +110,13 @@ public:
   walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &reading, unsigned int centres, game::person_state const &pilot, double now,
                        bool looking_around = false, walking_drag const &drag = {});
   // After the session's frame by that input: of what steer returned, what turned the pilot in the seconds it took, walking
-  // freely or captured by a vehicle throughout. In no time, as while paused, nothing did, and LEVEL is yet to level the view.
+  // freely or captured by a vehicle throughout. In no time, as while paused, nothing did, and the steering forgets the frame:
+  // LEVEL, for one, is yet to level the view.
   walking_turned took(walking_turned const &asked, double seconds, bool freely) noexcept;
 
 private:
-  std::optional<double> key_turned;                                            // When a turning key was last held.
-  // While a look key is held, where the tilt then held the view, in degrees, or without a tilt the pilot's pitch before it.
-  std::optional<double> looked_from;
-  std::optional<int> looked_at;
-  bool unheld{true};                                                           // Whether the tilt is yet to hold the view, as after a centre or a tumble,
-  bool holding{false};                                                         // and whether it does in this frame.
-  bool moved{false};                                                           // Whether keys or a finger have moved the view while no tilt held it,
-  double raised{0};                                                            // and the degrees they left it raised by, from where a tilt holds it.
-  unsigned int centre{0};                                                      // The centres taken when those were last so.
-  std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
-  struct by_finger {
-    bool looked{false};                                                        // Whether a finger has looked up or down since LEVEL,
-    std::optional<unsigned int> levels{};                                      // pressed so often by then, none before the first frame.
-  };
-  by_finger finger;
-  by_finger finger_next;                                                       // The same once this frame has taken time.
+  walking_memory before;                                                       // As it was before this frame.
+  bool holding{false};                                                         // Whether the tilt holds the view in this frame.
 };
 
 // When to show the line that says how to turn on foot: on each walk until a few have counted, or until the player has

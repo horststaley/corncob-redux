@@ -1378,7 +1378,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
       if(simulated <= 0 && !s.halted()) undone = turned.heeded;
       // A demonstration goes by its recording alone, whatever the hands do.
-      if(afoot) turned = s.demonstration_session ? walking_turned{} : s.steering.took(turned, simulated, s.game->walked_freely());
+      if(afoot) turned = s.steering.took(turned, s.demonstration_session ? 0 : simulated, s.game->walked_freely());
       s.dragged.right += turned.dragged.right;
       s.dragged.up += turned.dragged.up;
       s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;
