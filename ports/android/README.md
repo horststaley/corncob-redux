@@ -167,9 +167,11 @@ it is the first on a new surface. The log and the session's record say so, in a
 `what=screen took=1.52`. `what=game` is a frame of the game's own, or anything
 else it does, that took over a second.
 In GPU mode the game stays at most two frames ahead of the GPU, and skips a
-refresh rather than go further (`what=gpu`). Should Android take the graphics
-away, as when it resets the GPU, the screen is drawn on with new ones, and the
-processor draws the game until the app is next started.
+refresh rather than go further (`what=gpu`). Where it needs a frame back from the
+GPU it waits for two seconds at the most (`what=readback`), and the processor
+draws from then on. Should Android take the graphics away, as when it resets the
+GPU, the screen is drawn on with new ones, and the processor draws the game until
+the app is next started.
 
 The game's picture and the buttons over it are two surfaces, which Android puts
 on the screen each when it is ready. So where a flight begins or a menu opens,

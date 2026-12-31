@@ -41,9 +41,12 @@ private:
   unsigned int next{0};
   bool failure_reported{false};
   std::atomic<bool> lost{false};                                               // Said on the display's thread.
+  std::atomic<bool> gave_up{false};                                            // On a frame it needed back; said where the renderer is made too.
   bool let_go{false};                                                          // The lost context, by the game's thread.
 
   void forget() noexcept;
+  // Which frames in the queue are drawn by now. A lost context is let go of here, on the game's thread.
+  void ask_after(double now);
 
 public:
   // Throws std::runtime_error if this device can't draw so.
@@ -67,9 +70,10 @@ public:
   bool takes(double now);
   // The frame is done here: the GPU has it to draw, if the game drew any of it there.
   void give(double now);
-  // The screen goes, so nothing asks after the frames in the queue until it is back: that time isn't the GPU's to answer for.
+  // Nothing asks after the frames in the queue any more, or not until the screen is back: that time isn't the GPU's to answer for.
   void set_aside();
-  std::optional<std::string> note(double const now) {return queue.note(now);}
+  // For the session's record, once each: that the GPU is late, how late it was, and that a frame needed back never came.
+  std::optional<std::string> note(double now);
   // Copies a frame the game finished into a picture for the display, which must be done with those before; null if it can't.
   finished_picture *copy(GLuint finished, render::video_size size);
 };

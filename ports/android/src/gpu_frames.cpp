@@ -58,27 +58,34 @@ void gpu_frames::wait_until_drawn() {
   GLsync const fence{glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)};
   GLenum const waited{fence ? glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, read_limit) : static_cast<GLenum>(GL_WAIT_FAILED)};
   if(fence) glDeleteSync(fence);
-  if(waited == GL_TIMEOUT_EXPIRED) throw std::runtime_error{std::format("the GPU had not drawn a frame after {} seconds", read_limit / 1'000'000'000)};
+  if(waited == GL_TIMEOUT_EXPIRED) {
+    gave_up = true;
+    throw std::runtime_error{std::format("the GPU had not drawn a frame after {} seconds", read_limit / 1'000'000'000)};
+  }
   if(waited == GL_WAIT_FAILED) throw std::runtime_error{"the GPU can't be waited for"};
 }
 
-bool gpu_frames::takes(double const now) {
+void gpu_frames::ask_after(double const now) {
   if(lost) {
+    if(let_go) return;
     // It holds on to what it had on the GPU until it is current nowhere and destroyed.
-    if(!let_go) {
-      leave_thread();
-      eglDestroyContext(display, context);
-    }
+    leave_thread();
+    eglDestroyContext(display, context);
+    set_aside();
     let_go = true;
-    return true;
+    return;
   }
   while(!unfinished.empty()) {
     // One that can't be asked after counts as drawn, rather than stop the game for good.
-    if(glClientWaitSync(unfinished.front(), 0, 0) == GL_TIMEOUT_EXPIRED) break;
+    if(glClientWaitSync(unfinished.front(), 0, 0) == GL_TIMEOUT_EXPIRED) return;
     glDeleteSync(unfinished.front());
     unfinished.pop_front();
     queue.drawn(now);
   }
+}
+
+bool gpu_frames::takes(double const now) {
+  ask_after(now);
   return queue.takes();
 }
 
@@ -96,6 +103,12 @@ void gpu_frames::set_aside() {
   if(!lost) for(GLsync const fence : unfinished) glDeleteSync(fence);
   unfinished.clear();
   queue = {};
+}
+
+std::optional<std::string> gpu_frames::note(double const now) {
+  ask_after(now);
+  if(gave_up.exchange(false)) return std::format("what=readback late={:.2f}", static_cast<double>(read_limit) / 1e9);
+  return queue.note(now);
 }
 
 finished_picture *gpu_frames::copy(GLuint const finished, render::video_size const size) {
