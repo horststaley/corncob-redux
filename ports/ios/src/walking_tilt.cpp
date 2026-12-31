@@ -111,7 +111,6 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
   input.look_yaw = static_cast<int16_t>(std::lround(std::remainder(-drag.by.right * units_per_degree, 65'536.0)));
   // A tilt that is measured levels the view for LEVEL by holding it there.
   bool const straight{levelled && (finger.looked || reading) && !tilt && !thrown};
-  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || drag.by.up != 0)}, .levels{asked.levels}};
   // How far up the drag turns the view: no further than that goes, and not at all while the session moves it.
   double looked_up{0};
   if(!thrown && (drag.held || drag.by.up != 0 || straight)) {
@@ -128,9 +127,11 @@ walking_turned walking_steering::steer(game::input_state &input, game::walking_k
       double const to{std::clamp(from + drag.by.up, -look_limit, look_limit)};
       looked_up = to - from;
       input.look_pitch = static_cast<int16_t>(std::lround((view_of(pilot) - to) * units_per_degree));
-      if(drag.by.up != 0) moved = true;                                        // Not by a finger at rest, or LEVEL wouldn't level it.
+      if(looked_up != 0) moved = true;                                         // Not by a finger at rest, or LEVEL wouldn't level it.
     }
   }
+  // Nor by one that asks for more where the view goes no further.
+  finger_next = {.looked{!thrown && ((finger.looked && !levelled) || looked_up != 0)}, .levels{asked.levels}};
   if(tilt) {
     auto steady{*tilt};
     if(key_turned && now - *key_turned < rest) steady.walk = {};

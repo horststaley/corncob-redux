@@ -1276,6 +1276,19 @@ void drag_checks() {
       hold(0.5);
       require(raised - from > 25 && std::abs(off.view() - raised) < 0.05, std::format("with tilt off, LEVEL moved a view keys had raised from {:+.2f} to {:+.2f}", raised, off.view()));
     }
+    // Nor has a finger moved one that keys have at its limit by asking for more: the tilt, once on, levels it after another screen.
+    hold(3, {.up{true}});
+    off.drag.by.up = 10;
+    off.dragged_up = 0;
+    hold(0.1);
+    double const highest{off.view()};
+    off.level();
+    hold(0.1);
+    require(highest > 87 && off.dragged_up == 0 && std::abs(off.view() - highest) < 0.05, std::format("with tilt off, LEVEL moved a view keys had at its limit from {:+.2f} to {:+.2f}", highest, off.view()));
+    off.drag.by.up = 10;
+    hold(0.1);
+    off.hold_for(0.5, flat);
+    require(std::abs(off.view()) < 0.05, std::format("the tilt went on at {:+.2f} from a view at its limit that a finger only pushed at", off.view()));
     off.drag.by.up = -50;
     hold(0.1);
     double const lowered{off.view()};

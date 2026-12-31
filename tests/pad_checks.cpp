@@ -320,8 +320,8 @@ void check_stick() {
   check(held.ways().empty(), "a finger taken away still walks");
   held.pad.cancel(2, held.now, held.now);
   // The thumb's reach goes on to the corner of the screen, but no button is under it.
-  held.pad.touch(3, 2, 408, held.now, held.now);
-  check(held.pad.walked_by().touched(), "a thumb in the screen's corner has no stick");
+  held.pad.touch(3, 2, screens[3].height - 2, held.now, held.now);
+  check(held.pad.takes(2, screens[3].height - 2) && held.pad.walked_by().touched(), "a thumb in the screen's corner has no stick");
   held.pad.cancel(3, held.now, held.now);
   // Climbing in, and the menu, let go.
   for(auto const to : {pad_context::flight, pad_context::menus}) {
@@ -444,7 +444,7 @@ void check_aiming() {
   // With the stick held too, and a finger on the picture leaves it to FIRE's.
   held.push(2, 40, 0);
   check(held.ways() == "right" && held.holds(control_id::pistol), "a pilot can't walk and aim at once");
-  // BOOM's coming up moves nothing from under it.
+  // BOOM's going moves nothing from under it.
   auto scene{scene_of(pad_context::walking)};
   scene.available.reset(static_cast<std::size_t>(control_id::detonate));
   held.show(scene, held.now);

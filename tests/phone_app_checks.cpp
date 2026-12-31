@@ -792,7 +792,15 @@ void check_level(std::filesystem::path const &within) {
     level();
     double const by_key{height()};
     check(by == holds::tilt ? std::abs(by_key) < 0.1 : std::abs(by_key - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30 at {:.2f}{}", by_key, with));
+    // Nor is one that keys have at its limit the finger's for a drag that can take it no further.
     level();
+    if(by != holds::tilt) {
+      for(int each{0}; each != 5; ++each) look_up();
+      check(drag(-60) == 0, "a finger looks past the limit" + with);
+      level();
+      double const highest{drag(220) + drag(220)};
+      check(highest > 130, std::format("LEVEL left a view that keys had at its limit, and a finger pushed at, {:.2f} above the lowest{}", highest, with));
+    }
     drag(-60);
     level();
     double const by_finger{height()};
