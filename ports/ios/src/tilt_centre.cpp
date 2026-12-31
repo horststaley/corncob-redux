@@ -29,6 +29,7 @@ tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation con
 void tilt_centre::level(double const now) {
   due = cause::level;
   last_used = now;
+  ++levels;
 }
 
 void tilt_centre::shown(tilt_moment const &moment, double const now) {
@@ -151,7 +152,7 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   looks = *due == cause::level;
   middle = looks ? std::optional{0.0} : std::nullopt;
   taken_for = *due;
-  ++centres;
+  if(taken_for != cause::level) ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
 }

@@ -154,7 +154,6 @@ private:
   std::filesystem::path documents;
   std::unique_ptr<touch_game> game;
   tilt_centre centre;
-  unsigned int levels{0};                                                      // How often LEVEL was pressed.
   tilt_steps stepper;
   controller gamepad;
   // The hardware keys whose presses the on-screen keyboard took, whose releases it takes too.

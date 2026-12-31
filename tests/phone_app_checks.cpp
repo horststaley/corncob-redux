@@ -657,27 +657,48 @@ void check_on_foot(std::filesystem::path const &within) {
     steps(1);
     check(std::abs(run.phone.frame.dragged - 87.89) < 0.1, std::format("after LEVEL a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
     static_cast<void>(run.pad.lift(1, 400, 380, run.phone.now, run.phone.now));
-    // Between two samples of the tilt too, with what a finger drags as it is pressed kept, 6.4 up; and with the tilt, a view that only a key raised.
-    if(tilting) {
-      run.tap({pad_button::recentre});
-      steps(3);
-      run.app->key(keys::up, key_action::press, 0, 0, false);
-      steps(20);
-      run.app->key(keys::up, key_action::release, 0, 0, false);
+    // Between two samples of the tilt too, or in a frame that has none, with what a finger drags as it is pressed kept, 6.4 up; and with
+    // the tilt, a view that only a key raised. Pressed again as the next sample comes, it levels that as well.
+    for(bool const measured : {true, false}) {
+      for(bool const again : {false, true}) {
+        run.tap({pad_button::recentre});
+        steps(3);
+        if(tilting) {
+          run.app->key(keys::up, key_action::press, 0, 0, false);
+          steps(20);
+          run.app->key(keys::up, key_action::release, 0, 0, false);
+        } else {
+          run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+          run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+          run.pad.move(1, 400, 30, run.phone.now, run.phone.now);
+          steps(1);
+          static_cast<void>(run.pad.lift(1, 400, 30, run.phone.now, run.phone.now));
+        }
+        auto const level{run.find({pad_button::recentre})->frame};
+        auto press{[&]{run.down(9, {pad_button::recentre});}};
+        auto lift{[&]{static_cast<void>(run.pad.lift(9, level.left + level.width / 2, level.top + level.height / 2, run.phone.now, run.phone.now));}};
+        run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+        run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+        press();
+        steps(1);
+        run.pad.move(1, 400, 54, run.phone.now, run.phone.now);
+        lift();
+        auto const last{run.phone.held};
+        if(!measured) run.phone.held.reset();
+        run.step();
+        run.phone.held = last;
+        if(again) {
+          press();
+          lift();
+        }
+        steps(3);
+        run.pad.move(1, 400, 385, run.phone.now, run.phone.now);
+        steps(1);
+        check(std::abs(run.phone.frame.dragged - 87.89 - (again ? 0 : 6.4)) < 0.1, std::format("after LEVEL{} and 6.4 up at once{} a finger looks {:.2f} down{}", again ? " twice" : "",
+                                                                                               measured ? "" : ", with no sample,", run.phone.frame.dragged, with));
+        static_cast<void>(run.pad.lift(1, 400, 385, run.phone.now, run.phone.now));
+      }
     }
-    run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
-    run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
-    run.down(9, {pad_button::recentre});
-    steps(1);
-    run.pad.move(1, 400, 54, run.phone.now, run.phone.now);
-    auto const &level{run.find({pad_button::recentre})->frame};
-    static_cast<void>(run.pad.lift(9, level.left + level.width / 2, level.top + level.height / 2, run.phone.now, run.phone.now));
-    run.step();
-    steps(3);
-    run.pad.move(1, 400, 385, run.phone.now, run.phone.now);
-    steps(1);
-    check(std::abs(run.phone.frame.dragged - 87.89 - 6.4) < 0.1, std::format("after LEVEL and 6.4 up at once a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
-    static_cast<void>(run.pad.lift(1, 400, 385, run.phone.now, run.phone.now));
     run.tap({pad_button::recentre});
     steps(3);
     // The keys of a hardware keyboard, alone and with a finger.

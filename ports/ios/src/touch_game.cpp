@@ -1247,6 +1247,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const flight_started{front.in_flight() && std::exchange(s.flight_started, false)};
   std::optional<tilt_reading> tilt{held.tilt};
   bool const leaving{front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()};
+  if(leaving) s.steering = {};                                                 // This walk has nothing of the last one's.
   if(tilt && (flight_started || leaving || (s.options.tilt_walk && !s.walking_session))) {
     tilt = tilt_reading{.sensitivity{tilt->sensitivity}, .measured{false}};
   } else if(s.options.tilt_wave || s.options.tilt_shaky) {
@@ -1351,7 +1352,9 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
         s.drag_waiting.up += held.drag.by.up;
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        turned = s.steering.steer(input, game::held_walking_keys(down), by_controller ? std::nullopt : tilt, held.centres, s.game->pilot(), now, looking_around,
+        // A tilt that is on but gives no reading is one not measured, which LEVEL knows from none.
+        auto const walks_by{by_controller ? std::nullopt : tilt || !held.tilts ? tilt : tilt_reading{.measured{false}}};
+        turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around,
                                   {.by{s.drag_waiting}, .held{held.drag.held}, .levels{held.drag.levels}});
         if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }

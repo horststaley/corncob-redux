@@ -68,7 +68,8 @@ struct walking_turned {
   view_drag dragged{};                                                         // How far a finger turned the view, in degrees.
 };
 
-// What fingers ask of the view in a frame: how far to turn it, whether one drags it still, and how often LEVEL was pressed by then.
+// What fingers ask of the view in a frame: how far to turn it, whether one drags it still, and, as a number that has grown since the
+// frame before, that LEVEL was pressed.
 struct walking_drag {
   view_drag by{};
   bool held{false};
@@ -79,15 +80,15 @@ struct walking_drag {
 // tilt turns them. Up and down it moves the view on from where it is; the tilt holds still for as long as the finger drags,
 // and from then on adds only its change since. While a key turns the pilot, and for a moment after, the tilt
 // doesn't. A key that looks up or down moves the view on from where it is, and the tilt then holds it from there,
-// until the next centre, which LEVEL takes too, levels it again. Where no tilt holds the view, LEVEL itself levels one that a
-// finger looked up or down, and leaves one that only keys or a stick moved.
+// until the next centre, or LEVEL, levels it again. Where no tilt is to hold the view, LEVEL levels one that a finger looked up or
+// down, and leaves one that only keys or a stick moved.
 class walking_steering {
 public:
   // Seconds after a turning key is let go before the tilt turns the pilot again.
   static double constexpr rest{0.5};
-  // Steers a frame on foot at now, in seconds, with so many centres taken by then, whether or not the tilt walked meanwhile;
-  // without a tilt, or by one not measured in this frame, by the keys alone. Looking around, as with Ctrl held, the session takes no turn or look from the stick:
-  // the keys then do nothing, and the tilt turns nothing.
+  // Steers a frame on foot at now, in seconds, with so many centres but LEVEL's taken by then, whether or not the tilt walked
+  // meanwhile; without a tilt, or by one not measured in this frame, by the keys alone. Looking around, as with Ctrl held, the
+  // session takes no turn or look from the stick: the keys then do nothing, and the tilt turns nothing.
   walking_turned steer(game::input_state &input, game::walking_keys const &keys, std::optional<tilt_reading> const &reading, unsigned int centres, game::person_state const &pilot, double now,
                        bool looking_around = false, walking_drag const &drag = {});
   // After the session's frame by that input: of what steer returned, what turned the pilot in the seconds it took, walking
@@ -107,8 +108,7 @@ private:
   std::optional<std::pair<double, bool>> before_drag;                          // The degrees raised and moved, as they were before this frame's drag.
   struct by_finger {
     bool looked{false};                                                        // Whether a finger has looked up or down since LEVEL,
-    unsigned int levels{0};                                                    // pressed so often by then;
-    bool early{false};                                                         // and whether that levelled the view before its centre was taken.
+    std::optional<unsigned int> levels{};                                      // pressed so often by then, none before the first frame.
   };
   by_finger finger;
   by_finger finger_next;                                                       // The same once this frame has taken time.

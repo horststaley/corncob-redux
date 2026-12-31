@@ -401,7 +401,6 @@ void phone_app::act_on(pad_tap const tap) {
     break;
   case pad_button::recentre:
     centre.level(system.long_time());
-    ++levels;
     break;
   case pad_button::keyboard:
     system.show_keyboard(!system.typing());
@@ -466,9 +465,10 @@ bool phone_app::advance() {
   held.throttle = slid.throttle;
   held.brakes = slid.brakes;
   held.slid_rudder = slid.rudder;
-  held.drag = {.by{slid.view}, .held{slid.dragging}, .levels{levels}};
+  held.drag = {.by{slid.view}, .held{slid.dragging}, .levels{centre.levelled()}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
+  held.tilts = sensitivity() > 0;
   held.centres = centre.taken();
   if(auto const pressed_now{system.gamepad()}) {
     auto const pressed{gamepad.work(*pressed_now, was_flying, held)};

@@ -35,7 +35,8 @@ struct hands {
   bool missile{false};
   bool brakes{false};
   std::optional<tilt_reading> tilt;                                           // None while the device measures no tilt.
-  unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too.
+  bool tilts{false};                                                           // Whether tilt is on, measured or not.
+  unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too, but for LEVEL's.
   bool keyboard{false};                                                        // A hardware keyboard connected.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
