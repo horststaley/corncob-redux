@@ -12,7 +12,8 @@ double constexpr margin{0.125};
 // What a pixel keeps may lie behind something else drawn there by as much as paint order raises depth, and by single
 // precision's rounding: this much more than both.
 double constexpr behind{1.0 + maximum_order * order_step + 1e-4};
-// The rounding of a plane's depth, worked out in single precision, for each unit of its terms.
+// The rounding of a plane's depth, worked out in single precision from the view's centre in single precision, for each
+// unit of its terms.
 double constexpr plane_rounding{1e-6};
 } // anonymous namespace
 
@@ -27,7 +28,7 @@ void covered_tiles::clear(graphics::clip_rectangle const &view_bounds) {
 void covered_tiles::cover(graphics::perspective_view const &view, std::span<graphics::projected_point const> const corners,
                           std::span<std::array<float, 3> const> const planes, float const anchor) {
   /// A tile counts where every pixel's centre in it lies inside all of the outline's edges, all turning one way, as do
-  /// the fan's triangles: some triangle then fills it, and its depth there is at least the least of their planes'
+  /// the fan's triangles: they then fill it between them, and its depth there is at least the least of their planes'
   std::size_t const count{corners.size()};
   double left{static_cast<double>(bounds.right)};
   double right{static_cast<double>(bounds.left)};
@@ -59,8 +60,9 @@ void covered_tiles::cover(graphics::perspective_view const &view, std::span<grap
   auto last{[](int const start, int const end, int const index){return std::min(start + (index + 1) * tile, end) - 0.5;}};
   int const first_row{std::clamp(static_cast<int>(std::floor((top - bounds.top) / tile)), 0, down)};
   int const last_row{std::clamp(static_cast<int>(std::ceil((bottom - bounds.top) / tile)), 0, down)};
-  double const reach_x{std::max(std::abs(view.centre_x - bounds.left), std::abs(view.centre_x - bounds.right))};
-  double const reach_y{std::max(std::abs(view.centre_y - bounds.top), std::abs(view.centre_y - bounds.bottom))};
+  // How large a pixel's distance from the view's centre, and the centre itself, which is rounded too, are at most.
+  double const reach_x{std::abs(view.centre_x) + std::max(std::abs(view.centre_x - bounds.left), std::abs(view.centre_x - bounds.right))};
+  double const reach_y{std::abs(view.centre_y) + std::max(std::abs(view.centre_y - bounds.top), std::abs(view.centre_y - bounds.bottom))};
   for(int j{first_row}; j < last_row; ++j) {
     double const upper{first(bounds.top, j)};
     double const lower{last(bounds.top, bounds.bottom, j)};

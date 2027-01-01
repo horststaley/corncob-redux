@@ -223,7 +223,7 @@ finding the pixels along every edge, for smooth edges. Over the scripted flight 
 1920x1080 the mall has about 298,000 a frame, falling snow and all, and COBWORKS
 about 340,000 over [its own](../cobworks/README.md#the-scripted-flight). More than half of
 them lie behind a nearer wall, shelf or roof, and are
-[left out](../gpu-renderer/README.md): about 131,000 and 163,000 are drawn.
+[left out](../gpu-renderer/README.md), which leaves about 131,000 and 163,000 to draw.
 
 ## The scripted flight
 

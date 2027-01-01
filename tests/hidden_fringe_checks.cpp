@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "gpu/covered_tiles.h"
 #include "gpu/view_geometry.h"
 #include "graphics/depth_raster.h"
 #include "graphics/view_drawing.h"
@@ -315,6 +316,41 @@ void pass_checks() {
   require(count(true) > 20 && count(true) % 2 == 0, "a wall hides fringes of another pass");
 }
 
+void rounding_checks(chance &random) {
+  /// No tile hides what the shaders, in single precision throughout, may leave at a pixel in it, on faces near where they
+  /// are seen edge-on, whose depth is the small difference of large terms, and in views whose centre single precision rounds
+  double const most{1.0 + gpu::maximum_order * gpu::order_step};
+  unsigned int covered{0};
+  for(unsigned int n{0}; n != 4000; ++n) {
+    int const left{static_cast<int>(random.below(1900))};
+    int const top{static_cast<int>(random.below(2100))};
+    graphics::clip_rectangle const bounds{left, top, left + 9 + static_cast<int>(random.below(160)), top + 9 + static_cast<int>(random.below(60))};
+    perspective_view const view{.bounds{bounds}, .focal_x{75}, .focal_y{75}, .centre_x{random.between(bounds.left, bounds.right)},
+                                .centre_y{random.between(bounds.top, bounds.bottom)}, .rear{n % 2 == 1}, .pixel_scale{1.0}};
+    std::array const corners{graphics::projected_point{static_cast<double>(bounds.left), static_cast<double>(bounds.top), 1}, graphics::projected_point{static_cast<double>(bounds.right), static_cast<double>(bounds.top), 1},
+                             graphics::projected_point{static_cast<double>(bounds.right), static_cast<double>(bounds.bottom), 1}, graphics::projected_point{static_cast<double>(bounds.left), static_cast<double>(bounds.bottom), 1}};
+    // Its depth is next to nothing at some pixel of the view, and grows from there.
+    double const across{n % 3 == 0 ? 0.0 : random.between(-0.02, 0.02)};
+    double const down{random.between(-0.02, 0.02)};
+    double const x{static_cast<double>(bounds.left + static_cast<int>(random.below(static_cast<unsigned int>(bounds.right - bounds.left)))) + 0.5};
+    double const y{static_cast<double>(bounds.top + static_cast<int>(random.below(static_cast<unsigned int>(bounds.bottom - bounds.top)))) + 0.5};
+    std::array const plane{static_cast<float>(random.between(0.0, 0.01) - across * (view.centre_x - x) - down * (view.centre_y - y)), static_cast<float>(across), static_cast<float>(down)};
+    gpu::covered_tiles tiles;
+    tiles.clear(bounds);
+    tiles.cover(view, corners, std::array{plane, plane}, 0);
+    auto const look{tiles.look()};
+    for(int row{bounds.top}; row != bounds.bottom; ++row) {
+      for(int column{bounds.left}; column != bounds.right; ++column) {
+        if(!(*look.at(column, row) > 0)) continue;
+        ++covered;
+        float const depth{plane[0] + plane[1] * (static_cast<float>(view.centre_x) - (static_cast<float>(column) + 0.5f)) + plane[2] * (static_cast<float>(view.centre_y) - (static_cast<float>(row) + 0.5f))};
+        require(!look.hides(column, row, static_cast<float>(depth / most)), "a tile hides more than single precision surely covers");
+      }
+    }
+  }
+  require(covered > 1'000'000, "few tiles were covered");
+}
+
 void slit_checks() {
   /// Outlines that go straight back along themselves at a corner, which polygon_fringe_checks' own rarely do, though they
   /// turn one way at every other: an edge within them is nearest to some pixel, which takes its coverage and depth
@@ -351,6 +387,7 @@ int main() try {
   raised_checks(total);
   order_checks();
   pass_checks();
+  rounding_checks(random);
   slit_checks();
   require(total.kept < total.whole * 3 / 4, "few hidden fringes were left out");
   std::cout << "Of " << total.whole << " fringe pixels, " << total.kept << " kept\n";
