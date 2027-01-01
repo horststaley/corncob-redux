@@ -185,7 +185,7 @@ controls() {
   take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
   take "$1-paused" 300 13 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 \
     --seconds=1200 --no-sound --no-music
-  recorded "$1-paused" 'context scene=menu:menu '
+  (( unhinged )) || recorded "$1-paused" 'context scene=menu:menu '
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
@@ -214,6 +214,7 @@ sliders() {
 walk_by_hand() {
   local name=$1 quarters=$2 meant
   take "$name" 190 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=140 --no-sound --no-music
+  (( unhinged )) && return
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
   (( meant == 18 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 18 stretches went as meant"; failed=1; }
@@ -359,11 +360,6 @@ tap_records() {
     -- --skip-intro
 }
 
-# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
-hinge() {
-  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
-}
-
 # The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
 # that WHERE names: the inner one is more than 1600 pixels across, which the app says may be turned from the body, and
 # the outer one is mounted as the body.
@@ -376,7 +372,8 @@ duo_controls() {
 }
 
 # The Duo's buttons folded, on its outer screen, then unfolded, on its inner one: devicehubctl folds it first, in case
-# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them.
+# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them. Runs not made, as
+# a reboot's hinge could not be put back, have failed already, so nothing more is asked of them.
 duo() {
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
@@ -392,7 +389,6 @@ duo() {
     hinge 0
     return
   fi
-  sleep 3
   # The inner screen, as devicehubctl numbers it: the outer is 1.
   display=3
   duo_controls controls-duo-unfolded 'may be turned from the body'
@@ -403,12 +399,13 @@ duo() {
   for side in right:20:+ left:-20:-; do
     local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
     take "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
+    (( unhinged )) && break
     recorded "$rolling" 'tilt event=centre cause=flight .* quarters=3 x='
     grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
       { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
   done
   display=primary
-  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
+  hinge 0 || (( unhinged )) || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
 }
 
 while IFS=$'\t' read -r -u 3 role udid name; do

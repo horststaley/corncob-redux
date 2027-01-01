@@ -1,10 +1,10 @@
 # The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: making a device ready, a
 # step of which is tried again if it isn't answered; a run of the app, from its launch to its end, and its screenshot; a
 # check the simulator doesn't answer in time, asked again, with longer, before it counts as unanswered; and a simulator
-# that never ends the app, rebooted. A run lost to a slow launch, screenshot or simulator is taken again, as is a shaky
-# hand's flight that a pause kept from being measured. Steps that took long are kept for slow_steps, which lists them.
-# Sourced by simulator-run.sh, by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on a simctl that
-# stalls.
+# that never ends the app, rebooted, its hinge put back. A run lost to a slow launch, screenshot or simulator is taken
+# again, as is a shaky hand's flight that a pause kept from being measured. Steps that took long are kept for slow_steps,
+# which lists them. Sourced by simulator-run.sh, by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on
+# a simctl that stalls.
 #
 # They use simulator-run.sh's app, device, bundle, documents, out, display, crashing and failed.
 
@@ -21,6 +21,8 @@ late=0                                                                # 1 if the
 lost_to=                                                              # What it was lost to: the slow step, and its time, or the pause.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
+hinged=                                                               # The degrees hinge last put the device's hinge at, if it has.
+unhinged=0                                                            # 1 once a reboot's hinge couldn't be put back, until it moves again.
 out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
@@ -64,6 +66,8 @@ ready() {
 # Boots the device with this UDID, called NAME, if it is not already, and installs the app on it.
 use() {
   device=$1
+  hinged=
+  unhinged=0
   within 600 xcrun simctl boot "$device" 2> /dev/null
   (( $? != 142 )) || echo "::warning::Booting $2: simctl boot had not answered in 600 s"
   ready "Booting $2" 600 xcrun simctl bootstatus "$device" -b > /dev/null || return 1
@@ -73,6 +77,15 @@ use() {
   mkdir -p "$documents" || { echo "::error::The app's folder on $2 could not be made"; return 1; }
   # Sessions left by an earlier install are no run's here.
   rm -rf "$documents/telemetry"
+}
+
+# The iPhone Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it,
+# and three seconds for the other screen to come on.
+hinge() {
+  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || return 1
+  hinged=$1
+  unhinged=0
+  sleep 3
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
@@ -134,7 +147,8 @@ kill_app() {
 # timed out. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it
 # is rebooted, once, each step of that timed; a simulator stuck again after that, or one that doesn't shut down or boot
 # again, fails, and its run isn't taken again. The app, and what it has kept, such as the run's session, stay on the
-# simulator through the reboot.
+# simulator through the reboot. An iPhone Duo comes up folded, so its hinge is put back where the runs under way have it.
+# Where that can't be done, it fails, here alone: unhinged says so, and take begins no more of those runs.
 end_app() {
   local name=$1 unbegun=${2:-0} asked=$SECONDS seconds began status spent timed_out=0
   kill -0 "$launched" 2> /dev/null && { (( unbegun )) || app_runs; } || return 1
@@ -187,6 +201,17 @@ end_app() {
     slow+="$name: the simulator stuck, and not booted again"$'\n'
   else
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
+    [[ -n $hinged ]] || return 0
+    began=$SECONDS
+    if hinge "$hinged"; then
+      echo "$name: the rebooted simulator's hinge put back at $hinged degrees in $(( SECONDS - began )) s"
+      took "$name: the hinge put back after the reboot" $(( SECONDS - began )) 10
+    else
+      echo "::error::The simulator stuck on $name was rebooted, but its hinge could not be put back at $hinged degrees, in two tries of 120 s, so the runs left there are not made"
+      unhinged=1
+      failed=1
+      late=0
+    fi
   fi
   return 0
 }
@@ -617,9 +642,15 @@ take_once() {
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
 # job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is
 # a warning, a slow step, and keeps a log, screenshot error and session of its own; a run whose takes or time have run
-# out, or whose take's files can't be kept, fails.
+# out, or whose take's files can't be kept, fails. None is begun while the hinge isn't where it was to be, which end_app
+# has failed.
 take() {
   local name=$1 time=1 began=$SECONDS
+  if (( unhinged )); then
+    ran=
+    echo "$name is not run: the hinge could not be put back at $hinged degrees"
+    return
+  fi
   if (( out_of_time )); then
     ran=
     echo "::error::$name is not run: lost takes have used up their time"
