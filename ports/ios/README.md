@@ -447,9 +447,18 @@ sent either.
   line;
 - the graphics chip falling behind, as `chip`: a wait for it that ran out after
   3 seconds, `state=late`, with which, `buffers`, `screen`, `views`, `readback`
-  or `closing`, and how long it `waited`; and the chip completing something
-  again, `state=back`, with the seconds `after`. In between, the game stands
-  still and shows no frames;
+  or `closing`, and how long it `waited`, or the last three pictures for the
+  screen having ended in an error, with how many were `lost`; and the chip
+  completing something again, or a picture, `state=back`, with the seconds
+  `after`. In between, the game stands still and shows no frames. While pictures
+  are lost, it gives the last again once a second, to see whether that is lost too.
+  Where that lasts 5 seconds, the graphics are set up
+  again, `state=renewed`, at most twice in a play, which `times` counts, the
+  second time, or if there is no GPU renderer to be had, with `processor=1`: the
+  processor draws until the app restarts, whatever the settings say, and they
+  stay as they are. `state=not_renewed` if the way to the screen could not be
+  set up; and `state=failed`, with the `reason`, if the GPU renderer's work ended
+  in an error, as when the system stops it, since when the processor draws too;
 - a crash: the signal, and each frame of the stack with its image, its address
   and where the image was loaded, so that `atos` can name the app's frames
   against the build's dSYM; an Objective-C exception's name; and an error that
@@ -747,7 +756,8 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--save-dir=PATH` | keeps saves and settings there |
 | `--telemetry=on` or `off` | records the session, or doesn't, for this run alone, whatever the setting |
 | `--crash-at=SECONDS` | crashes the app that far in, to check that the session records the crash |
-| `--stall-chip=SECONDS@SECONDS` | keeps the graphics chip from finishing anything for the first, up to 60, from the second on, to check that the game outlasts it |
+| `--stall-chip=SECONDS@SECONDS` | keeps the graphics chip from finishing anything for the first, up to 60, from the second on, to check that the game outlasts it, by a row of waits of 2 seconds, as Metal ends one after 5 on GitHub's Macs |
+| `--stall-in-one` | does so by one wait, to see the system end it, which the app prints |
 
 Files are in the app's Documents folder. [simulator-run.sh](simulator-run.sh)
 is what CI runs in the simulator: free flight in White Sands with each

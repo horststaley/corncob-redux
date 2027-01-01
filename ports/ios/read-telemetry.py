@@ -391,8 +391,17 @@ def summarise(session):
     memory = session.kind("memory")
     print(f"  {len(memory)} memory warnings" + (f", the last with {memory[-1][1].get('available_mb')} MB left" if memory else ""))
     for seconds, fields in session.kind("chip"):
-        if fields.get("state") == "late":
+        if fields.get("state") == "late" and "lost" in fields:
+            print(f"  {seconds:9.1f} s  the graphics chip fell behind: the last {fields['lost']} pictures for the screen ended in an error")
+        elif fields.get("state") == "failed":
+            print(f"  {seconds:9.1f} s  the graphics chip failed to draw, so the processor drew from then on: {fields.get('reason')}")
+        elif fields.get("state") == "late":
             print(f"  {seconds:9.1f} s  the graphics chip fell behind: the wait for {fields.get('wait')} ran out after {fields.get('waited')} s")
+        elif fields.get("state") == "renewed":
+            drawn = ", with the processor drawing from then on" if fields.get("processor") == "1" else ""
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, so the graphics were set up again{drawn}")
+        elif fields.get("state") == "not_renewed":
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, and the graphics could not be set up again")
         else:
             print(f"  {seconds:9.1f} s  the graphics chip came back, {fields.get('after')} s after that")
     states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]

@@ -104,6 +104,14 @@ public:
   // watch limits its waits for them, and must outlive the game; without one they have no limit.
   touch_game(launch_options options, std::filesystem::path const &documents, void *device, void *queue, metal::chip_watch *watch);
   ~touch_game();
+  // Goes on with a new queue and a GPU renderer made with it, the old one left as it is, never freed, as the chip may still
+  // use what it has. With on_processor, or if none can be made, the processor draws for as long as the game runs, whatever
+  // the settings say, which stay as they are. Whether it does now and didn't before. The watch must be new by then too.
+  bool renew_graphics(void *queue, bool on_processor);
+  // Whether the processor draws for as long as the game runs, whatever the settings say.
+  bool without_gpu() const;
+  // Why the GPU renderer failed as it drew, since when the processor draws; told once, and empty if it didn't.
+  std::string take_gpu_failure();
   touch_game(touch_game const &) = delete;
   touch_game &operator=(touch_game const &) = delete;
 

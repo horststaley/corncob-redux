@@ -159,6 +159,23 @@ outlasted() {
     || { echo "::error::The flight of $1 did not stand still while the graphics chip was behind and go on after"; failed=1; }
 }
 
+# Whether the session of a run, stuck for long enough to have its graphics set up again twice, had them so, stood still
+# whenever the graphics chip was behind, and flew on after, drawn by the processor only since the second time, and shown: a
+# second's frames lines tell only of those that reached the screen.
+renewed() {
+  awk '
+    $2 == "chip" && $3 == "state=late" { late = 1; next }
+    $2 == "chip" && $3 == "state=back" { late = 0; next }
+    $2 == "chip" && $3 == "state=renewed" { late = 0; renewals++; if($4 != "times=" renewals) wrong++; next }
+    $2 == "flight" && late { wrong++ }
+    $2 == "flight" && renewals == 2 { after++ }
+    $2 == "frames" && renewals == 2 && /=white_sands:flying:[a-z]+:cpu$/ { shown++ }
+    $2 == "context" && /=white_sands:flying/ && / drawing=cpu/ && renewals < 2 { wrong++ }
+    $2 == "context" && / drawing=cpu/ && / renderer=gpu/ && renewals == 2 { fell++ }
+    END { exit !(renewals == 2 && !wrong && after >= 3 && shown >= 3 && fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    || { echo "::error::The flight of $1 did not have its graphics set up again twice and go on, drawn by the processor"; failed=1; }
+}
+
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
 # open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
 # free flight starts without it, once Enter has put away the first radio message.
@@ -530,14 +547,26 @@ PYTHON
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
     # The graphics chip kept from finishing anything for 6 seconds in flight: a wait runs out, and the flight goes on after.
-    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --seconds=35 \
+    # In one wait, which a Mac's Metal ends itself after 5, with an error, and x86Sim doesn't.
+    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --stall-in-one --seconds=35 \
       --no-sound --no-music
     grep -q '^Stalling the graphics chip, as --stall-chip asks' "$out/stalled.log" || { echo "::error::The graphics chip was not stalled"; failed=1; }
+    grep "^The graphics chip's stall ended" "$out/stalled.log" || { echo "::error::The stall of the graphics chip did not end"; failed=1; }
     read_session stalled
     recorded stalled 'chip state=late wait=(buffers|screen) waited=3\.'
     recorded stalled 'chip state=back after=[0-9.]+$'
     recorded stalled 'end$'
     outlasted stalled
+    # Kept so for 28 seconds, each new queue too: the graphics are set up again after about 8 and 16, the second time with
+    # the processor drawing, and the flight goes on. The other 12 are for a slow simulator, whose new renderer takes a
+    # while to draw enough frames for one to wait. Its frame times are kept, to tell what the first after a stall wait for.
+    take stuck 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=28@12 \
+      --frame-times=stuck.log --seconds=55 --no-sound --no-music
+    fetch stuck stuck.log stuck-frame-times.log
+    read_session stuck
+    recorded stuck 'chip state=renewed times=2 processor=1$'
+    recorded stuck 'end$'
+    renewed stuck
   fi
   if part menus; then
     tap_menus tapped-menus

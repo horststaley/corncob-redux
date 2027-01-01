@@ -25,6 +25,13 @@ std::string_view constexpr sensitivity_setting{"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 std::string_view constexpr telemetry_setting{"telemetry"};
 
+// How long the graphics chip may be stuck before the graphics are set up again, the most of it that one frame counts for,
+// as the app may have been away since the last, and how often in a play: what is set up again is never freed.
+double constexpr stuck_limit{5};
+double constexpr longest_step{0.1};
+unsigned int constexpr most_renewals{2};
+char constexpr simpler_looks[]{"GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART"};
+
 std::string names_of(std::vector<pad_tap> const &taps) {
   std::string names;
   for(auto const tap : taps) names += (names.empty() ? "" : ",") + std::string{pad_name(tap)};
@@ -164,6 +171,34 @@ void phone_app::note_chip() {
   for(auto const &note : chip->take_notes()) {
     if(recorded) recorded->write("chip", note);
   }
+}
+
+void phone_app::outlast_chip() {
+  /// Counts how long the chip has been stuck, and after a while sets the graphics up again, the last time without the GPU
+  /// renderer, in case it was what the chip was stuck on
+  double const now{system.time()};
+  if(stuck_at > 0) stuck_for += std::clamp(now - stuck_at, 0.0, longest_step);
+  stuck_at = now;
+  if(stuck_for < stuck_limit) return;
+  stuck_for = 0;
+  if(renewals == most_renewals) {
+    if(!std::exchange(given_up, true)) system.announce("STILL NO PICTURE: TRY RESTARTING THE GAME", 10);
+    return;
+  }
+  bool const last{++renewals == most_renewals};
+  void *const queue{system.renew_graphics()};
+  if(!queue) {
+    if(recorded) recorded->line("chip", "state=not_renewed times={}", renewals);
+    return;
+  }
+  // What the old queue was given may never complete, or late, and counts for the old watch alone.
+  *chip = metal::chip_watch{};
+  stuck_at = 0;
+  bool const changed{game->renew_graphics(queue, last)};
+  if(recorded) recorded->line("chip", "state=renewed times={} processor={:d}", renewals, game->without_gpu());
+  if(changed) system.announce(simpler_looks, 5);
+  // A stall that is still to go on is the chip's, not only the old queue's. Setting up has taken some of its time.
+  if(double const left{stalled_until - system.time()}; left > 0) system.stall_gpu(left, options.stall_in_one);
 }
 
 void phone_app::end_session() {
@@ -445,7 +480,15 @@ bool phone_app::advance() {
   // While the graphics chip is behind, none can be: the game's time stands still, so that nothing flies unseen.
   bool const behind{chip && chip->behind(system.long_time())};
   note_chip();
-  if(behind) return false;
+  if(behind) {
+    if(chip->tries(system.long_time())) {
+      system.present(given, given_area);
+      unseen();
+    }
+    outlast_chip();
+    return false;
+  }
+  stuck_at = stuck_for = 0;
   for(auto const tap : buttons.take_taps()) act_on(tap);
   hands held;
   held.touched = buttons.held_controls();
@@ -472,9 +515,9 @@ bool phone_app::advance() {
     volatile int *const nowhere{nullptr};
     *nowhere = 1;
   }
-  if(options.stall_at >= 0 && !stalled && now - started >= options.stall_at) {
-    stalled = true;
-    system.stall_gpu(options.stall_for);
+  if(options.stall_at >= 0 && stalled_until == 0 && now - started >= options.stall_at) {
+    stalled_until = now + options.stall_for;
+    system.stall_gpu(options.stall_for, options.stall_in_one);
   }
   auto const screen{system.screen()};
   game->set_menu_screen(fill_screen(screen.width, screen.height, screen.reach));
@@ -486,6 +529,11 @@ bool phone_app::advance() {
     if(missed) std::cout << "Could not capture " << options.capture << ": the run ended first" << std::endl;
     finish(missed ? EXIT_FAILURE : EXIT_SUCCESS);
     return false;
+  }
+  // Its work ended in an error, as when the system stops it: the processor draws from here on.
+  if(std::string const failure{game->take_gpu_failure()}; !failure.empty()) {
+    if(recorded) recorded->line("chip", "state=failed reason={}", telemetry::brief(failure));
+    system.announce(simpler_looks, 5);
   }
   centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}}, read_at);
   was_flying = shown.flying;
@@ -504,11 +552,11 @@ bool phone_app::advance() {
   buttons.read(shown.readings);
   system.draw_pad();
   auto const area{frame_pixels()};
+  given = shown;
+  given_area = area;
   bool const seen{system.present(shown, area)};
   if(!seen) {
-    game->drop_frame_timing();
-    game->menu_unseen();
-    buttons.unseen();
+    unseen();
   } else {
     game->frame_seen(system.time());
     buttons.seen(system.time());
@@ -526,6 +574,13 @@ bool phone_app::advance() {
     if(options.seconds <= 0 || !written) finish(written ? EXIT_SUCCESS : EXIT_FAILURE);
   }
   return seen;
+}
+
+void phone_app::unseen() {
+  /// The frame last made never reached the screen, so nothing on it can be meant
+  game->drop_frame_timing();
+  game->menu_unseen();
+  buttons.unseen();
 }
 
 bool phone_app::write_capture() {
