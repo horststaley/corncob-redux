@@ -478,7 +478,8 @@ The `workspace image / build and try` job builds the image on a plain Ubuntu,
 then runs [check-workspace.sh](loop/check-workspace.sh) in it with no network:
 the Release build, every test, a flight, a picture and the three ROMs. It runs
 when what the image is made from changes, and every Monday, so that a download
-that has gone is noticed.
+that has gone is noticed. A quicker job checks, whenever `CMakeLists.txt`
+changes, that the image still has the sources it names.
 
 ## Credits and licence
 
