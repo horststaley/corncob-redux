@@ -71,6 +71,7 @@ add_library(corncob_android SHARED
   "${shared}/walking_tilt.cpp"
   "${shared}/walking_tilt.h"
   "${shared}/weapon_outline.cpp"
+  "${shared}/round_buttons.h"
   "${shared}/weapon_outline.h"
   "${PROJECT_SOURCE_DIR}/src/metal/chip_watch.cpp"
   "${PROJECT_SOURCE_DIR}/src/metal/chip_watch.h"

@@ -29,6 +29,7 @@ tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation con
 void tilt_centre::level(double const now) {
   due = cause::level;
   last_used = now;
+  ++levels;
 }
 
 void tilt_centre::shown(tilt_moment const &moment, double const now) {
@@ -53,6 +54,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   if(moment.flying) last_used = now;
   only_radio = moment.flying || (only_radio && moment.radio);
   flying = moment.flying;
+  aboard = moment.aboard;
 }
 
 bool tilt_centre::stale(double const now) const {
@@ -102,6 +104,40 @@ void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, doubl
   reading.kept = swing.swung;
 }
 
+void tilt_centre::settle(tilt_reading &reading, bool const fresh, double const now) {
+  /// Only on foot, and not while paused, when the device may be anywhere; and only by samples not seen before, as a sensor that
+  /// has stopped says nothing of the hold
+  double const pitch{reading.deflection.pitch};
+  if(!flying || aboard) {
+    settling_since.reset();
+  } else if(!looks && fresh) {
+    if(!settling_since || now - settling.back().at > settling_gap) {
+      settling_since = now;
+      settling.clear();
+    }
+    settling.push_back({now, pitch});
+    while(now - settling.front().at > settles_over) settling.pop_front();
+    if(double const since{now - *settling_since}; since >= (middle ? settles_over : settles_by) && settling.size() >= 3 && now - settling.front().at >= settles_over * 0.8) {
+      std::vector<double> held;
+      for(auto const &each : settling) held.push_back(each.pitch);
+      std::ranges::sort(held);
+      double const median{held[held.size() / 2]};
+      // The first is taken as it is, and another only from a steady hold.
+      if(!middle || std::max(held.back() - median, median - held.front()) * degrees <= look_zone) {
+        middle = median;
+        settling_since = now;
+        notes.push_back(std::format("event=middle pitch={:.1f}", median * degrees));
+      }
+    }
+    if(middle && std::abs(pitch - *middle) * degrees <= look_zone) {
+      looks = true;
+      settling = {};
+    }
+  }
+  reading.middle = middle.value_or(0);
+  reading.looks = looks;
+}
+
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   quarters = screen.quarters;
   if(*due == cause::level) {
@@ -111,8 +147,12 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   start_afresh();
+  settling_since.reset();
+  settling.clear();
+  looks = *due == cause::level;
+  middle = looks ? std::optional{0.0} : std::nullopt;
   taken_for = *due;
-  ++centres;
+  if(taken_for != cause::level) ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
 }
@@ -189,6 +229,7 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
   // The swing goes on through a short such time, by the rates at its ends.
   walk(reading, *sample, between, now);
+  settle(reading, between > 0, now);
   return reading;
 }
 

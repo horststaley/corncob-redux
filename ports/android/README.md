@@ -54,7 +54,7 @@ and what a game controller's buttons do are the iPhone's: see
   from flight, and leads from a page of the menu to the one before it. It never
   leaves the game. For that, go to the home screen, or choose to quit in the
   menu.
-- The back gesture isn't taken from the sliders and buttons at the screen's
+- The back gesture isn't taken from the sliders, stick and buttons at the screen's
   edges, as far as Android lets an app ask for that.
 - The system's bars are hidden: swipe from an edge to see them.
 - The buttons stay clear of camera holes, round corners and the edges that
@@ -103,7 +103,7 @@ session's record of a crash names the library by its build ID.
 What is plain C++ is checked by the desktop build's tests: `android_parts`,
 `android_facts` and `android_fingers` for Android's own parts, and those that
 begin with `ios_` for what the phones share. `android_fingers`, which plays the
-whole game, isn't run on Windows.
+whole game and goes through the menus' pages by finger, isn't run on Windows.
 
 [emulator-test.py](emulator-test.py) plays the app itself on an emulated phone,
 by Android's own touches, keys, sensors and Home button, and checks what it did

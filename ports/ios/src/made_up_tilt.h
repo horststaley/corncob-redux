@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "game/preferences.h"
 #include "maths/fixed.h"
 #include "platform/key_codes.h"
 #include "tilt.h"
@@ -44,7 +45,7 @@ struct shaky_hand {
 // the pilot is first seen walking, it is level, turns the pilot left, then right, resting a few degrees to that side after each, which
 // turns nothing, looks up, then down, coming back level after each, turns round to the right with the screen, as in a chair,
 // then left as far, which turns nothing either, pushes the right side of the screen away and holds it, then the left, and,
-// held level, holds the keys that turn right, then left as far, and the pad's buttons to strafe left, then right: so
+// held level, holds the keys that turn right, then left as far, and pushes the pad's stick to strafe left, then right: so
 // level walks straight only if left and right are measured from true level, and looks level only if stepping out took the
 // centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
 struct walking_stretch {
@@ -55,7 +56,7 @@ struct walking_stretch {
   double roll;                                                                 // The hold, in degrees, as held_at takes it.
   double back;
   meant what;
-  char const *button{nullptr};                                                 // The pad's button held, by its label.
+  std::optional<game::control_id> pushed{};                                    // The way the pad's stick is pushed.
   double round{0};                                                             // How fast the hold turns to the right about the vertical,
                                                                                // in degrees a second.
   int key{platform::key::unbound};                                             // The keyboard's key held, as the bindings know it.
@@ -75,18 +76,18 @@ inline constexpr walking_stretch walking_stretches[]{
   {"level after looking up", 30, 36, 0, 10, walking_stretch::meant::level},
   {"look down", 36, 41, 0, 25, walking_stretch::meant::down},
   {"level after looking down", 41, 47, 0, 10, walking_stretch::meant::level},
-  {"turn round to the right", 47, 51, 0, 10, walking_stretch::meant::level, nullptr, 22.5},
-  {"turn round to the left", 51, 55, 0, 10, walking_stretch::meant::level, nullptr, -22.5},
-  {"right side pushed away", 55, 60, 0, 10, walking_stretch::meant::right, nullptr, 0, platform::key::unbound, 25},
-  {"left side pushed away", 60, 65, 0, 10, walking_stretch::meant::left, nullptr, 0, platform::key::unbound, -25},
-  {"right by key", 65, 68, 0, 10, walking_stretch::meant::right, nullptr, 0, platform::key::right},
-  {"left by key", 68, 71, 0, 10, walking_stretch::meant::left, nullptr, 0, platform::key::left},
+  {"turn round to the right", 47, 51, 0, 10, walking_stretch::meant::level, std::nullopt, 22.5},
+  {"turn round to the left", 51, 55, 0, 10, walking_stretch::meant::level, std::nullopt, -22.5},
+  {"right side pushed away", 55, 60, 0, 10, walking_stretch::meant::right, std::nullopt, 0, platform::key::unbound, 25},
+  {"left side pushed away", 60, 65, 0, 10, walking_stretch::meant::left, std::nullopt, 0, platform::key::unbound, -25},
+  {"right by key", 65, 68, 0, 10, walking_stretch::meant::right, std::nullopt, 0, platform::key::right},
+  {"left by key", 68, 71, 0, 10, walking_stretch::meant::left, std::nullopt, 0, platform::key::left},
   // The pilot faces so that this goes past the aircraft and on, by more than the 40 metres after which nearing it boards it.
-  {"strafe left", 71, 75, 0, 10, walking_stretch::meant::strafe_left, "\u25C0"},
+  {"strafe left", 71, 75, 0, 10, walking_stretch::meant::strafe_left, game::control_id::strafe_left},
   // Shorter, to stop more than the 20 metres short of the aircraft at which the pilot climbs in.
-  {"strafe right", 75, 77, 0, 10, walking_stretch::meant::strafe_right, "\u25B6"},
+  {"strafe right", 75, 77, 0, 10, walking_stretch::meant::strafe_right, game::control_id::strafe_right},
   {"level after strafing", 77, 81, 0, 10, walking_stretch::meant::level},
-  {"climb in", 81, 86, 0, 45, walking_stretch::meant::climb_in, "\u25B6"},
+  {"climb in", 81, 86, 0, 45, walking_stretch::meant::climb_in, game::control_id::strafe_right},
 };
 
 // The walking hand's gravity, seconds after walking began: negative before it has, and level after the last stretch.

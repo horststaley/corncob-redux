@@ -251,6 +251,15 @@ def summarise(session):
         moved = [far for far in furthest if far > 0]
         print(f"  rudder slid {len(moved)} times, {sum(moved) / max(len(moved), 1):.0%} of the way over at a time, at full "
               f"{sum(far >= 0.99 for far in moved)} times; touched {len(turns)} times, {sum(number(fields.get('held')) for fields in turns):.1f} s in all")
+    # Since GEN-285 a thumb stick walks, and a finger on the picture turns the view.
+    pushes = slides["stick"]
+    if pushes:
+        print(f"  stick held {len(pushes)} times, {sum(number(fields.get('held')) for fields in pushes):.1f} s in all: "
+              + ", ".join(f"{way} {sum(number(fields.get(way)) for fields in pushes):.1f} s" for way in ("forward", "back", "left", "right")))
+    drags = slides["drag"]
+    if drags:
+        print(f"  the picture dragged {len(drags)} times, {sum(number(fields.get('held')) for fields in drags):.1f} s in all, by "
+              + ", ".join(f"{sum(number(fields.get(way)) for fields in drags):.0f} degrees {way}" for way in ("left", "right", "up", "down")))
     print("  never used: " + (", ".join(name for name in every if name not in presses and not slides[name]) or "none"))
     if popped:
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
@@ -295,13 +304,17 @@ def summarise(session):
     walks = collections.defaultdict(list)
     for _, fields in session.kind("walk"):
         walks[fields.get("source", "?")].append(fields)
-    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel or swing included.
+    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel or swing included; since GEN-285 a finger's
+    # drag too, with how far.
     turners = collections.Counter(fields["by"] for samples in walks.values() for fields in samples if "by" in fields)
     if turners:
         print("  turned on foot, in seconds sampled: " + ", ".join(f"by {by.replace('+', ' and ')} {count}" for by, count in sorted(turners.items())))
+    drags = [(number(fields.get("drag_turn")), number(fields.get("drag_look"))) for samples in walks.values() for fields in samples if "drag_turn" in fields]
+    if drags:
+        print(f"    a finger's drags turned the pilot {sum(abs(turn) for turn, _ in drags):.0f} degrees and the view {sum(abs(look) for _, look in drags):.0f} up and down")
     for source, samples in walks.items():
         if source == "none":
-            continue  # A key alone, with no tilt to sum up.
+            continue  # A key or a finger alone, with no tilt to sum up.
         turns = [number(sample.get("turn")) for sample in samples]
         looks = [number(sample.get("look")) for sample in samples]
         print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "
@@ -391,8 +404,17 @@ def summarise(session):
     memory = session.kind("memory")
     print(f"  {len(memory)} memory warnings" + (f", the last with {memory[-1][1].get('available_mb')} MB left" if memory else ""))
     for seconds, fields in session.kind("chip"):
-        if fields.get("state") == "late":
+        if fields.get("state") == "late" and "lost" in fields:
+            print(f"  {seconds:9.1f} s  the graphics chip fell behind: the last {fields['lost']} pictures for the screen ended in an error")
+        elif fields.get("state") == "failed":
+            print(f"  {seconds:9.1f} s  the graphics chip failed to draw, so the processor drew from then on: {fields.get('reason')}")
+        elif fields.get("state") == "late":
             print(f"  {seconds:9.1f} s  the graphics chip fell behind: the wait for {fields.get('wait')} ran out after {fields.get('waited')} s")
+        elif fields.get("state") == "renewed":
+            drawn = ", with the processor drawing from then on" if fields.get("processor") == "1" else ""
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, so the graphics were set up again{drawn}")
+        elif fields.get("state") == "not_renewed":
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, and the graphics could not be set up again")
         else:
             print(f"  {seconds:9.1f} s  the graphics chip came back, {fields.get('after')} s after that")
     states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]

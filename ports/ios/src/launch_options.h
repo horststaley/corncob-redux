@@ -53,12 +53,14 @@ struct launch_options {
   bool no_controls{false};                                                     // No on-screen buttons, for stills of the game alone.
   bool show_more{false};                                                       // The buttons' pop-out open from the start, for stills of it.
   bool tell_taps{false};                                                       // Prints what there is to tap, and where, each time it changes.
-  slides_shown slides{slides_shown::none};                                     // The flight sliders held so from the start, for stills of them.
+  slides_shown slides{slides_shown::none};                                     // The flight sliders held so from the start, for stills of them; on foot the stick,
+                                                                               // with every action's button.
   std::optional<std::filesystem::path> save_directory;
   std::optional<bool> telemetry;                                               // Whether to record the session, this run only, whatever the setting.
   double crash_at{-1};                                                         // Seconds after which the app crashes, to check the crash is recorded.
   double stall_at{-1};                                                         // Seconds after which the graphics chip is kept from finishing anything,
   double stall_for{0};                                                         // and for how many, to check that the game outlasts it.
+  bool stall_in_one{false};                                                    // By one long wait, which the system may end, not many short ones.
 };
 
 // The options from the arguments after the program's name; throws std::invalid_argument saying what is wrong.

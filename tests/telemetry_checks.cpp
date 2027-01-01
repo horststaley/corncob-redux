@@ -104,6 +104,9 @@ void recorder_checks(fs::path const &root) {
     // And since GEN-237, by a key while the tilt rests, and with tilt off.
     session.line("walk", "source=tilt roll=8.0 pitch=0.5 turn=18.7 look=0.0 swivel=0.0 swivel_turn=0.0 by=key");
     session.line("walk", "source=none by=key");
+    // Since GEN-285, by a finger's drag, with how far.
+    session.line("walk", "source=none drag_turn=67.5 drag_look=-10.0 by=drag");
+    session.line("walk", "source=tilt roll=4.0 pitch=0.5 tilt=4.0 lean=4.0 turn=14.0 look=0.0 drag_turn=-20.0 drag_look=0.0 by=drag+tilt");
     // Each time the tilt starts or stops turning the pilot, or turns them to the other side.
     session.write("turn", "side=right rate=9.1 lean=3.0 swing=-12.0 peak=0.0");
     session.write("turn", "side=none rate=0.0 lean=0.5 swing=-4.0 peak=51.9");
@@ -138,6 +141,9 @@ void recorder_checks(fs::path const &root) {
     session.write("slide", "control=throttle from=20 to=20 held=0.300");
     session.write("slide", "control=rudder left=0.00 right=0.50 held=0.400");
     session.write("slide", "control=rudder left=0.00 right=0.00 held=0.500");
+    session.write("slide", "control=stick forward=1.50 back=0.00 left=0.25 right=0.00 held=2.000");
+    session.write("slide", "control=stick forward=0.50 back=0.00 left=0.00 right=0.00 held=0.500");
+    session.write("slide", "control=drag left=20 right=68 up=0 down=10 held=1.500");
     session.frame(0.080, 0.030, 1.0 / 60);
     session.flush();
     auto const flushed{read(file)};

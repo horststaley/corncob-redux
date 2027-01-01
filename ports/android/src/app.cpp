@@ -422,6 +422,7 @@ public:
       if(pad.throttle_shown()) controls.push_back(flying->throttle);
       if(pad.rudder_shown()) controls.push_back(flying->rudder);
     }
+    if(pad.stick_shown()) controls.push_back(pad.walking()->stick_reach);
     std::vector<jint> edges;
     for(auto const &[left, top, width, height] : gesture_exclusions(controls, shape)) {
       for(double const edge : {left, top, left + width, top + height}) edges.push_back(static_cast<jint>(std::lround(edge * shape.scale)));

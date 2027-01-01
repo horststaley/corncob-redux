@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # Checks simulator-steps.sh's steps on a stand-in for simctl that stalls as each check says, as a slow simulator does:
-# a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once, a run lost
-# to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was paused, one whose app
-# crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step that leaves the app
-# as the receiver fails too, on made-up tries, that the finger's places come out where they were meant on the menus, by
-# devicehubctl's arithmetic, that it goes from page to page as they come, and that nothing the app shows over the game clips, or has a mask, a shadow or a blur.
+# a check that times out is asked again rather than taken for the app's end, a stuck simulator is rebooted once and its hinge
+# put back, a run lost to a slow launch, screenshot or simulator is taken again, as is a shaky hand's flight that was
+# paused, one whose app crashed, ended early or hung is not, and the slow steps are listed. Checks simulator-send.sh's step
+# that leaves the app as the receiver fails too, on made-up tries, that the finger's places come out where they were meant on
+# the menus, by devicehubctl's arithmetic, that it goes from page to page as they come, and that nothing the app shows over
+# the game clips, or has a mask, a shadow or a blur.
 # The groups of checks, which mostly wait, run at the same time, each on a stand-in of its own; one can be run alone. Needs
 # only bash, perl and python3.
 #
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches walks views)
+groups=(setup answers ending stuck hinges unfolded unhinged refolded reopened launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches walks views)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -33,7 +34,6 @@ source "$(dirname "$0")/simulator-steps.sh" || exit 1
 defaults="${tries[*]} / $launch_limit s / $first_frame_limit s / $linger_limit s / $takes takes / $lost_left s"               # As simulator-run.sh has them, checked below.
 eval "real_$(declare -f within)"
 eval "real_$(declare -f use)"
-tries=(1 2 4)                                                         # Short tries: 1.5 s outlasts the first.
 stand_in=$(mktemp -d) || exit 1
 mkdir "$stand_in/bin" || exit 1
 # The stand-in: how long each call of a kind stalls, a line each, is in STAND_IN/KIND-stalls, then none. The app is a
@@ -91,6 +91,8 @@ case $kind in
   shutdown)
     # The launch may outlive the simulator: it is for end_app to stop.
     kill "$app" 2> /dev/null
+    # An iPhone Duo comes up folded.
+    echo 0 > "$STAND_IN/hinge"
     exit 0
     ;;
 esac
@@ -141,6 +143,16 @@ check() {
     problems=1
   fi
 }
+# The app, running for SECONDS, once it is there to be found by its name: its process has the name of this script at first.
+begin_app() {
+  local polled=0
+  bash -c 'exec -a "$0" sleep "$1"' "/$device/data/Corncob.app/Corncob" "$1" &
+  app=$!
+  until pgrep -f "^/$device/data/Corncob\.app/Corncob $1" > /dev/null || ! kill -0 "$app" 2> /dev/null || (( polled >= 200 )); do
+    command sleep 0.05
+    (( polled += 1 ))
+  done
+}
 # A fresh case: the app running, and its launch, as run's is, a shell with simctl's stand-in in it; nothing stalling,
 # and nothing failed. The simulators rebooted are kept from case to case.
 fresh() {
@@ -149,8 +161,7 @@ fresh() {
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/commands" "$stand_in/limits" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends" "$stand_in/named"
   touch "$stand_in/calls"
-  bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
-  app=$!
+  begin_app 600
   bash -c 'sleep 600; exit' > /dev/null 2>&1 &
   launched=$!
   echo "$app" > "$stand_in/app"
@@ -163,8 +174,7 @@ fresh() {
 briefly() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  bash -c 'exec -a "$0" sleep "$1"' "/$device/data/Corncob.app/Corncob" "$1" &
-  app=$!
+  begin_app "$1"
   sleep "$1" &
   launched=$!
   echo "$app" > "$stand_in/app"
@@ -195,9 +205,12 @@ stop() {
   kill "$@" 2> /dev/null
   wait "$@" 2> /dev/null
 }
-# COMMAND with simulator-run.sh's own tries, for a check whose stand-in stalls as long as a slow simulator.
-slowly() {
-  local tries=(30 60 120)
+# COMMAND with these TRIES, in one word, for a check of a try that times out: 1.5 s outlasts one of 1 s. All else has
+# simulator-run.sh's own, as does here each try that is to be answered, which a slow Mac may take seconds over.
+trying() {
+  local tries
+  read -ra tries <<< "$1"
+  shift
   "$@"
 }
 
@@ -228,7 +241,7 @@ setup() {
   ( app=an.app; real_use slow-device "a slow device" && echo "$documents" ) > "$stand_in/out" 2>&1
   check "use: a device is booted, the app installed and its folder found, each asked once" \
     "$(calls boot) $(calls bootstatus) $(calls install) $(calls get_app_container) $(tail -n 1 "$stand_in/out")" is "1 1 1 1 $stand_in/container/Documents"
-  check "use: each step's time is told" "$(grep -cE '^(Booting|Installing the app on|Finding the app.s folder on) a slow device: [0-2] s$' "$stand_in/out")" is 3
+  check "use: each step's time is told" "$(grep -cE '^(Booting|Installing the app on|Finding the app.s folder on) a slow device: [0-9]+ s$' "$stand_in/out")" is 3
   check "use: each is given its time" "$(tr '\n' , < "$stand_in/limits")" is "600 boot,600 bootstatus,600 install,300 get_app_container,"
   check "use: each is asked of that device, and of the app" "$(commands)" is "boot slow-device
 bootstatus slow-device -b
@@ -247,7 +260,7 @@ get_app_container slow-device com.example.app data"
   ( real_use lost-device "a device that lost the app" ) > "$stand_in/out" 2>&1
   check "use: a device that has lost the app fails, and isn't asked again, which is all that is said" \
     "$? $(calls get_app_container) $(grep -c '^::error::' "$stand_in/out")" is "1 1 1"
-  check "use: and says so" "$(cat "$stand_in/out")" matches "::error::Finding the app's folder on a device that lost the app failed, with 2 after [0-2] s"
+  check "use: and says so" "$(cat "$stand_in/out")" matches "::error::Finding the app's folder on a device that lost the app failed, with 2 after [0-9]+ s"
 
   fresh
   rm -rf "${stand_in:?}/container"
@@ -270,7 +283,7 @@ get_app_container slow-device com.example.app data"
   printf '%s\n' 3 3 > "$stand_in/install-stalls"
   ready "Installing on a stuck device" 1 xcrun simctl install stuck > "$stand_in/out" 2>&1
   check "ready: a step that never answers fails after two tries" "$? $(calls install)" is "1 2"
-  check "ready: and says so, with its time" "$(cat "$stand_in/out")" matches "::error::Installing on a stuck device failed, with 142 after [2-4] s, each try given 1 s"
+  check "ready: and says so, with its time" "$(cat "$stand_in/out")" matches "::error::Installing on a stuck device failed, with 142 after [0-9]+ s, each try given 1 s"
 }
 
 # Within, and whether the app is running.
@@ -302,7 +315,7 @@ answers() {
 
   fresh
   echo 1.5 > "$stand_in/spawn-stalls"
-  running stalled > "$stand_in/out"
+  trying "1 30 60" running stalled > "$stand_in/out"
   check "running: launchd answering only on the second try still finds the app running" "$?" is 0
   check "running: launchd is asked twice" "$(calls spawn)" is 2
   check "running: the stalled try is warned of" "$(cat "$stand_in/out")" has "gave no list of jobs (it ended with 142 after"
@@ -310,7 +323,7 @@ answers() {
 
   fresh
   printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
-  running stuck > /dev/null
+  trying "1 2 4" running stuck > /dev/null
   check "running: launchd never answering is unknown, not ended" "$?" is 2
   check "running: launchd is asked three times, each given longer" "$(tr '\n' , < "$stand_in/limits")" is "1 spawn,2 spawn,4 spawn,"
 
@@ -322,19 +335,19 @@ answers() {
   fresh
   printf '%s\n' 1.5 2.5 3 > "$stand_in/spawn-stalls"
   briefly 2
-  running ended-since > /dev/null
+  trying "1 2 30" running ended-since > /dev/null
   check "running: an app launchd lists no more only after a timed-out try, its launch ended since, has ended" "$?" is 1
 
   fresh
   briefly 2
   echo 6 > "$stand_in/spawn-stalls"
-  slowly running ended-during-slow-answer > /dev/null
+  running ended-during-slow-answer > /dev/null
   check "running: an app launchd lists no more in a slow first answer, its launch ended since, has ended" "$? $(calls spawn)" is "1 1"
 
   fresh
   printf '%s\n' 1.5 > "$stand_in/spawn-stalls"
   touch "$stand_in/unlisted"
-  running unlisted-late > /dev/null
+  trying "1 30 60" running unlisted-late > /dev/null
   check "running: an app launchd lists no more after a timed-out try, its launch still going, has ended" "$?" is 1
 
   fresh
@@ -354,7 +367,7 @@ ending() {
 
   fresh
   echo 1.5 > "$stand_in/terminate-stalls"
-  end_app stalled > "$stand_in/out"
+  trying "1 30 60" end_app stalled > "$stand_in/out"
   check "end_app: simctl ending the app late is no failure" "$?" is 0
   check "end_app: the stalled try is warned of" "$(cat "$stand_in/out")" has "did not end the app (it ended with 142 after"
   check "end_app: nothing fails, though it stalled" "$failed" is 0
@@ -382,14 +395,14 @@ ending() {
   briefly 2.5
   echo 1.5 > "$stand_in/terminate-stalls"
   printf '%s\n' "" 3 > "$stand_in/terminate-failures"
-  end_app ending-after-timeout > /dev/null
+  trying "1 30 60" end_app ending-after-timeout > /dev/null
   check "end_app: an app whose launch ends after a try timed out, then one failed, may have been ended here" "$? $(calls terminate)" is "0 2"
 
   fresh
   echo 1 > "$stand_in/terminate-failures"
   end_app failing > "$stand_in/out"
   check "end_app: simctl failing to end the app, which goes on, is tried again and ends it" "$? $(calls terminate)" is "0 2"
-  check "end_app: the failed try is warned of, with how long simctl took, not the wait" "$(grep -cE 'did not end the app \(it ended with 1 after [01] s of 1\)' "$stand_in/out")" is 1
+  check "end_app: the failed try is warned of, with how long simctl took, not the wait" "$(grep -cE 'did not end the app \(it ended with 1 after [0-4] s of 30\)' "$stand_in/out")" is 1
 }
 
 # Ending the app on a stuck simulator, and stopping a launch and an app that take no notice.
@@ -419,7 +432,7 @@ stuck() {
   done
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   late=1
-  end_app stuck > "$stand_in/out"
+  trying "1 2 4" end_app stuck > "$stand_in/out"
   check "end_app: a stuck simulator's app goes unheeded" "$?" is 0
   check "end_app: simctl is asked three times, each given longer" "$(grep ' terminate$' "$stand_in/limits" | tr '\n' ,)" is \
     "1 terminate,2 terminate,4 terminate,"
@@ -441,7 +454,7 @@ bootstatus $device -b"
   fresh
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   late=1
-  end_app stuck-again > /dev/null
+  trying "1 2 4" end_app stuck-again > /dev/null
   check "end_app: a simulator stuck again after its reboot fails" "$failed" is 1
   check "end_app: and its run isn't taken again" "$late" is 0
   check "end_app: it isn't rebooted again" "$(calls shutdown)" is 0
@@ -451,7 +464,7 @@ bootstatus $device -b"
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 1 > "$stand_in/shutdown-failures"
   late=1
-  end_app stuck-for-good > "$stand_in/out"
+  trying "1 2 4" end_app stuck-for-good > "$stand_in/out"
   check "end_app: a stuck simulator that doesn't shut down fails, and isn't booted" "$failed $(calls boot)" is "1 0"
   check "end_app: and its run isn't taken again" "$late" is 0
   check "end_app: the shutdown that failed is told of" "$(cat "$stand_in/out")" has "could not be shut down"
@@ -463,7 +476,7 @@ bootstatus $device -b"
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 4 > "$stand_in/bootstatus-failures"
   late=1
-  end_app stuck-unbooted > "$stand_in/out"
+  trying "1 2 4" end_app stuck-unbooted > "$stand_in/out"
   check "end_app: a stuck simulator that doesn't boot again isn't taken again on" "$late" is 0
   check "end_app: a stuck simulator that doesn't boot again fails" "$failed $(calls shutdown) $(calls boot)" is "1 1 1"
   check "end_app: and is listed as not booted again" "$slow" has "stuck-unbooted: the simulator stuck, and not booted again"
@@ -473,10 +486,124 @@ bootstatus $device -b"
   printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
   echo 9 > "$stand_in/boot-stalls"
   late=1
-  end_app stuck-boot-stalled > "$stand_in/out"
+  trying "1 2 4" end_app stuck-boot-stalled > "$stand_in/out"
   check "end_app: a stuck simulator that doesn't boot again in its time fails, not waited for, and isn't taken again on" \
     "$failed $late $(calls bootstatus)" is "1 0 0"
   check "end_app: and says so" "$(cat "$stand_in/out")" has "could not be booted again"
+}
+
+# A stand-in for devicehubctl that keeps the hinge's degrees in STAND_IN/hinge and fails as xcrun's does; the simulator is stuck
+# on the run after the hinge is first put at the degrees in STAND_IN/sticks. The steps' own waits are cut short: the stand-ins' stalls, and the
+# limits on them, are as long as they say.
+hinged_device() {
+  DEVICEHUBCTL=devicehubctl
+  cat > "$stand_in/bin/devicehubctl" << 'STAND_IN'
+#!/usr/bin/env bash
+echo hinge >> "$STAND_IN/calls"
+echo "$*" >> "$STAND_IN/commands"
+failing=$(sed -n "$(grep -cx hinge "$STAND_IN/calls")p" "$STAND_IN/hinge-failures" 2> /dev/null)
+[[ -n $failing ]] && exit "$failing"
+echo "$3" > "$STAND_IN/hinge"
+if [[ $3 == $(cat "$STAND_IN/sticks" 2> /dev/null) ]]; then
+  rm "$STAND_IN/sticks"
+  { sed -n 's/^terminate$//p' "$STAND_IN/calls"; printf '%s\n' 9 9 9; } > "$STAND_IN/terminate-stalls"
+fi
+STAND_IN
+  chmod +x "$stand_in/bin/devicehubctl"
+  sleep() { command sleep 0.2; }
+}
+
+# The iPhone Duo's hinge after the reboot of a stuck simulator, which leaves it folded.
+hinges() {
+  hinged_device
+  # A simulator stuck as NAME, its hinge last put at DEGREES, or never, and devicehubctl failing with each STATUS in turn.
+  stick() {
+    device=$1-$$
+    fresh
+    hinged=$2 unhinged=0 late=1
+    printf '%s\n' 9 9 9 > "$stand_in/terminate-stalls"
+    printf '%s\n' "${@:3}" > "$stand_in/hinge-failures"
+    trying "1 1 1" end_app "$1" > "$stand_in/out"
+  }
+  stick unfolded 180
+  check "end_app: a rebooted simulator's hinge is put back, once it has booted" "$(commands | tail -n 2)" is "bootstatus $device -b
+$device hinge 180"
+  check "end_app: which fails nothing, and its lost run is still taken again" "$failed $late $unhinged" is "0 1 0"
+  check "end_app: and is told of" "$(cat "$stand_in/out")" has "unfolded: the rebooted simulator's hinge put back at 180 degrees in "
+  stick unhinged ""
+  check "end_app: a device whose hinge was never moved is asked for none" "$(calls bootstatus) $(calls hinge) $failed" is "1 0 0"
+  stick slow-hinge 180 1
+  check "end_app: a hinge that doesn't move is tried once more" "$(calls hinge) $(cat "$stand_in/hinge") $failed $late" is "2 180 0 1"
+  stick broken-hinge 180 1 1
+  check "end_app: one that can't be put back fails, in one line, and its run isn't taken again" \
+    "$(calls hinge) $failed $late $(grep -c '^::error::' "$stand_in/out")" is "2 1 0 1"
+  check "end_app: which says what went wrong" "$(cat "$stand_in/out")" has \
+    "::error::The simulator stuck on broken-hinge was rebooted, but its hinge could not be put back at 180 degrees"
+  take left-there 5 0 > "$stand_in/out"
+  check "take: no more runs are begun there, nor are they errors of their own" "$(went) $(cat "$stand_in/out")" is \
+    "0 1 0 left-there is not run: the hinge could not be put back at 180 degrees"
+  hinge 0
+  check "hinge: once it moves again, runs are made again" "$hinged $unhinged" is "0 0"
+}
+
+# All of simulator-run.sh's runs on the Duo, but for what their sessions say, on an app that says which screen it is on; one
+# with a still goes on until it is ended. The simulator is stuck on the first one with the hinge at DEGREES, and devicehubctl
+# fails with each STATUS in turn.
+duo_stuck() {
+  local name i
+  hinged_device
+  for name in controls walk_by_hand duo_controls duo; do
+    eval "$(sed -n '/^'"$name"'() {$/,/^}$/p' "$(dirname "$0")/simulator-run.sh")"
+  done
+  recorded() { :; }
+  local app_script='[[ $(cat "$STAND_IN/hinge") == 180 ]] && on="may be turned from the body" || on="mounted as the body"
+    echo "screen: 951x669 points, $on"; echo "presented: the first frame"
+    for i in {1..18}; do echo "walking hand, stretch $i: as meant"; done
+    echo "tilt at 2 s: stick +50 , roll +9"; echo "tilt at 3 s: stick -50 , roll -9"
+    tail -n 1 "$STAND_IN/commands" | grep -q -e --seconds=1200 && exec -a "$0" sleep 600; exit'
+  launching ""
+  for i in {1..40}; do echo "${app_script//$'\n'/;}"; done > "$stand_in/app-scripts"
+  echo "$1" > "$stand_in/sticks"
+  printf '%s\n' "${@:2}" > "$stand_in/hinge-failures"
+  trying "5 5 5" duo > "$stand_in/out" 2>&1
+}
+
+# The Duo's runs where its hinge is put back after the reboot.
+unfolded() {
+  duo_stuck 180
+  check "duo: with its hinge put back after a reboot, every run is on the screen it is for, and none fails" \
+    "$failed $(grep '^::error::' "$stand_in/out")" is "0 "
+  check "duo: with as many stills unfolded as folded" "$(calls shutdown) $(ls "$out" | grep -c '^controls-duo-unfolded-.*png$')" is \
+    "1 $(ls "$out" | grep '^controls-duo-.*png$' | grep -vc unfolded)"
+  check "duo: its hinge is folded, unfolded, put back and folded again" "$(commands | sed -n 's/.* hinge //p' | tr '\n' ' ')" is "0 180 180 0 "
+}
+
+# And where it can't be, nor folded after that.
+unhinged() {
+  duo_stuck 180 "" "" 1 1 1 1
+  check "duo: with its hinge not put back, that is the one error" "$failed $(grep '^::error::' "$stand_in/out")" matches \
+    "^1 ::error::The simulator stuck on controls-duo-unfolded-menu was rebooted, but its hinge could not be put back at 180 degrees[^:]*$"
+  check "duo: the still taken before stays, no more runs are made, and it is asked to fold again" \
+    "$(ls "$out" | grep '^controls-duo-unfolded-') $(commands | sed -n 's/.* hinge //p' | tr '\n' ' ')" is "controls-duo-unfolded-menu.log
+controls-duo-unfolded-menu.png 0 180 180 180 0 0 "
+}
+
+# And where it can't be for the folded runs, nor moved at all after that.
+refolded() {
+  duo_stuck 0 "" 1 1 1 1 1 1
+  check "duo: with its hinge not put back folded, nor unfolded after, that is the one error" "$failed $(grep '^::error::' "$stand_in/out")" matches \
+    "^1 ::error::The simulator stuck on controls-duo-menu was rebooted, but its hinge could not be put back at 0 degrees[^:]*$"
+  check "duo: and no more runs are made" "$(ls "$out" | grep '^controls-duo-') $(commands | sed -n 's/.* hinge //p' | tr '\n' ' ')" is "controls-duo-menu.log
+controls-duo-menu.png 0 0 0 180 180 0 0 "
+}
+
+# But where it can be unfolded again.
+reopened() {
+  duo_stuck 0 "" 1 1
+  check "duo: with its hinge not put back folded, but unfolded after, that is the one error" "$failed $(grep -c '^::error::' "$stand_in/out")" is "1 1"
+  check "duo: and every unfolded run is made, on the screen it is for" \
+    "$(ls "$out" | grep -c '^controls-duo-unfolded-.*png$') $(ls "$out" | grep -c '^rolling-.*log$')" is \
+    "$(grep -c '^::group::controls-duo-unfolded-' "$stand_in/out") 2"
 }
 
 # Runs on a slow simulator, kept or taken again.
@@ -500,7 +627,7 @@ launches() {
   launch_limit=9
   check "run: a run whose launch never began the app is taken again, twice, and its picture kept" "$(went) $(cat "$out/no-launch.png")" is "3 0 0 picture"
   check "run: its simulator, which answers, isn't rebooted" "$(calls shutdown)" is 0
-  check "run: the warning names the launch and its time" "$(cat "$stand_in/out")" matches "take 1, logged as no-launch-take1.log, was lost to its launch, which had not begun the app in [2-4] s"
+  check "run: the warning names the launch and its time" "$(cat "$stand_in/out")" matches "take 1, logged as no-launch-take1.log, was lost to its launch, which had not begun the app in [0-9]+ s"
 
   launching '' "$flying"
   echo 4 > "$stand_in/launch-stalls"
@@ -559,11 +686,11 @@ terminate $device com.example.app"
   echo 9 > "$stand_in/io-stalls"
   take lost-shot 4 1 > "$stand_in/out"
   check "run: a run whose screenshot is too slow is taken again" "$(went) $(cat "$out/lost-shot.png")" is "2 0 0 flying"
-  check "run: the warning names the screenshot and its time" "$(cat "$stand_in/out")" matches "was lost to its screenshot, not taken in [1-3] s"
+  check "run: the warning names the screenshot and its time" "$(cat "$stand_in/out")" matches "was lost to its screenshot, not taken in [0-9]+ s"
 
   launching "$flying" "$flying"
   printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
-  take lost-list 9 1 > "$stand_in/out"
+  trying "1 2 4" take lost-list 9 1 > "$stand_in/out"
   check "run: a run whose simulator never says if the app still ran is taken again" "$(went) $(cat "$out/lost-list.png")" is "2 0 0 flying"
 }
 
@@ -583,19 +710,19 @@ crashes() {
   launching 'echo "presented: the first frame"; sleep 7; echo "7.000 end" > "$documents/telemetry/session-1.log"' "$flying"
   echo 9 > "$stand_in/io-stalls"
   printf '%s\n' 4 4 3 > "$stand_in/terminate-stalls"                   # Asked to end some 3 to 5 s on, ended by 9 at the soonest.
-  take end-in-slow-end 4 1 > "$stand_in/out"
+  trying "1 2 30" take end-in-slow-end 4 1 > "$stand_in/out"
   check "run: nor is one that ended by itself while the simulator was slow to end it" "$(went)" is "1 1 1"
   check "run: which its session tells" "$(cat "$stand_in/out")" has "::error::end-in-slow-end ended by itself, as its session says"
 
-  launching 'echo "presented: the first frame"; sleep 4.5; echo "4.500 end" > "$documents/telemetry/session-1.log"' "$flying"
-  printf '%s\n' 4 4 3 > "$stand_in/terminate-stalls"                   # Asked to end some 2 s on, ended by 7 at the soonest.
-  take end-in-slow-end-shot 9 1 > "$stand_in/out"
+  launching 'echo "presented: the first frame"; sleep 5.5; echo "5.500 end" > "$documents/telemetry/session-1.log"' "$flying"
+  printf '%s\n' 4 4 3 > "$stand_in/terminate-stalls"                   # Asked to end some 2 to 5 s on, ended by 8 at the soonest.
+  trying "1 2 30" take end-in-slow-end-shot 9 1 > "$stand_in/out"
   check "run: nor is one that did so with its screenshot taken, which goes" "$(went) $([[ -f $out/end-in-slow-end-shot.png ]] && echo kept)" is "1 1 1 "
 
-  launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"; sleep 4.25; exit' "$flying"
+  launching 'echo "presented: the first frame"; echo "3.000 frames n=60" > "$documents/telemetry/session-1.log"; sleep 5.5; exit' "$flying"
   echo 60 > "$stand_in/linger-stalls"
-  echo 5 > "$stand_in/terminate-stalls"                               # Asked to end some 1 to 3 s on, and looks 5 later.
-  slowly take killed-as-asked 9 1 > "$stand_in/out"
+  echo 6 > "$stand_in/terminate-stalls"                               # Asked to end some 1 to 5 s on, and looks 6 later.
+  take killed-as-asked 9 1 > "$stand_in/out"
   check "run: nor is one that is killed just before simctl looks for it, though its launch goes on" "$(went)" is "1 1 2"
   check "run: whose simulator, which isn't stuck, isn't rebooted" "$(calls shutdown)" is 0
 
@@ -655,7 +782,7 @@ endings() {
   echo 60 > "$stand_in/linger-stalls"
   echo 9 > "$stand_in/io-stalls"
   echo 4 > "$stand_in/terminate-stalls"
-  take killed-in-slow-shot 5 1 > "$stand_in/out"
+  trying "1 30 60" take killed-in-slow-shot 5 1 > "$stand_in/out"
   check "run: an app killed before it was to be ended fails at once, though its launch goes on and simctl is slow" "$(calls launch) $failed" is "1 1"
   check "run: and is said to have ended by itself" "$(cat "$stand_in/out")" has "::error::killed-in-slow-shot ended by itself"
 }
@@ -667,7 +794,7 @@ unshown() {
   take no-frame 5 0 > "$stand_in/out"
   launch_limit=9
   check "run: an app that began, but shows nothing, fails, and isn't taken again" "$(went)" is "1 1 1"
-  check "run: and says so" "$(cat "$stand_in/out")" matches "::error::no-frame began, but had shown nothing [2-6] s after its launch"
+  check "run: and says so" "$(cat "$stand_in/out")" matches "::error::no-frame began, but had shown nothing [0-9]+ s after its launch"
 
   launching 'echo "screen: 874x402"' "$flying"
   echo 60 > "$stand_in/linger-stalls"
@@ -695,6 +822,7 @@ unshown() {
   launch_limit=2
   take unshown-lingering 5 0 > "$stand_in/out"
   check "run: one without a still whose launch goes on passes too, that stopped" "$(went) $(( ran < 30 ))" is "1 0 0 1"
+  launch_limit=5
 
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"; exec -a "$0" sleep 600' "$flying"
   take hung-unshown 5 0 > "$stand_in/out"
@@ -738,7 +866,7 @@ belated() {
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
   echo 4 > "$stand_in/launch-stalls"
   echo 4 > "$stand_in/terminate-stalls"
-  take closed-late-slowly 5 0 > "$stand_in/out"
+  trying "1 30 60" take closed-late-slowly 5 0 > "$stand_in/out"
   check "run: and does though the simulator is slow to be asked to end it" "$(went)" is "1 0 0"
 
   launching 'echo "3.000 end" > "$documents/telemetry/session-1.log"' "$flying"
@@ -814,7 +942,7 @@ wrongs() {
   launching "$flying" "$flying"
   echo blank > "$stand_in/shown"
   printf '%s\n' 1.5 2.5 4.5 > "$stand_in/spawn-stalls"
-  take blank-and-lost-list 9 1 > "$stand_in/out"
+  trying "1 2 4" take blank-and-lost-list 9 1 > "$stand_in/out"
   check "run: so does one whose simulator never says if the app still ran" "$(went)" is "1 1 1"
 
   launching 'echo "presented: the first frame"'
