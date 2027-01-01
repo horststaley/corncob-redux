@@ -10,6 +10,7 @@ import itertools
 import json
 import os
 import runpy
+import socket
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,8 @@ how = (state / "how").read_text()
 if how == "never starts" or (how == "starts at the second try" and boots == 1):
     sys.exit(1)
 (state / "up").touch()
+if how == "is answered by another emulator":
+    sys.exit(1)
 while (state / "up").exists():
     time.sleep(0.05)
 '''
@@ -234,6 +237,11 @@ elif "wm size" in line and front.exists() and front.read_text() == "game":
         if how == "starts again as it folds":
             into.write("screen drawn with a stand-in\\n")
         into.write("screen: %s points at 2.625x, clear 0,0 834x337, buttons within 0,0 834x337, landscape right, mounted 0 quarters, 60 Hz\\n" % ("841x337" if folded else "914x411"))
+    with session.open("a") as into:
+        # The second's line has pictures from before the change as well.
+        into.write("9.200 layout screen=411x914 view=%s\\n9.300 frames n=20 scene=white_sands:flying:cockpit:cpu\\n" % ("841x337" if folded else "914x411"))
+        if how != "draws nothing new as it folds":
+            into.write("9.400 frames n=3 scene=white_sands:flying:cockpit:cpu\\n")
 elif " ls /data/media" in line:
     if how == "loses the emulator in flight":
         sys.exit("error: device offline")
@@ -311,11 +319,13 @@ CASES = (
     ("plays", 0, "every part passed", "folding"),
     ("stays wide as it folds", 1, "not so: the game has the narrow screen outside in folding-folded, not 914x411 points", "folding"),
     ("starts again as it folds", 1, "not so: the same game goes on in folding-folded", "folding"),
+    ("draws nothing new as it folds", 1, "not so: the record tells of three pictures of what the game shows in folding-folded", "folding"),
     ("holds the guns as it folds", 1, "not so: the guns are let go of as the phone folds, not held for 8.0 s", "folding"),
     ("hangs with a finger down", 3, "adb shell input took over", "folding"),
     ("fails with a finger down", 3, "adb shell input touchscreen swipe", "folding"),
     ("doesn't install", 1, "NO_MATCHING_ABIS"),
     ("never starts", 3, "the emulator ended as it started"),
+    ("is answered by another emulator", 3, "the emulator ended as it started"),
     ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
     ("shows black from the start", 3, "the emulator has no graphics: Android's own Settings are black"),
     ("gives the window no size", 3, "Android never gave the app's window a size, however often the app asked"),
@@ -441,14 +451,19 @@ def main():
         # What it can't do, it says, and plays nothing.
         folder = Path(within) / "flight" / "plays"
         app, new = folder / "app.apk", folder / "new"
+        free_port, taken = runpy.run_path(str(TESTER), run_name="test")["Emulator"].free_port, socket.socket()
+        taken.bind(("127.0.0.1", free_port()))
+        taken.listen()
         for what, words, arguments in (("no such part", "there is no part none", [app, new, "--parts", "flight,none"]), ("no such app", "none.apk", [folder / "none.apk", new]),
-                                       ("a folder in use", "has files in it already", [app, folder / "out"]),
+                                       ("a folder in use", "has files in it already", [app, folder / "out", "--port", str(free_port())]),
+                                       ("a port in use", "an emulator can't have port", [app, new, "--port", str(taken.getsockname()[1])]), ("an odd port", "an emulator can't have port 5561", [app, new, "--port", "5561"]),
                                        ("pictures with none to hold them to", "the pictures need --pictures", [app, new, "--parts", "pictures"]),
                                        ("a folder without the desktop's pictures", "runway.ppm", [app, new, "--pictures", folder / "gpu_pictures", folder])):
             done = subprocess.run([sys.executable, TESTER, *arguments], env={**os.environ, "ANDROID_HOME": str(folder / "sdk")}, capture_output=True, text=True)
             good = done.returncode == 2 and words in done.stderr
             print(f"{'ok' if good else '::error::not so'}: {what} ends with 2" + ("" if good else f", not {done.returncode}: {done.stderr}"))
             failures += not good
+        taken.close()
         for what, names in (("with no pictures to hold the emulator's to", "short"), ("that names a run twice", "folding,folding"), ("with no such run", "folding,none")):
             done = subprocess.run([sys.executable, TESTER.with_name("emulator-set.py"), app, new, "--runs", names], capture_output=True, text=True)
             good = done.returncode == 2 and not done.stdout

@@ -144,16 +144,22 @@ class Emulator:
         self.environment = {**os.environ, "ANDROID_AVD_HOME": str(self.home), "ANDROID_EMULATOR_HOME": str(self.home)}
 
     @staticmethod
-    def free_port():
-        # The emulator's console has an even port, and adb's the one after it.
-        for port in range(5560, 5680, 2):
-            try:
-                for each in (port, port + 1):
-                    with socket.socket() as probe:
-                        probe.bind(("127.0.0.1", each))
-                return port
-            except OSError:
-                continue
+    def is_free(port):
+        """Whether an emulator can have that port, which is an even one for its console, and the one after it for adb."""
+        try:
+            for each in (port, port + 1):
+                with socket.socket() as probe:
+                    # An emulator that has just gone leaves its ports waiting for a while, which keeps no other from them.
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind(("127.0.0.1", each))
+            return True
+        except OSError:
+            return False
+
+    @classmethod
+    def free_port(cls):
+        if port := next(filter(cls.is_free, range(5560, 5680, 2)), None):
+            return port
         raise EmulatorFailure("no port is free for an emulator")
 
     def make(self, android, width, height, density, folds=False):
@@ -183,8 +189,7 @@ class Emulator:
             env=self.environment, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
         until = time.monotonic() + 300
         while self.ask("shell", "getprop", "sys.boot_completed").strip() != "1":
-            if self.process.poll() is not None:
-                raise EmulatorFailure(f"the emulator ended as it started, with status {self.process.returncode}")
+            self.runs_on()
             if time.monotonic() > until:
                 raise EmulatorFailure("the emulator had not started in 300 s")
             time.sleep(1)
@@ -198,7 +203,13 @@ class Emulator:
         self.adb("shell", "cmd", "uimode", "night", "no")
         if wrong := self.own_fault(60):
             raise EmulatorFailure(f"the emulator has no graphics: Android's own Settings are {wrong}")
+        # Were it gone, another one would have answered in its place.
+        self.runs_on()
         say(f"the emulator is up, drawing with {drawn.group(1).strip()}")
+
+    def runs_on(self):
+        if self.process.poll() is not None:
+            raise EmulatorFailure(f"the emulator ended as it started, with status {self.process.returncode}")
 
     def picture(self):
         """The whole screen as it is now."""
@@ -446,17 +457,19 @@ class Run:
         return found.group(1) if found else "nothing"
 
     def pictured(self, seconds=30):
-        """Whether the game has drawn what it shows, by its record: three pictures since its latest scene began, as the two before may still be on their way through the GPU."""
+        """Whether the game has drawn what it shows, by its record: three pictures since its latest scene began or its screen changed, as the two before may still be on their way through the GPU."""
         until = time.monotonic() + seconds
         while True:
-            scene, drawn = "", 0
-            for kind, told in re.findall(r"^[0-9.]+ (app|context|frames) (.*)", self.session(), re.MULTILINE):
+            scene, drawn, mixed = "", 0, False
+            for kind, told in re.findall(r"^[0-9.]+ (app|layout|context|frames) (.*)", self.session(), re.MULTILINE):
                 if kind == "frames":
-                    drawn += int(re.search(r"n=(\d+)", told).group(1))
-                elif kind == "app" or told.split()[0] != scene:
-                    drawn = 0
-                if kind == "context":
-                    scene = told.split()[0]
+                    drawn += 0 if mixed else int(re.search(r"n=(\d+)", told).group(1))
+                    mixed = False
+                elif kind != "context":
+                    # The next line of frames may count some from before this, which only a new scene sets apart.
+                    drawn, mixed = 0, True
+                elif told.split()[0] != scene:
+                    scene, drawn, mixed = told.split()[0], 0, False
             if drawn >= 3 or time.monotonic() > until:
                 return drawn >= 3
             time.sleep(0.5)
@@ -1081,6 +1094,7 @@ def main():
     problem = (f"there is no part {', '.join(set(parts) - set(PARTS))}" if set(parts) - set(PARTS) else "--screen is WIDTHxHEIGHT@DENSITY" if not screen
                else f"there is no {given.apk}" if not given.apk.is_file() else "ANDROID_HOME names no SDK with an emulator" if not (sdk / "emulator" / "emulator").is_file()
                else "ANDROID_HOME names no SDK with adb" if not (sdk / "platform-tools" / "adb").is_file()
+               else f"an emulator can't have port {given.port}: it is in use, or not an even one from 5554 to 5680" if given.port is not None and not (given.port in range(5554, 5681, 2) and Emulator.is_free(given.port))
                else "the pictures need --pictures" if "pictures" in parts and not given.pictures
                else f"there is no {missing[0]}" if (missing := [each for each in (given.pictures or [])[:1] + [given.pictures[1] / f"{name}.ppm" for name in SCENES if given.pictures] if not each.is_file()])
                else f"{given.out} has files in it already" if given.out.exists() and any(given.out.iterdir()) else "")
