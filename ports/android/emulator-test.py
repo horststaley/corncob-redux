@@ -94,12 +94,12 @@ GUNS_GLASS, GUNS_SHARE = (0.8 * 255, 0.1 * 255, 0.15 * 255), 0.6
 
 
 def speckled(picture):
-    """In how many of 60 squares across, and as many down as fit, white comes and goes from one pixel to the next, as a broken surface shows. The game's own lettering does it in a quarter of a square at the most."""
+    """In how many squares, of some 60 across and as many down as it takes, white comes and goes from one pixel to the next, as a broken surface shows. The game's own lettering does it in a quarter of a square at the most."""
     white = ImageChops.darker(ImageChops.darker(*picture.split()[:2]), picture.split()[2]).point(lambda level: 255 if level >= 249 else 0)
     changes = ImageChops.difference(white, ImageChops.offset(white, 1, 0))
     side = max(1, round(picture.width / 60))
     return sum(changes.crop((left, top, left + side, top + side)).histogram()[255] > 0.3 * side * side
-               for top in range(0, picture.height - side, side) for left in range(0, picture.width - side, side))
+               for top in range(0, picture.height, side) for left in range(0, picture.width, side))
 
 
 def strays(picture, wanted):

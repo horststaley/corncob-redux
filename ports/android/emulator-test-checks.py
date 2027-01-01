@@ -299,11 +299,29 @@ def misjudged():
     return wrong
 
 
+def missed():
+    """The edges of a screen along which the test would miss a speckled band, one of its squares deep."""
+    tester = runpy.run_path(str(TESTER), run_name="tester")
+    wrong = []
+    for width, height in ((2400, 1080), (1080, 2400), (2208, 1840), (1280, 800)):
+        side = round(width / 60)
+        for edge, box in (("top", (0, 0, width, side)), ("foot", (0, height - side, width, height)), ("left", (0, 0, side, height)), ("right", (width - side, 0, width, height))):
+            picture = Image.new("RGB", (width, height), (90, 90, 90))
+            for left in range(box[0], box[2], 2):
+                picture.paste("white", (left, box[1], left + 1, box[3]))
+            if tester["speckled"](picture) <= tester["SPECKLED"]:
+                wrong.append(f"{width} by {height} at the {edge}")
+    return wrong
+
+
 def main():
     failures = 0
     wrong = misjudged()
     print(f"{'::error::not so' if wrong else 'ok'}: it tells the guns' button over every background" + (f", but not {', '.join(wrong)}" if wrong else ""))
     failures += bool(wrong)
+    unseen = missed()
+    print(f"{'::error::not so' if unseen else 'ok'}: it sees a speckled band along every edge" + (f", but not {', '.join(unseen)}" if unseen else ""))
+    failures += bool(unseen)
     # They mostly wait, but too many at once would keep each other waiting.
     with tempfile.TemporaryDirectory() as within, ThreadPoolExecutor(4 * (os.cpu_count() or 1)) as players:
         for (how, wanted, words, *part), (folder, process, said) in zip(CASES, players.map(lambda case: play(within, case), CASES)):
