@@ -171,7 +171,11 @@ refresh rather than go further (`what=gpu`). Where it needs a frame back from th
 GPU it waits for two seconds at the most (`what=readback`), and the processor
 draws from then on. Should Android take the graphics away, as when it resets the
 GPU, the screen is drawn on with new ones, and the processor draws the game until
-the app is next started.
+the app is next started. Each time the processor takes over so, the game tells
+the player, `GRAPHICS TROUBLE: SIMPLER LOOKS UNTIL RESTART`, and the record says
+why, in a `chip` line, `state=failed`.
+While the GPU neither draws nor is reset, the game stands still, and looks again at
+each refresh. It doesn't set the graphics up again itself, as the iPhone's does.
 
 The game's picture and the buttons over it are two surfaces, which Android puts
 on the screen each when it is ready. So where a flight begins or a menu opens,
