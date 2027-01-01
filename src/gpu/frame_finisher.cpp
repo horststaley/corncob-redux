@@ -81,7 +81,7 @@ uniform bool first;
 uniform bool palette;
 flat in float shadow_nearest;
 flat in uint shadow_data;
-out vec4 result;
+layout(location = 0) out vec4 result;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   if(texelFetch(depths, at, 0).r > shadow_nearest) discard;
@@ -112,7 +112,7 @@ uniform bool veiled;
 uniform uint kept_light;
 uniform uint shadow_levels;
 uniform int shade_index;
-out vec4 result;
+layout(location = 0) out vec4 result;
 uvec4 tone(int x, int y) {return levels(texelFetch(tones, ivec2(x, y), 0));}
 int brightness(uvec3 c) {return 299 * int(c.r) + 587 * int(c.g) + 114 * int(c.b);}
 uvec3 blend(uvec3 from, uvec3 to, uint weight) {return (from * (256u - weight) + to * weight + 128u) >> 8u;}
@@ -166,7 +166,7 @@ uniform usampler2D linear_levels;
 uniform ivec4 bounds;
 uniform int cell;
 uniform float per_pixel;
-out vec4 result;
+layout(location = 0) out vec4 result;
 float linear(uint value) {return float(texelFetch(linear_levels, ivec2(int(value), 0), 0).r);}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
@@ -190,7 +190,7 @@ void main() {
 std::string_view constexpr downsample_fragment{R"(
 uniform sampler2D tight;
 uniform ivec2 cells;
-out vec4 result;
+layout(location = 0) out vec4 result;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec3 sum = vec3(0.0);
@@ -210,7 +210,7 @@ uniform sampler2D values;
 uniform bool down;
 uniform int extent;
 uniform int chunk;
-out vec4 result;
+layout(location = 0) out vec4 result;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   int line = down ? at.x : at.y;
@@ -230,7 +230,7 @@ uniform int extent;
 uniform int chunk;
 uniform int radius;
 uniform float scale;
-out vec4 result;
+layout(location = 0) out vec4 result;
 vec3 running(int line, int end) {
   int kept = end / chunk;
   vec3 sum = texelFetch(prefix, down ? ivec2(line, kept) : ivec2(kept, line), 0).rgb;
@@ -261,7 +261,7 @@ uniform float gain;
 uniform float tight_share;
 uniform float wide_share;
 uniform float steps;
-out vec4 result;
+layout(location = 0) out vec4 result;
 uvec2 multiply(uint a, uint b) {
   uint a0 = a & 0xffffu;
   uint a1 = a >> 16;
@@ -364,7 +364,7 @@ void main() {
 std::string_view constexpr compose_fragment{R"(
 uniform sampler2D layer;
 uniform sampler2D colours;
-out vec4 result;
+layout(location = 0) out vec4 result;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 over = texelFetch(layer, at, 0);
@@ -388,7 +388,7 @@ uniform usampler2D rows;
 uniform usampler2D columns;
 uniform ivec4 bounds;
 uniform int last_column;
-out vec4 result;
+layout(location = 0) out vec4 result;
 uvec3 across(int k, uvec4 row) {
   uvec3 first = levels(texelFetch(added, ivec2(k, int(row.x)), 0)).rgb;
   uvec3 second = levels(texelFetch(added, ivec2(k, int(row.y)), 0)).rgb;
@@ -463,15 +463,14 @@ void make_texture(gl_api const &api, GLuint &texture, GLenum const internal, ren
 
 } // anonymous namespace
 
-bool frame_finisher::possible(GLint const major) noexcept {
-  return !graphics::glow_spread::fused || major >= 4;
+bool frame_finisher::possible(gl_dialect const &dialect) noexcept {
+  return finishes_frames(dialect, graphics::glow_spread::fused);
 }
 
-frame_finisher::frame_finisher(gl_api const &api, GLint const major) :
+frame_finisher::frame_finisher(gl_api const &api, gl_dialect const &dialect) :
   api{api} {
-  if(!possible(major)) throw std::runtime_error{"finishing frames on the GPU needs OpenGL 4.0 here"};
-  bool const modern{major >= 4};
-  std::string const version{std::string{modern ? "#version 400 core\n" : "#version 330 core\n"} + (graphics::glow_spread::fused ? "#define FUSED 1\n" : "#define FUSED 0\n")};
+  if(!possible(dialect)) throw std::runtime_error{"this OpenGL cannot finish frames as the processor does"};
+  std::string const version{shader_start(dialect) + (graphics::glow_spread::fused ? "#define FUSED 1\n" : "#define FUSED 0\n")};
   try {
     for(unsigned int kind{0}; kind != program_count; ++kind) {
       GLuint const vertex{compile(api, gl::vertex_shader, version, sources[kind].vertex, false)};
@@ -489,7 +488,6 @@ frame_finisher::frame_finisher(gl_api const &api, GLint const major) :
       api.BindAttribLocation(id, 0, "pixel");
       api.BindAttribLocation(id, 1, "nearest");
       api.BindAttribLocation(id, 2, "data");
-      api.BindFragDataLocation(id, 0, "result");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -530,7 +528,7 @@ frame_finisher::frame_finisher(gl_api const &api, GLint const major) :
 }
 
 frame_finisher::~frame_finisher() {
-  release();
+  if(!abandoned) release();
 }
 
 void frame_finisher::release() noexcept {

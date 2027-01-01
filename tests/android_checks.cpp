@@ -20,6 +20,7 @@
 #include <vector>
 #include "platform/key_codes.h"
 #include "ports/android/src/android_keys.h"
+#include "ports/android/src/frame_queue.h"
 #include "ports/android/src/game_thread.h"
 #include "ports/android/src/gamepad.h"
 #include "ports/android/src/line_buffer.h"
@@ -595,6 +596,26 @@ void check_pad_record() {
   check(nothing.all.empty(), "a drawing of nothing draws nothing");
 }
 
+void check_frame_queue() {
+  /// The GPU has two frames at the most to draw, and one that takes long is told of
+  android::frame_queue queue;
+  check(queue.takes() && !queue.note(1), "a GPU with nothing to draw takes a frame");
+  queue.drawn(1);
+  check(queue.waiting() == 0, "and has none to have drawn");
+  queue.give(2);
+  check(queue.takes(), "and another behind it");
+  queue.give(2.1);
+  check(!queue.takes() && !queue.note(2.2), "but not a third");
+  queue.drawn(2.2);
+  check(queue.takes() && queue.waiting() == 1 && !queue.note(2.3), "until the first is drawn");
+  check(queue.note(2.35) == "what=gpu late=0.25" && !queue.note(2.4), "one that isn't drawn in a quarter of a second, by its own time, is told of once");
+  queue.give(2.5);
+  queue.drawn(2.6);
+  check(queue.note(2.6) == "what=gpu took=0.50" && !queue.note(2.6), "and how long it took, once");
+  queue.drawn(2.7);
+  check(queue.takes() && !queue.note(9), "one drawn in time isn't");
+}
+
 void check_side_thread() {
   /// Work that never answers keeps nobody waiting longer than they said, and is told of once, and again once it is done
   using clock = std::chrono::steady_clock;
@@ -655,6 +676,7 @@ int main() {
   check_gamepad();
   check_drawing();
   check_walking_drawing();
+  check_frame_queue();
   check_scene_gate();
   check_side_thread();
   check_game_thread();

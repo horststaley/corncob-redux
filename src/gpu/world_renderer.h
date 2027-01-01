@@ -14,13 +14,14 @@
 
 namespace corncob::gpu {
 
-// Draws the 3D views with OpenGL 3.3 core into an offscreen target, then reads them back into the frame.
+// Draws the 3D views with OpenGL 3.3 core, or OpenGL ES 3.0, into an offscreen target, then reads them back into the frame.
 // Depth is the CPU renderer's reciprocal depth, so nothing has a far plane, and later coplanar artwork wins.
-class world_renderer final : public graphics::world_backend {
+class world_renderer : public graphics::world_backend {
 private:
   gl_context &context;
   gl_api api;
-  std::string description;
+  gl_dialect dialect;
+  std::string description;                                                     // The context's renderer and version, for reports.
   GLuint framebuffer{0};
   GLuint colour{0};                                                            // A texture, which finishing a frame on the GPU reads.
   GLuint depth{0};
@@ -30,18 +31,12 @@ private:
   // depth as the CPU renderer's depth buffer keeps it, which fringes are tested against and the shadows the scene casts
   // on the CPU read from the last pass; and while shadows are on in the palette's colours, its palette index as the
   // indexed frame keeps it; and while smooth edges are on, in the blending target alone, the shape that last drew the
-  // pixel in the pass, which the pass's fringes, drawn after it, are tested against.
-  enum output_kind : unsigned int {
-    glow_output = 1,
-    depth_output,
-    index_output,
-    order_output,
-    output_count,
-  };
+  // pixel in the pass, which the pass's fringes, drawn after it, are tested against. Smooth edges are drawn in full
+  // colour alone, so the last two never go together, and share a place: some OpenGL ES has no more than four outputs.
   std::array<GLuint, output_count> outputs{};
   // While smooth edges are on, the views are drawn first into a target that blends in linear light, as colour_target
-  // does: each pixel's linear levels out of 65535, with the same glow and depth; then each view is brought back into
-  // sRGB levels in the target above.
+  // does: each pixel's linear levels out of 65535, or, where only smaller numbers can be blended, their shares of that,
+  // with the same glow and depth; then each view is brought back into sRGB levels in the target above.
   // Fringes are drawn into the blending target's colour and glow alone, through the fringe target, since they read the
   // depth and order outputs. They are drawn at the end of each pass, all together, rather than each where it comes:
   // switching targets is costly on some GPUs, as on Apple's, where each switch stores and reloads every target. A
@@ -58,6 +53,9 @@ private:
   GLuint smoke_framebuffer{0};
   GLuint smoke_layer{0};
   render::video_size smoke_size{0, 0};
+  // On OpenGL ES an output beside the colour is read through a framebuffer that holds it alone, as its first: Android's
+  // emulator refuses to hand back another, for it takes the first one's kind of number for its own.
+  GLuint reading_framebuffer{0};
   struct program {
     GLuint id{0};
     GLint frame_size{-1};

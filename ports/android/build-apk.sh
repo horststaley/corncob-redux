@@ -4,9 +4,9 @@
 #   ports/android/build-apk.sh BUILD_FOLDER [BUILD_NUMBER]
 #
 # which leaves Corncob.apk in the folder, a test build signed with a debug key, and in symbols/ each library with the
-# names a crash's calls are told by. It needs CMake, Ninja, a JDK, Android's SDK, at ANDROID_HOME, with a platform and build
-# tools from version 36 on, and its NDK, at ANDROID_NDK_HOME or in the SDK. It installs none of them, and accepts nobody's
-# licence. See README.md here.
+# names a crash's calls are told by, and in tests/ the program that emulator-test.py's pictures are drawn by. It needs
+# CMake, Ninja, a JDK, Android's SDK, at ANDROID_HOME, with a platform and build tools from version 36 on, and its NDK, at
+# ANDROID_NDK_HOME or in the SDK. It installs none of them, and accepts nobody's licence. See README.md here.
 set -euo pipefail
 
 build=${1:?the folder to build in}
@@ -56,6 +56,10 @@ for abi in arm64-v8a x86_64; do
   cp "$library" "$build/symbols/$abi/libcorncob.so"
   "$strip" --strip-unneeded -o "$package/apk/lib/$abi/libcorncob.so" "$library"
 done
+# Not in the app: fixed scenes drawn by its GPU renderer, for the emulator to draw from adb's shell.
+cmake --build "$build/x86_64" --target corncob_gpu_pictures
+mkdir -p "$build/tests"
+"$strip" --strip-unneeded -o "$build/tests/gpu_pictures" "$build/x86_64/ports/android/corncob_gpu_pictures"
 
 cp "$root/assets/icon/corncob-icon-ios-1024.png" "$package/res/drawable-nodpi/icon_picture.png"
 "$tools/aapt2" compile --dir "$port/res" -o "$package/resources.zip"

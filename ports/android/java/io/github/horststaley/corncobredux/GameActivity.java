@@ -243,9 +243,13 @@ public final class GameActivity extends Activity
 
   @Override public void onWindowFocusChanged(boolean focused) {
     super.onWindowFocusChanged(focused);
-    if (focused) hideBars();
-    // The system's own panels, another window beside this one, or a call: the releases of what is held may go there.
-    else if (runs) Game.leave();
+    if (focused) {
+      hideBars();
+      askForSize();
+    } else if (runs) {
+      // The system's own panels, another window beside this one, or a call: the releases of what is held may go there.
+      Game.leave();
+    }
   }
 
   private void hideBars() {
@@ -309,11 +313,24 @@ public final class GameActivity extends Activity
     pad.post(this::measure);
   }
 
+  /** Android 12 now and then gives a new window no size, and never another: the app would stay black, as the game waits for one. So it's asked again. */
+  private void askForSize() {
+    if (!runs || !visible || laidOut()) return;
+    Log.w(TAG, "WARNING: Android gave the app's window no size, and is asked again");
+    getWindow().setAttributes(getWindow().getAttributes());
+    handler.postDelayed(this::askForSize, 500);
+  }
+
+  /** Whether Android has said all that measure() tells of. */
+  private boolean laidOut() {
+    return pad.getWidth() != 0 && pad.getHeight() != 0 && pad.getRootWindowInsets() != null && pad.getDisplay() != null;
+  }
+
   /** Tells the game of the screen as it now is, and starts it at the first. */
   private void measure() {
+    if (!runs || !laidOut()) return;
     WindowInsets insets = pad.getRootWindowInsets();
     Display display = pad.getDisplay();
-    if (!runs || insets == null || display == null || pad.getWidth() == 0 || pad.getHeight() == 0) return;
     int[] corners = new int[4];
     if (Build.VERSION.SDK_INT >= 31) {
       int[] places = {RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT, RoundedCorner.POSITION_BOTTOM_RIGHT, RoundedCorner.POSITION_BOTTOM_LEFT};
@@ -358,7 +375,7 @@ public final class GameActivity extends Activity
 
   @Override public void doFrame(long nanoseconds) {
     framed = false;
-    if (runs && !Game.frame(nanoseconds)) end();
+    if (runs) Game.frame(nanoseconds);
     nextFrame();
   }
 
@@ -557,11 +574,17 @@ public final class GameActivity extends Activity
   }
 
   void stopped(String reason) {
-    handler.post(() -> showProblem("Corncob Redux has stopped", reason));
+    handler.post(() -> {
+      end();
+      showProblem("Corncob Redux has stopped", reason);
+    });
   }
 
-  void leave(int status) {
-    handler.post(this::finishAndRemoveTask);
+  void leave() {
+    handler.post(() -> {
+      end();
+      finishAndRemoveTask();
+    });
   }
 
   private void showProblem(String heading, String what) {

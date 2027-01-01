@@ -19,7 +19,8 @@ private:
   bool told{false};                                                            // That what it now does is late.
 
 public:
-  // Draws a frame for the refresh at that time. This or work is late once it isn't done after so many seconds.
+  // Draws a frame for the refresh at that time. Late is what is done in one go, all the work waiting or a frame, and not done
+  // after so many seconds.
   game_thread(double limit, std::function<void(double at)> frame);
   // What was given is still done.
   ~game_thread();
