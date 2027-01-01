@@ -1,0 +1,84 @@
+# The image of V3 Studio's workspaces for Corncob: the workspace's own, with what builds the game, runs its tests, draws its
+# pictures and builds the Nintendo 64 ROMs with no network. README.md's "The workspace image" says what it holds and how to
+# update a pin; the rules it keeps are in horststaley/v3studio's loop/boxes/README.md, "A project's own image file".
+#
+#   podman build --build-arg BASE=IMAGE -f loop/Containerfile -t corncob-workspace .
+#
+# BASE must be Ubuntu 24.04 on x86-64, as the workspace is.
+ARG BASE
+# Ubuntu's archive as it was then, which V3 Studio names itself, and the PPA that has GCC 16.
+ARG UBUNTU_SNAPSHOT=20261220T000000Z
+ARG PPA_SNAPSHOT=20261220T000000Z
+
+# What takes long is made on a plain Ubuntu of the workspace's release, once for all the workspace's roles.
+FROM docker.io/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS build
+ARG UBUNTU_SNAPSHOT
+ARG PPA_SNAPSHOT
+COPY .github/scripts/install-linux-dependencies.sh .github/scripts/retry.sh /src/.github/scripts/
+COPY .github/keys/ubuntu-toolchain-r-test.asc /src/.github/keys/
+COPY loop/install-packages.sh /src/loop/
+RUN /src/loop/install-packages.sh curl g++ git make
+
+FROM build AS cmake
+ARG CMAKE_VERSION=3.31.6
+ARG CMAKE_SHA256=5a1133ff103c71eb5120e2cc3de922733e7d8a26a98ae716397e8676adb367bf
+RUN set -eu; cd /tmp; \
+    curl --fail --location --retry 3 --silent --show-error -o cmake.tar.gz \
+      "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-x86_64.tar.gz"; \
+    echo "${CMAKE_SHA256}  cmake.tar.gz" | sha256sum --check; \
+    mkdir /opt/cmake; \
+    tar -xzf cmake.tar.gz -C /opt/cmake --strip-components=1 --no-same-owner; \
+    rm -r cmake.tar.gz /opt/cmake/doc /opt/cmake/man; \
+    chmod -R a+rX,go-w /opt/cmake
+
+# As .github/workflows/build.yml builds it.
+FROM build AS boost
+ARG BOOST_VERSION=1.90.0
+ARG BOOST_SHA256=5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9
+RUN set -eu; cd /tmp; \
+    name="boost_$(echo "${BOOST_VERSION}" | tr . _)"; \
+    curl --fail --location --retry 3 --silent --show-error -o boost.tar.gz \
+      "https://archives.boost.io/release/${BOOST_VERSION}/source/${name}.tar.gz"; \
+    echo "${BOOST_SHA256}  boost.tar.gz" | sha256sum --check; \
+    tar -xzf boost.tar.gz --no-same-owner; \
+    cd "${name}"; \
+    ./bootstrap.sh --with-libraries=program_options; \
+    echo 'using gcc : : g++-16 ;' > /tmp/user-config.jam; \
+    ./b2 -j"$(nproc)" -d1 --user-config=/tmp/user-config.jam toolset=gcc cxxstd=23 variant=release link=static \
+      --prefix=/opt/boost install; \
+    chmod -R a+rX,go-w /opt/boost; \
+    rm -r /tmp/*
+
+FROM build AS n64
+COPY ports/n64/install-toolchain.sh /src/ports/n64/
+RUN /src/ports/n64/install-toolchain.sh /opt/libdragon && chmod -R a+rX,go-w /opt/libdragon
+
+FROM build AS sources
+COPY loop/fetch-sources.sh loop/offline.cmake /src/loop/
+RUN set -eu; mkdir /opt/corncob; \
+    /src/loop/fetch-sources.sh /opt/corncob/sources; \
+    cp /src/loop/offline.cmake /opt/corncob/; \
+    chmod -R a+rX,go-w /opt/corncob
+
+FROM ${BASE}
+ARG UBUNTU_SNAPSHOT
+ARG PPA_SNAPSHOT
+# The build's packages, then the tests' and the pictures': libpng, Mesa's software OpenGL, a virtual display and Python's.
+COPY .github/scripts/install-linux-dependencies.sh .github/scripts/retry.sh /tmp/corncob/.github/scripts/
+COPY .github/keys/ubuntu-toolchain-r-test.asc /tmp/corncob/.github/keys/
+COPY loop/install-packages.sh /tmp/corncob/loop/
+RUN /tmp/corncob/loop/install-packages.sh ccache git make pkg-config \
+      libpng-dev libegl-dev libegl-mesa0 libgl1-mesa-dri xauth xvfb python3-numpy python3-pil \
+    && rm -r /tmp/corncob
+COPY --from=cmake /opt/cmake /opt/cmake
+COPY --from=boost /opt/boost /opt/boost
+COPY --from=n64 /opt/libdragon /opt/libdragon
+COPY --from=sources /opt/corncob /opt/corncob
+# A plain `cmake -B build` finds the compiler, Boost and the sources by these, and ports/n64's Makefile its toolchain.
+ENV PATH=/opt/cmake/bin:$PATH \
+    CC=gcc-16 \
+    CXX=g++-16 \
+    CMAKE_PREFIX_PATH=/opt/boost \
+    CMAKE_TOOLCHAIN_FILE=/opt/corncob/offline.cmake \
+    N64_INST=/opt/libdragon \
+    LIBGL_ALWAYS_SOFTWARE=true

@@ -1,0 +1,75 @@
+name: Workspace image
+
+# The image of V3 Studio's workspaces, loop/Containerfile, built on a plain Ubuntu of the workspace's release and tried with
+# no network: see README.md's "The workspace image". It runs when what the image is made from changes, and weekly, so that
+# a download that disappears or is replaced is noticed.
+on:
+  push:
+    branches: [master]
+    paths: &image_paths
+      - 'loop/**'
+      - '.github/scripts/install-linux-dependencies.sh'
+      - '.github/scripts/retry.sh'
+      - '.github/keys/**'
+      - 'ports/n64/install-toolchain.sh'
+      - '.github/workflows/workspace-image.yml'
+  pull_request:
+    paths: *image_paths
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+jobs:
+  image:
+    name: workspace image / build and try
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the scripts
+        run: shellcheck --severity=warning loop/*.sh .github/scripts/install-linux-dependencies.sh ports/n64/install-toolchain.sh
+      # A plain Ubuntu, with the workspace's proxy, which isn't there while an image is built, and an entrypoint to keep.
+      - name: Make the base
+        run: |
+          ubuntu=$(sed -n 's/^FROM \(docker.io[^ ]*\) AS build$/\1/p' loop/Containerfile)
+          podman build -t localhost/base - << EOF
+          FROM $ubuntu
+          ENV HTTPS_PROXY=http://127.0.0.1:3128 HTTP_PROXY=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128 http_proxy=http://127.0.0.1:3128
+          ENTRYPOINT ["/usr/bin/env"]
+          EOF
+      - name: Build the image
+        run: |
+          podman build --build-arg BASE=localhost/base -f loop/Containerfile -t localhost/workspace .
+          podman image ls
+          df -h /
+      # V3 Studio refuses an image that changes these; it compares the folders it keeps there itself.
+      - name: Check what has to stay
+        run: |
+          look() { podman image inspect --format "$2" "localhost/$1"; }
+          for part in Entrypoint Volumes User WorkingDir; do
+            diff <(look base "{{json .Config.$part}}") <(look workspace "{{json .Config.$part}}")
+          done
+          variables() { look "$1" '{{range .Config.Env}}{{println .}}{{end}}' | grep -v -e '^PATH=' -e '^$' | sort; }
+          lost=$(comm -23 <(variables base) <(variables workspace))
+          added=$(comm -13 <(variables base) <(variables workspace))
+          echo "Added: $added"
+          [[ -z $lost ]]
+          ! grep -iE '^((git|npm_config|claude|anthropic)_|xdg_config_home=|prefix=)' <<< "$added"
+      # As a workspace runs: no network, not root, and nothing to write but the checkout, its home and /tmp.
+      - name: Build, test and draw in it with no network
+        run: |
+          podman run --rm --network none --userns keep-id --user "$(id -u):$(id -g)" --cap-drop all --security-opt no-new-privileges \
+            --read-only --tmpfs /home/box:mode=1777 --env HOME=/home/box --volume "$PWD:/work" --workdir /work \
+            localhost/workspace loop/check-workspace.sh

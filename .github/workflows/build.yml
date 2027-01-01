@@ -138,9 +138,7 @@ jobs:
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols
+          .github/scripts/install-linux-dependencies.sh ccache
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
@@ -362,9 +360,7 @@ jobs:
           fetch-depth: 0
       - name: Install dependencies
         run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache libpng-dev \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri
+          .github/scripts/install-linux-dependencies.sh ccache libpng-dev libegl-dev libegl-mesa0 libgl1-mesa-dri
           .github/scripts/mirror-glfw.sh
       - name: Restore compiler cache
         uses: actions/cache/restore@v5
@@ -4617,9 +4613,7 @@ jobs:
           persist-credentials: false
       - name: Install dependencies
         run: |
-          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build ccache \
-            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
-            libwayland-dev libxkbcommon-dev wayland-protocols libgl1-mesa-dri xvfb xauth
+          .github/scripts/install-linux-dependencies.sh ccache libgl1-mesa-dri xvfb xauth
           .github/scripts/mirror-glfw.sh
       # The cache the linux-x86_64 / Release build saves on master: the same compiler, flags and sources.
       - name: Restore compiler cache
