@@ -58,7 +58,7 @@ def play(name, apk, out, pictures, port):
         if playing.wait() != EMULATOR_FAILED:
             break
         if folder == name:
-            say(name, "the emulator failed, so it is played once more")
+            say(name, "::warning::the emulator failed, so it is played once more")
     return playing.returncode
 
 

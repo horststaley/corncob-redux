@@ -163,10 +163,10 @@ counted as passed. An app that never drew is told from one that says it draws
 while its picture is black, one colour or standing still: the test looks at the
 middle of the picture, where no button is, and at Android's own Settings, which
 tell whether the emulator can draw at all. A still waits until the session's
-record tells of three pictures of what the game shows, and one of a flight must
-show White Sands' sky or ground, which the menus' blues aren't taken for.
-[emulator-test-checks.py](emulator-test-checks.py) checks that on a stand-in for
-the SDK.
+record tells of three pictures of what the game shows, and one taken in the air
+over White Sands must show its sky or ground, which the menus' blues aren't taken
+for. [emulator-test-checks.py](emulator-test-checks.py) checks that on a
+stand-in for the SDK.
 
 An emulator shows whether the game works, and not how fast a phone runs it or
 how the tilt feels in the hand. Any speed it says is that computer's.

@@ -195,14 +195,15 @@ elif "am start" in line:
                 into.write("The GPU renderer failed, so the CPU renderer draws instead: a stand-in\\n")
             into.write("presented: the first frame\\n" + ("" if how == "has no sound" else "PCM output: a stand-in\\n") + ("" if how == "never ends" else "ended with status " + ("1" if how == "ends badly" else "0") + "\\n"))
             into.write("screen: 914x411 points at 2.625x, clear 40,0 834x411, buttons within 40,0 834x387, landscape right, mounted 0 quarters, 60 Hz\\n")
+            scene = "other_worlds/snowmall" if "--scene=snowmall-walk" in line else "white_sands"
             flown = "" if how == "never flies" else "".join(
-                "%d.000 frames n=60 min=16.0 mean=16.7 max=18.0 dropped=0 work=5.0 work_max=6.0 ms=8:0,12:0,16:60 scene=white_sands:flying:cockpit:%s\\n"
+                "%d.000 frames n=60 min=16.0 mean=16.7 max=18.0 dropped=0 work=5.0 work_max=6.0 ms=8:0,12:0,16:60 scene=%s:flying:cockpit:%s\\n"
                 "%d.500 stick source=made_up x=%d y=1 steadied=1\\n"
                 "%d.600 flight speed=100 alt=50 heading=0 pitch=0.0 roll=%d.0 throttle=100 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
-                % (at, drawing, at, 1 if how == "is flown by no tilt" else 15000 if at % 2 else -15000, at, 0 if how == "flies straight on" else 20 if at % 2 else -20)
+                % (at, scene, drawing, at, 1 if how == "is flown by no tilt" else 15000 if at % 2 else -15000, at, 0 if how == "flies straight on" else 20 if at % 2 else -20)
                 for at in range(1, 5))
             played = ""
-            if "--scene=" in line:
+            if "--scene=white-sands-landing" in line:
                 down = "8.000 event name=touchdown speed=60\\n8.100 flight speed=60 alt=0 heading=180 pitch=0.0 roll=0.0 throttle=0 flaps=1 ground=1 stalled=0 autopilot=0 brakes=1 rudder=0\\n"
                 played = ("0.910 context scene=white_sands:flying:cockpit:cpu page=none player=flying remote=0\\n"
                           "0.920 flight speed=100 alt=50 heading=180 pitch=0.0 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
@@ -217,7 +218,7 @@ elif "am start" in line:
                           + "5.100 walk source=made_up roll=0.0 by=key\\n"
                           "5.200 tilt event=centre cause=stepped_out quarters=0\\n" + ("" if how == "walks and stays out" else "8.000 tilt event=centre cause=boarded quarters=0\\n"))
             session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
-                               "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=white_sands:flying:cockpit:%s page=none\\n" % drawing + flown + played + "9.000 end\\n")
+                               "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=%s:flying:cockpit:%s page=none\\n" % (scene, drawing) + flown + played + "9.000 end\\n")
 elif "wm size" in line and front.exists() and front.read_text() == "game":
     folded = "reset" not in line and how != "stays wide as it folds"
     with log.open("a") as into:
@@ -288,6 +289,9 @@ CASES = (
     ("never lands", 1, "that the aircraft touched down", "landing"),
     ("bounces as it lands", 1, "not so: it touched down once, and stayed down", "landing"),
     ("dies as it lands", 1, "not so: the pilot sat in a whole aircraft throughout, not dead, flying", "landing"),
+    ("plays", 0, "every part passed", "mall"),
+    ("loses its GPU", 1, "not so: the GPU goes on drawing: The GPU renderer failed", "mall"),
+    ("stands still", 1, "its picture stands still", "mall"),
     ("plays", 0, "every part passed", "walking"),
     ("walks the wrong way", 1, "not so: the pilot did as was meant: stretch 3: turned: NOT as meant", "walking"),
     ("walks but part of the way", 1, "not so: 18 stretches of the walk were measured, not 8", "walking"),
@@ -418,7 +422,7 @@ def main():
             results = json.loads((folder / "out" / "results.json").read_text()) if (folder / "out" / "results.json").exists() else {}
             passed = results.get("parts", {}).get(*(part or ["flight"]), {}).get("result") == "passed"
             good = process.returncode == wanted and words in said and passed == (wanted == 0) and results.get("status") == wanted
-            print(f"{'ok' if good else '::error::not so'}: one that {how} ends with {wanted}{f" in {part[0]}" if part else ""}")
+            print(f"{'ok' if good else '::error::not so'}: one that {how} ends with {wanted}" + (f" in {part[0]}" if part else ""))
             if not good:
                 failures += 1
                 print(f"it ended with {process.returncode}, {results}, and said:\n{said}")
