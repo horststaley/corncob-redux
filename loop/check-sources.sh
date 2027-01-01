@@ -9,9 +9,10 @@ trap 'rm -rf "$sources"' EXIT
 loop/fetch-sources.sh "$sources"
 
 wrong=0
-mapfile -t -d '' declarations < <(grep -Pzo '(?m)^[ \t]*FetchContent_Declare[ \t]*\([^)]*\)' CMakeLists.txt)
+lists=$(sed 's/#.*//' CMakeLists.txt)
+mapfile -t -d '' declarations < <(grep -Pzo '(?m)^[ \t]*FetchContent_Declare[ \t]*\([^)]*\)' <<< "$lists")
 # One that is written in a way not read here, or none at all, must not pass for lack of a look.
-if ((${#declarations[@]} == 0 || ${#declarations[@]} != $(grep -ciE '^[^#]*FetchContent_Declare' CMakeLists.txt))); then
+if ((${#declarations[@]} == 0 || ${#declarations[@]} != $(grep -ci FetchContent_Declare <<< "$lists"))); then
   echo "::error::loop/check-sources.sh can't read every FetchContent_Declare in CMakeLists.txt" >&2
   exit 1
 fi
