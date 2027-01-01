@@ -372,7 +372,6 @@ void check_drag() {
     held_pad held{on, scene_of(pad_context::walking)};
     double const x{on.width * 0.45};
     double const y{on.height * 0.45};
-    if(on.width < 600) continue;                                               // Hardly any picture is free there.
     for(double const side : {1.0, -1.0}) {
       check(!held.pad.touch(1, x, y, held.now, held.now), "the picture is a button");
       held.to(1, x + side * 5.9, y);
