@@ -553,7 +553,7 @@ duo_stuck() {
   local name i
   hinged_device
   for name in controls walk_by_hand duo_controls duo; do
-    eval "$(sed -n "/^$name() {\$/,/^}\$/p" "$(dirname "$0")/simulator-run.sh")"
+    eval "$(sed -n '/^'"$name"'() {$/,/^}$/p' "$(dirname "$0")/simulator-run.sh")"
   done
   recorded() { :; }
   local app_script='[[ $(cat "$STAND_IN/hinge") == 180 ]] && on="may be turned from the body" || on="mounted as the body"
