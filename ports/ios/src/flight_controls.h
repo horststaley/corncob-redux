@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9,8 +10,8 @@
 
 namespace corncob::ios {
 
-// The controls at the thumbs in flight: how a finger's movement works the throttle, the brakes and the rudder, how many
-// shots a weapon has ready, and where each control is. Places are in the pad's points, and across, down and up are the
+// The controls at the thumbs, in flight and on foot: how a finger's movement works the throttle, the brakes and the rudder, or
+// walks the pilot and turns the view, how many shots a weapon has ready, and where each control is. Places are in the pad's points, and across, down and up are the
 // screen's. Plain C++, so that it is checked on every platform.
 
 // The game's throttle, in its own units.
@@ -25,6 +26,7 @@ struct flight_readings {
   std::optional<unsigned int> missiles;
   std::optional<unsigned int> rounds;                                          // The guns' too, which heat with the cannon.
   std::optional<unsigned int> bombs;
+  std::optional<unsigned int> charges;                                         // Those the pilot carries to plant, on foot.
 };
 
 // A finger's whole time on a slider, for the session's record.
@@ -139,6 +141,124 @@ public:
   double value() const;                                                        // -1, left, to 1, right.
 };
 
+// Which ways the thumb stick walks the pilot: one, or two that go together.
+struct stick_push {
+  bool forward{false};
+  bool backward{false};
+  bool left{false};
+  bool right{false};
+
+  bool operator==(stick_push const &) const = default;
+};
+// A finger's whole time on the stick, for the session's record: the seconds it was down, and of those pushed each way.
+struct stick_drag {
+  double held{0};
+  double forward{0};
+  double backward{0};
+  double left{0};
+  double right{0};
+};
+std::string describe(stick_drag const &drag);
+
+// The thumb stick: centred where the finger lands, and pushed from there in one of eight ways, as the pilot walks at one speed.
+class thumb_stick {
+public:
+  static double constexpr slack{10.0};                                         // How far a finger moves before it pushes,
+  static double constexpr released{7.0};                                       // and how near it comes back before it no longer does.
+  static double constexpr firmness{6.0};                                       // Degrees past the middle of two ways before the one gives way.
+
+private:
+  struct grip {
+    double from_x;
+    double from_y;
+    double x;
+    double y;
+    double began;
+    double since;                                                              // When it was last pushed another way.
+    std::optional<int> way{};                                                  // Eighths of a turn from the right, clockwise.
+    stick_drag done{};
+  };
+  std::optional<grip> held;
+  double reach{40.0};
+
+  static stick_push push_of(std::optional<int> way);
+  static void count(grip &finger, double now);
+
+public:
+  struct offset {
+    double x{0};
+    double y{0};
+
+    bool operator==(offset const &) const = default;
+  };
+  // How many points from its centre the knob goes at most.
+  void measure(double points);
+  // As the throttle's: one finger works it, and one that only rests there gives way to the next.
+  bool touch(double x, double y, double now);
+  void move(double x, double y, double now);
+  // The finger has lifted or is lost: the pilot stops at once.
+  std::optional<stick_drag> release(double now);
+
+  bool touched() const {return held.has_value();}
+  stick_push push() const;
+  std::optional<offset> centre() const;                                        // Where the finger landed, while one is on it,
+  offset knob() const;                                                         // and how far from there the knob is.
+};
+
+// How far a finger has turned the view, in degrees.
+struct view_drag {
+  double right{0};
+  double up{0};
+};
+// A finger's whole drag of the view, for the session's record: how far it went each way, there and back counted, in degrees.
+struct look_drag {
+  double held{0};
+  double left{0};
+  double right{0};
+  double up{0};
+  double down{0};
+};
+std::string describe(look_drag const &drag);
+
+// The picture on foot, dragged to turn and to look up and down: the view goes the way the finger does, by as much for each point
+// either way. Fingers are told apart by the pad's numbers: the first to move drags, alone until it lifts, and another that is
+// down then may go on from where it is.
+class look_slider {
+public:
+  using finger_id = std::uintptr_t;
+  static double constexpr slop{6.0};                                           // How far a finger moves before it drags.
+  static double constexpr half_screen{135.0};                                  // Degrees that a drag across half the screen turns.
+
+private:
+  struct grip {
+    finger_id which;
+    double x;                                                                  // Up to where its movement is counted.
+    double y;
+    double began;
+    bool dragged{false};
+    look_drag done{};
+  };
+  std::vector<grip> down;
+  std::optional<finger_id> drags;
+  view_drag waiting;                                                           // Not taken yet.
+  double degrees{0.3};                                                         // A point's worth.
+
+public:
+  // How wide the screen is, in points.
+  void measure(double width);
+  void touch(finger_id which, double x, double y, double now);
+  void move(finger_id which, double x, double y);
+  // The finger has lifted or is lost: what it moved until then still counts. None for one that never dragged.
+  std::optional<look_drag> release(finger_id which, double now);
+  // Of every finger there is.
+  std::vector<look_drag> release_all(double now);
+  // How far the view was turned since the last call.
+  view_drag take();
+  // What was taken but couldn't be done waits again, with what comes.
+  void put_back(view_drag const &undone);
+  bool dragging() const {return drags.has_value();}
+};
+
 // How many can be fired one after another before the weapon is too hot, from the heat the game keeps of each: missiles, and
 // the cannon's rounds, whose heat is the guns' too. The game counts out bombs alone.
 unsigned int missiles_ready(unsigned int heat);
@@ -185,5 +305,24 @@ struct flight_layout {
 
 // The layout on a screen whose part clear of its notch and corners is area, off the gauges, where they show.
 flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> const &gauges);
+
+// Where the controls on foot are, in flight's style.
+struct walk_layout {
+  menu_place stick;                                                            // The thumb stick's ring at rest,
+  menu_place stick_reach;                                                      // and where a thumb that lands takes it, about where it landed.
+  menu_place fire;                                                             // Round, as are the four by it.
+  menu_place jump;
+  menu_place drop;
+  menu_place plant;
+  menu_place boom;
+  std::array<menu_place, 5> row;                                               // Along the top, where flight has them: LEVEL, FAST, MORE, VIEW and MENU.
+  menu_place hint;                                                             // The line that says how to turn,
+  menu_place between;                                                          // what the pop-out may fill,
+  double cell;                                                                 // and the size of its buttons.
+};
+
+// The layout on foot, where no gauges show. Each button has its place whether or not it shows, so that none moves as others
+// come and go.
+walk_layout lay_out_walk(menu_place const &area);
 
 } // namespace corncob::ios

@@ -35,7 +35,8 @@ struct hands {
   bool missile{false};
   bool brakes{false};
   std::optional<tilt_reading> tilt;                                           // None while the device measures no tilt.
-  unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too.
+  bool tilts{false};                                                           // Whether tilt is on, measured or not.
+  unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too, but for LEVEL's.
   bool keyboard{false};                                                        // A hardware keyboard connected.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
@@ -43,6 +44,7 @@ struct hands {
   float rudder{0};                                                             // -1 to 1: right yaws right.
   std::optional<unsigned int> throttle;                                        // What the pad's slider has moved the engine to.
   double slid_rudder{0};                                                       // The pad's, -1 to 1: right yaws right.
+  walking_drag drag;                                                           // On foot, a finger's of the picture.
 };
 
 // A rectangle of a frame, in its pixels.
@@ -84,6 +86,13 @@ struct shown_frame {
   std::bitset<game::control_count> lit;
   bool chasing{false};
   bool pages{false};
+  double walked{0};                                                            // The seconds on foot that passed in this frame, none while paused.
+  // How far a finger's drag moved the view on foot in this frame, up and down too, and the tilt turned it, each way counted, in
+  // degrees.
+  double dragged{0};
+  double tilted{0};
+  // What a finger asked of the view in a frame that took no time, as a flight's first does: the pad's to ask for again.
+  view_drag undone{};
   flight_readings readings;                                                    // In flight, for the flight controls.
   // Where the gauges are in the frame shown, in its pixels, while flying an aircraft.
   std::optional<frame_area> gauges;
@@ -127,6 +136,8 @@ public:
   void control(game::control_id id);
   // Whether the view is from outside, however it was chosen.
   bool chasing() const noexcept;
+  // Whether the pilot is on foot, in flight; none in the menus.
+  std::optional<bool> walking() const;
   // A finger on the menus, off the pad's buttons, in the pixels of the frame shown, at a time of frame()'s clock: a tap
   // chooses what it lifts on, and a drag scrolls. In flight they do nothing.
   void touch_menu(render::frame_point at, double now);
@@ -168,8 +179,8 @@ public:
   tilt_vec3 hand_rotation() const;
   // When, in seconds of that hand's own clock.
   double hand_time() const noexcept;
-  // The label of the pad's button the walking hand holds, or null for none.
-  char const *hand_button() const;
+  // The way the walking hand pushes the pad's stick, if it does.
+  std::optional<game::control_id> hand_push() const;
   // Whether the frame shown, at seconds from the start, is the one the launch options asked a capture of: once the
   // seconds asked have passed, the one a scene was asked to hold at, or any if no hold was asked; with the walking hand,
   // in a session it walks, once its pilot has walked those seconds.

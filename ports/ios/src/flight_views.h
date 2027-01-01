@@ -5,7 +5,7 @@
 #include "flight_controls.h"
 #include "weapon_outline.h"
 
-// The flight controls as drawn, each a view of its own over the pad, which has their touches: what moves with a finger or
+// The controls at the thumbs as drawn, in flight and on foot, each a view of its own over the pad, which has their touches: what moves with a finger or
 // the engine is a view that is moved, so that neither the pad nor the control is drawn again for it. They are plain colours
 // rather than the system's blurred materials, which would be worked out again over every frame of the game. Nor does anything
 // here or on the pad clip to its rounded corners, for the same reason: five labels that did made a frame wait 8 ms longer
@@ -27,8 +27,15 @@ void set_ground(UILabel *label, UIColor *colour);
 - (void)showValue:(double)value held:(bool)held;
 @end
 
+// The thumb stick on foot: its ring, with an arrow each way, and its knob.
+@interface CorncobStickView : UIView
+// Lays the ring out where it is while no thumb is on it, and shows it at once as the line below does.
+- (void)place:(corncob::ios::menu_place const &)place centre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved;
+// Where the thumb landed, which the ring is then about, if it is on the stick, and how far from there the knob is.
+- (void)showCentre:(std::optional<corncob::ios::thumb_stick::offset>)centre knob:(corncob::ios::thumb_stick::offset)moved;
+@end
 
-// A weapon's round button: its drawing, its name, and, where they are counted, how many are ready.
+// The round button of a weapon or of the pilot's action: its drawing, its name, and, where they are counted, how many are ready.
 @interface CorncobWeaponView : UIView
 - (instancetype)initWithDrawing:(corncob::ios::weapon_drawing)drawing name:(NSString *)name;
 - (void)showHeld:(bool)held;

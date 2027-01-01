@@ -7,6 +7,7 @@
 #include <string>
 #include "menu_settings.h"
 #include "pad.h"
+#include "round_buttons.h"
 #include "weapon_outline.h"
 
 namespace corncob::android {
@@ -27,7 +28,7 @@ public:
   virtual void shape(std::span<ios::outline_step const> steps, argb colour, double line_width) = 0;
 };
 
-// The pad's buttons, sliders and weapons, as the iPhone's app draws them.
+// The pad's buttons, sliders and stick, as the iPhone's app draws them.
 class pad_drawing {
 private:
   // What a drawing showed besides the buttons, whose changes the pad tells of itself.
@@ -39,8 +40,11 @@ private:
     bool braking{false};
     bool throttle_held{false};
     bool rudder_held{false};
-    std::array<bool, ios::pad_weapons.size()> held{};
-    std::array<std::optional<unsigned int>, ios::pad_weapons.size()> ready{};
+    std::array<bool, ios::round_buttons.size()> held{};
+    std::array<std::optional<unsigned int>, ios::round_buttons.size()> ready{};
+    std::optional<ios::thumb_stick::offset> stick;                             // Where the thumb landed, and the knob from there.
+    ios::thumb_stick::offset knob{};
+    std::string hint;
 
     bool operator==(showing const &) const = default;
   };

@@ -49,7 +49,7 @@ and what a game controller's buttons do are the iPhone's: see
   from flight, and leads from a page of the menu to the one before it. It never
   leaves the game. For that, go to the home screen, or choose to quit in the
   menu.
-- The back gesture isn't taken from the sliders and buttons at the screen's
+- The back gesture isn't taken from the sliders, stick and buttons at the screen's
   edges, as far as Android lets an app ask for that.
 - The system's bars are hidden: swipe from an edge to see them.
 - The buttons stay clear of camera holes, round corners and the edges that

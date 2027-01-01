@@ -15,9 +15,6 @@ using ios::menu_place;
 using ios::outline_step;
 using ios::weapon_drawing;
 
-// Each weapon's drawing, in pad_weapons' order.
-std::array<weapon_drawing, ios::pad_weapons.size()> constexpr drawings{weapon_drawing::guns, weapon_drawing::missile, weapon_drawing::cannon, weapon_drawing::bomb};
-
 argb constexpr coloured(double const red, double const green, double const blue, double const alpha) {
   auto part{[](double const of){return static_cast<argb>(of * 255.0 + 0.5);}};
   return part(alpha) << 24 | part(red) << 16 | part(green) << 8 | part(blue);
@@ -103,17 +100,17 @@ void draw_rudder(ios::pad const &pad, pad_canvas &canvas) {
   canvas.words("RUDDER", {knob.left + 5, knob.top, knob.width - 10, knob.height}, 11, 6, ink);
 }
 
-void draw_weapon(ios::pad const &pad, ios::pad_key const &key, std::size_t const index, pad_canvas &canvas) {
+void draw_round(ios::pad const &pad, ios::pad_key const &key, ios::round_button const &button, pad_canvas &canvas) {
   auto const &at{key.frame};
   double const side{at.width};
-  bool const guns{drawings[index] == weapon_drawing::guns};
+  bool const guns{button.drawing == weapon_drawing::guns};
   auto const ready{pad.ready(key.id.control)};
   double const strength{ready && *ready == 0 ? 0.4 : 1.0};
   auto of{[strength](argb const colour){return faded(colour, strength);}};
   argb const ground{pad.holding(key.id) ? grey(0.9, 0.6) : guns ? coloured(0.8, 0.1, 0.15, 0.6) : shade};
   canvas.box(at, side / 2, of(ground), of(edge), guns ? 2.5 : 1.5);
   // The drawing, from the button's sides to points; a circle's second point is its radius.
-  auto steps{ios::weapon_outline(drawings[index])};
+  auto steps{ios::weapon_outline(button.drawing)};
   double const x{at.left + side * ios::outline_middle.x};
   double const y{at.top + side * ios::outline_middle.y};
   for(auto &[what, points] : steps) {
@@ -123,13 +120,39 @@ void draw_weapon(ios::pad const &pad, ios::pad_key const &key, std::size_t const
   }
   canvas.shape(steps, of(grey(1.0, 1.0)), guns ? side * 0.03 : 0);
   double const size{std::max(9.0, side * (guns ? 0.13 : 0.15))};
-  canvas.words(ios::pad_weapons[index].label, {at.left + side * 0.14, at.top + side * 0.66, side * 0.72, side * 0.2}, size, size * 0.6, of(grey(1.0, 1.0)));
-  if(!ready) return;
+  canvas.words(button.label, {at.left + side * 0.14, at.top + side * 0.66, side * 0.72, side * 0.2}, size, size * 0.6, of(grey(1.0, 1.0)));
+  if(!ready || button.drawing == weapon_drawing::charge) return;               // The one charge there is, or none, needs no number.
   // At the left, clear of the next weapon: at the top, but for the guns, whose top left is the cannon's.
   double const badge{std::max(22.0, side * (guns ? 0.24 : 0.3))};
   menu_place const count{at.left - badge * 0.15, guns ? at.top + side - badge * 0.85 : at.top - badge * 0.15, badge, badge};
   canvas.box(count, badge / 2, of(amber(1.0)), of(grey(0.0, 1.0)), 1.5);
   canvas.words(std::to_string(*ready), {count.left + 2, count.top, badge - 4, badge}, 12, 7, of(grey(0.0, 1.0)));
+}
+
+void draw_stick(ios::pad const &pad, pad_canvas &canvas) {
+  // The ring is about where the thumb landed, and the knob as far from there as it was moved.
+  auto const &rest{pad.walking()->stick};
+  double const side{rest.width};
+  auto const held{pad.walked_by().centre()};
+  auto const middle{held.value_or(ios::thumb_stick::offset{rest.left + side / 2, rest.top + side / 2})};
+  canvas.box({middle.x - side / 2, middle.y - side / 2, side, side}, side / 2, shade, edge, 1.5);
+  // An arrow each way.
+  double const out{side * 0.38};
+  for(auto const &[x, y] : std::array<ios::thumb_stick::offset, 4>{{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}}) {
+    auto at{[&](double const along, double const aside){return outline_step::point{middle.x + x * along - y * aside, middle.y + y * along + x * aside};}};
+    using enum outline_step::kind;
+    std::array<outline_step, 3> const arrow{{{move, {at(out - 3.5, -7)}}, {line, {at(out + 3.5, 0)}}, {line, {at(out - 3.5, 7)}}}};
+    canvas.shape(arrow, grey(1.0, 1.0), 3);
+  }
+  auto const moved{pad.walked_by().knob()};
+  double const knob{side * 0.42};
+  canvas.box({middle.x + moved.x - knob / 2, middle.y + moved.y - knob / 2, knob, knob}, knob / 2, grey(1.0, held ? 1.0 : 0.88), 0, 0);
+}
+
+void draw_hint(ios::pad const &pad, pad_canvas &canvas) {
+  auto const &at{pad.walking()->hint};
+  canvas.box(at, at.height / 2, shade, 0, 0);
+  canvas.words(std::string{pad.hinted()}, {at.left + at.height / 2, at.top, at.width - at.height, at.height}, at.height * 0.5, at.height * 0.3, grey(1.0, 1.0));
 }
 
 } // anonymous namespace
@@ -143,10 +166,13 @@ pad_drawing::showing pad_drawing::now(ios::pad const &pad) {
     .braking{pad.braking()},
     .throttle_held{pad.throttle_held()},
     .rudder_held{pad.rudder_held()},
+    .stick{pad.walked_by().centre()},
+    .knob{pad.walked_by().knob()},
+    .hint{pad.hinted()},
   };
-  for(std::size_t index{0}; index < ios::pad_weapons.size(); ++index) {
-    now.held[index] = pad.holding({ios::pad_button::control, ios::pad_weapons[index].id});
-    now.ready[index] = pad.ready(ios::pad_weapons[index].id);
+  for(std::size_t index{0}; index < ios::round_buttons.size(); ++index) {
+    now.held[index] = pad.holding({ios::pad_button::control, ios::round_buttons[index].id});
+    now.ready[index] = pad.ready(ios::round_buttons[index].id);
   }
   return now;
 }
@@ -159,17 +185,19 @@ bool pad_drawing::changed(ios::pad &pad) {
 
 void pad_drawing::draw(ios::pad const &pad, pad_canvas &canvas) {
   if(pad.tray()) canvas.box(*pad.tray(), 12, grey(0.0, 0.45), 0, 0);
-  // A weapon's button has no label, and is drawn as itself, over the rest.
+  // A round button has no label, and is drawn as itself, over the rest.
   for(auto const &key : pad.keys()) {
     if(!key.label.empty()) draw_key(key, pad.holding(key.id), canvas);
   }
   if(pad.throttle_shown()) draw_throttle(pad, canvas);
   if(pad.rudder_shown()) draw_rudder(pad, canvas);
-  for(std::size_t index{0}; index < ios::pad_weapons.size(); ++index) {
+  for(auto const &button : ios::round_buttons) {
     for(auto const &key : pad.keys()) {
-      if(key.label.empty() && key.id.control == ios::pad_weapons[index].id) draw_weapon(pad, key, index, canvas);
+      if(key.label.empty() && key.id.control == button.id) draw_round(pad, key, button, canvas);
     }
   }
+  if(pad.stick_shown()) draw_stick(pad, canvas);
+  if(!pad.hinted().empty()) draw_hint(pad, canvas);
 }
 
 } // namespace corncob::android

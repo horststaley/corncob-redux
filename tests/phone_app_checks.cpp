@@ -29,6 +29,7 @@
 #include "ports/android/src/fingers.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
+#include "tests/no_renderer/port_renderer.h"
 
 namespace {
 
@@ -172,6 +173,7 @@ struct running {
   ios::pad pad;
   corncob::metal::chip_watch chip;
   std::optional<ios::phone_app> app;
+  std::vector<std::string> given;
 
   running(std::filesystem::path const &within, std::string const &name, std::vector<std::string> arguments, bool const quick = true, bool const sound = false, bool const classic = false) : folder{within / name} {
     std::filesystem::remove_all(folder);
@@ -181,7 +183,14 @@ struct running {
     arguments.emplace_back("--save-dir=" + (folder / "saves").string());
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
-    app.emplace(phone, pad, ios::parse_launch_options(arguments), folder, nullptr, nullptr, &chip);
+    given = std::move(arguments);
+    launch();
+  }
+
+  // The app begun, or begun again.
+  void launch() {
+    app.reset();
+    app.emplace(phone, pad, ios::parse_launch_options(given), folder, nullptr, nullptr, &chip);
     pad.resize(phone.part.width, phone.part.height, phone.part.reach, phone.now);
     app->resized();
     app->start();
@@ -665,6 +674,438 @@ void check_tilt(std::filesystem::path const &within) {
   check(run.app->runs(), "nor does none");
 }
 
+// The value of a field in the last line of a kind in a session's text, or none.
+std::string last_field(std::string const &text, std::string const &kind, std::string const &name) {
+  std::string found;
+  std::istringstream lines{text};
+  std::regex const wanted{" " + kind + " (?:.* )?" + name + "=([^ ]*)"};
+  for(std::string line; std::getline(lines, line);) {
+    if(std::smatch field; std::regex_search(line, field, wanted)) found = field[1];
+  }
+  return found;
+}
+
+void check_on_foot(std::filesystem::path const &within) {
+  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard's arrows still turn, with and
+  /// without the tilt; the charge is planted, set off once from a way off, and not shown when there is none
+  for(bool const tilting : {false, true}) {
+    running run{within, tilting ? "on-foot-tilting" : "on-foot", parked};
+    std::string const with{tilting ? ", tilt on" : ", tilt off"};
+    if(!tilting) {
+      run.phone.settings["tiltSensitivityChosen"] = 0;
+      run.launch();
+    }
+    double back{40};
+    auto steps{[&](int const count){
+      for(int each{0}; each < count; ++each) {
+        run.phone.held = held_at(0, back, run.phone.now);
+        run.step();
+      }
+    }};
+    auto heading{[&]{
+      steps(125);                                                              // Until the next line.
+      auto const said{last_field(run.session_text(), "pilot", "heading")};
+      return said.empty() ? -1000.0 : std::stod(said);
+    }};
+    for(int wait{0}; wait != 600 && !run.flying(); ++wait) steps(1);
+    // Past the radio's welcome, and out, which gives the pilot a charge.
+    for(int wait{0}; wait != 30; ++wait) {
+      steps(10);
+      if(!run.flying()) run.app->press(keys::enter);
+    }
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::eject});
+    steps(3);
+    check(run.walking() && run.pad.stick_shown(), "stepping out doesn't bring the stick" + with);
+    check(run.pad.hinted() == (tilting ? "Drag to look. Or tilt to turn." : "Drag to look."), "the hint says what turns: " + std::string{run.pad.hinted()} + with);
+    // Past the radio's welcome.
+    for(int wait{0}; wait != 60; ++wait) {
+      steps(10);
+      if(!run.walking()) run.app->press(keys::enter);
+    }
+    check(run.walking() && run.phone.settings["walkingHints"] == 1 && !run.pad.hinted().empty(), "a radio message is another walk, or ends the hint" + with);
+    double const facing{heading()};
+    // Across a quarter of the screen: 67.5 degrees.
+    run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 406 + 211, 180, run.phone.now, run.phone.now);
+    steps(1);
+    check(run.phone.frame.dragged > 67 && run.phone.frame.dragged < 68, std::format("a drag of a quarter of the screen turns {:.1f}{}", run.phone.frame.dragged, with));
+    check(run.pad.hinted().empty() && run.phone.settings["walkingHints"] == 5, "the hint isn't gone for good" + with);
+    static_cast<void>(run.pad.lift(1, 617, 180, run.phone.now, run.phone.now));
+    double const turned{std::remainder(heading() - facing, 360.0)};
+    check(std::abs(turned - 67.5) < 0.6, std::format("a drag to the right turned the compass {:+.1f}{}", turned, with));
+    auto const text{run.session_text()};
+    check(last_field(text, "walk", "source") == (tilting ? "tilt" : "none"), "the walk is told by its tilt: " + last_field(text, "walk", "source") + with);
+    check(text.contains("drag_turn=67.") && text.contains(" by=drag") && text.contains("slide control=drag left=0 right=68 up=0 down=0"), "the drag is recorded" + with);
+    check(text.contains("hint walks=1 shown=1") && text.contains("hint walks=5 shown=0"), "so is the hint" + with);
+    // Looking up and down alone turns nobody.
+    run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 174, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 142, run.phone.now, run.phone.now);
+    steps(1);
+    static_cast<void>(run.pad.lift(1, 400, 142, run.phone.now, run.phone.now));
+    steps(70);
+    check(run.session_text().contains(" drag_turn=0.0 drag_look=10.2 by=none"), "a finger that looked up is said to turn the pilot, or isn't recorded" + with);
+    // LEVEL levels that view: from there a finger finds all the way down, and no more.
+    run.tap({pad_button::recentre});
+    steps(3);
+    run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 86, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 380, run.phone.now, run.phone.now);
+    steps(1);
+    check(std::abs(run.phone.frame.dragged - 87.89) < 0.1, std::format("after LEVEL a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
+    static_cast<void>(run.pad.lift(1, 400, 380, run.phone.now, run.phone.now));
+    // Between two samples of the tilt too, or in a frame that has none, with what a finger drags as it is pressed kept, 6.4 up; and with
+    // the tilt, a view that only a key raised. Pressed again as the next sample comes, it levels that as well.
+    for(bool const measured : {true, false}) {
+      for(bool const again : {false, true}) {
+        run.tap({pad_button::recentre});
+        steps(3);
+        if(tilting) {
+          run.app->key(keys::up, key_action::press, 0, 0, false);
+          steps(20);
+          run.app->key(keys::up, key_action::release, 0, 0, false);
+        } else {
+          run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+          run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+          run.pad.move(1, 400, 30, run.phone.now, run.phone.now);
+          steps(1);
+          static_cast<void>(run.pad.lift(1, 400, 30, run.phone.now, run.phone.now));
+        }
+        auto const level{run.find({pad_button::recentre})->frame};
+        auto press{[&]{run.down(9, {pad_button::recentre});}};
+        auto lift{[&]{static_cast<void>(run.pad.lift(9, level.left + level.width / 2, level.top + level.height / 2, run.phone.now, run.phone.now));}};
+        run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+        run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+        press();
+        steps(1);
+        run.pad.move(1, 400, 54, run.phone.now, run.phone.now);
+        lift();
+        auto const last{run.phone.held};
+        if(!measured) run.phone.held.reset();
+        run.step();
+        run.phone.held = last;
+        if(again) {
+          press();
+          lift();
+        }
+        steps(3);
+        run.pad.move(1, 400, 385, run.phone.now, run.phone.now);
+        steps(1);
+        check(std::abs(run.phone.frame.dragged - 87.89 - (again ? 0 : 6.4)) < 0.1, std::format("after LEVEL{} and 6.4 up at once{} a finger looks {:.2f} down{}", again ? " twice" : "",
+                                                                                               measured ? "" : ", with no sample,", run.phone.frame.dragged, with));
+        static_cast<void>(run.pad.lift(1, 400, 385, run.phone.now, run.phone.now));
+      }
+    }
+    run.tap({pad_button::recentre});
+    steps(3);
+    // The arrow keys of a hardware keyboard.
+    run.phone.keyboard_connected = true;
+    double const by_keys{heading()};
+    run.app->key(keys::right, key_action::press, 0, 0, false);
+    steps(60);
+    run.app->key(keys::right, key_action::release, 0, 0, false);
+    double const keyed{std::remainder(heading() - by_keys, 360.0)};
+    check(std::abs(keyed - 90) < 4, std::format("a second of the right arrow turned {:+.1f}{}", keyed, with));
+    check(last_field(run.session_text(), "walk", "by") != "drag" && run.session_text().contains(" by=key"), "a key's turn is told as one" + with);
+    // The charge: PLANT, away from it by the stick, and BOOM, which wasn't there before.
+    ios::pad_tap constexpr plant{pad_button::control, control_id::charge};
+    ios::pad_tap constexpr boom{pad_button::control, control_id::detonate};
+    check(run.find(plant) && !run.find(boom) && !run.find({pad_button::control, control_id::drop_through}), "BOOM or DROP shows with nothing to do" + with);
+    check(run.pad.ready(control_id::charge) == 1u, "a charge isn't ready" + with);
+    run.tap(plant);
+    steps(3);
+    check(run.pad.ready(control_id::charge) == 0u && run.find(plant) && run.find(boom), "a planted charge doesn't bring BOOM up" + with);
+    auto const &ring{run.pad.walking()->stick};
+    run.pad.touch(2, ring.left + ring.width / 2, ring.top + ring.height / 2, run.phone.now, run.phone.now);
+    run.pad.move(2, ring.left + ring.width / 2, ring.top + 5, run.phone.now, run.phone.now);
+    run.down(3, {pad_button::control, control_id::pistol});
+    steps(60 * 12);
+    check(run.walking() && run.pad.walked_by().push().forward && run.pad.holding({pad_button::control, control_id::pistol}), "it doesn't walk and fire on" + with);
+    run.pad.move(3, 400, 180, run.phone.now, run.phone.now);
+    steps(1);
+    check(run.phone.frame.dragged > 20 && run.pad.walked_by().push().forward && run.pad.holding({pad_button::control, control_id::pistol}), "FIRE's finger doesn't aim as it fires" + with);
+    static_cast<void>(run.pad.lift(2, 0, 0, run.phone.now, run.phone.now));
+    run.pad.cancel(3, run.phone.now, run.phone.now);
+    check(run.find(boom) != nullptr, "BOOM has gone before the charge" + with);
+    run.tap(boom);
+    steps(30);
+    check(run.walking() && !run.find(boom), "a pilot who has walked away sets the charge off, and BOOM goes" + with);
+  }
+}
+
+void check_level(std::filesystem::path const &within) {
+  /// LEVEL levels any view with the tilt; with tilt off or a controller connected only one that a finger dragged, on this walk
+  enum class holds {tilt, off, controller};
+  for(auto const by : {holds::tilt, holds::off, holds::controller}) {
+    std::string const with{by == holds::tilt ? ", tilt on" : by == holds::off ? ", tilt off" : ", a controller connected"};
+    running run{within, by == holds::tilt ? "level-tilt" : by == holds::off ? "level-off" : "level-controller", parked};
+    run.phone.settings["tiltSensitivityChosen"] = by == holds::off ? 0 : 1;
+    run.launch();
+    if(by == holds::controller) run.phone.sticks.emplace();
+    auto steps{[&](int const count){
+      for(int each{0}; each < count; ++each) {
+        run.phone.held = held_at(0, 40, run.phone.now);
+        run.step();
+      }
+    }};
+    auto step_out{[&]{
+      // Past the radio's messages.
+      for(int wait{0}; wait != 30; ++wait) {
+        steps(10);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      run.pad.show_more(true, run.phone.now);
+      run.tap({pad_button::control, control_id::eject});
+      for(int wait{0}; wait != 45; ++wait) {
+        steps(10);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      check(run.walking(), "EJECT steps out for LEVEL" + with);
+    }};
+    // A finger so many points down the picture, past its slack: how far it looked.
+    auto drag{[&](double const down){
+      run.pad.touch(1, 400, 120, run.phone.now, run.phone.now);
+      run.pad.move(1, 400, 120 + std::copysign(6, down), run.phone.now, run.phone.now);
+      run.pad.move(1, 400, 120 + std::copysign(6, down) + down, run.phone.now, run.phone.now);
+      steps(1);
+      static_cast<void>(run.pad.lift(1, 400, 120 + std::copysign(6, down) + down, run.phone.now, run.phone.now));
+      return run.phone.frame.dragged;
+    }};
+    auto level{[&]{
+      run.tap({pad_button::recentre});
+      steps(3);
+    }};
+    // How high the view is, by how far down there is from it, which leaves it all the way down.
+    auto height{[&]{return drag(220) + drag(220) - 87.89;}};
+    auto look_up{[&]{
+      run.app->key(keys::up, key_action::press, 0, 0, false);
+      steps(30);
+      run.app->key(keys::up, key_action::release, 0, 0, false);
+      steps(3);
+    }};
+    step_out();
+    look_up();
+    level();
+    double const by_key{height()};
+    check(by == holds::tilt ? std::abs(by_key) < 0.1 : std::abs(by_key - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30 at {:.2f}{}", by_key, with));
+    // Nor is one that keys have at its limit the finger's for a drag that can take it no further.
+    level();
+    if(by != holds::tilt) {
+      for(int each{0}; each != 5; ++each) look_up();
+      check(drag(-60) == 0, "a finger looks past the limit" + with);
+      level();
+      double const highest{drag(220) + drag(220)};
+      check(highest > 130, std::format("LEVEL left a view that keys had at its limit, and a finger pushed at, {:.2f} above the lowest{}", highest, with));
+    }
+    drag(-60);
+    level();
+    double const by_finger{height()};
+    check(std::abs(by_finger) < 0.1, std::format("LEVEL left a view that a finger raised at {:.2f}{}", by_finger, with));
+    if(by != holds::off) continue;
+    // The view left dragged, away from the aircraft, on whose left the pilot stands a little behind the wing, and back into it.
+    drag(-60);
+    auto walk{[&](double const right, double const down, int const longest){
+      auto const &ring{run.pad.walking()->stick};
+      double const x{ring.left + ring.width / 2};
+      double const y{ring.top + ring.height / 2};
+      run.pad.touch(2, x, y, run.phone.now, run.phone.now);
+      run.pad.move(2, x + right * ring.width / 2, y + down * ring.width / 2, run.phone.now, run.phone.now);
+      for(int step{0}; step != longest && !(run.flying() && !run.walking()); ++step) {
+        steps(1);
+        if(!run.flying()) run.app->press(keys::enter);
+      }
+      static_cast<void>(run.pad.lift(2, x, y, run.phone.now, run.phone.now));
+    }};
+    walk(-1, 0, 60 * 3);
+    walk(0, -1, 25);
+    walk(1, 0, 60 * 5);
+    check(run.flying() && !run.walking(), "the pilot doesn't climb in again");
+    step_out();
+    look_up();
+    level();
+    double const next{height()};
+    check(std::abs(next - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30, on the walk after one with a finger, at {:.2f}", next));
+  }
+}
+
+void check_stepping_out(std::filesystem::path const &within) {
+  /// Out of the aircraft with fingers on its controls: none of them walks, turns or fires, and the pilot's own work at once
+  running run{within, "stepping-out", parked};
+  check(run.until([&]{return run.flying() && !run.walking();}), "a parked flight starts");
+  run.steps(10);
+  auto const &places{*run.pad.flying()};
+  run.pad.touch(1, places.throttle.left + 5, places.idle - 60, run.phone.now, run.phone.now);
+  run.down(2, {pad_button::control, control_id::gun});
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  check(run.until([&]{return run.walking();}, 2), "EJECT steps out");
+  run.pad.move(1, 300, 100, run.phone.now, run.phone.now);
+  run.pad.move(2, 500, 100, run.phone.now, run.phone.now);
+  run.steps(2);
+  check(run.pad.held_controls().none() && run.phone.frame.dragged == 0 && !run.pad.walked_by().touched() && !run.pad.tray(), "a finger from the aircraft walks, turns or fires");
+  check(run.pad.stick_shown() && run.find({pad_button::control, control_id::pistol}) && !run.pad.throttle_shown() && !run.pad.hinted().empty(), "the controls on foot aren't there");
+  run.pad.touch(3, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(3, 440, 180, run.phone.now, run.phone.now);
+  run.steps(1);
+  check(run.phone.frame.dragged > 5, "a finger doesn't turn the pilot at once");
+  // Paused under the finger, nothing goes on.
+  run.app->press(keys::escape);
+  run.steps(200);
+  run.pad.move(3, 600, 180, run.phone.now, run.phone.now);
+  run.app->press(keys::escape);
+  check(run.until([&]{return run.walking();}, 2) && run.phone.frame.dragged == 0, "a finger goes on turning after a pause");
+  // Nor does what a finger asked for in a frame of no time, just before the menu came.
+  run.pad.touch(4, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(4, 500, 180, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  check(run.walking() && run.phone.frame.dragged == 0, "a frame of no time turns the pilot");
+  run.app->press(keys::escape);
+  run.steps(5);
+  check(!run.flying(), "Escape doesn't open the menu");
+  run.app->press(keys::escape);
+  for(int frame{0}; frame != 30; ++frame) {
+    run.step();
+    check(run.phone.frame.dragged == 0, std::format("a drag from before the menu turns the view by {:.2f} after it", run.phone.frame.dragged));
+  }
+  check(run.walking(), "the walk doesn't go on after the menu");
+  check(run.phone.settings["walkingHints"] == 0 && !run.pad.hinted().empty(), "the seconds of a pause count as a walk's");
+  // What a finger asks for in a frame of no time while Ctrl looks around is gone too, once Ctrl is let go of.
+  run.app->key(keys::left_control, key_action::press, 0, 0, false);
+  run.pad.touch(5, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(5, 500, 180, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  run.app->key(keys::left_control, key_action::release, 0, 0, false);
+  run.steps(1);
+  check(run.phone.frame.dragged == 0, std::format("a drag while Ctrl was held turns the view by {:.2f} after it", run.phone.frame.dragged));
+  run.pad.move(5, 540, 180, run.phone.now, run.phone.now);
+  run.steps(1);
+  check(run.phone.frame.dragged > 5, "a finger that was there with Ctrl doesn't go on after it");
+  run.pad.cancel(5, run.phone.now, run.phone.now);
+  // An arrow key that looks goes before a finger in such a frame as well: once it is let go of, the finger's turn is done and
+  // its look up is gone.
+  run.app->key(keys::up, key_action::press, 0, 0, false);
+  run.pad.touch(8, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(8, 446, 180, run.phone.now, run.phone.now);
+  run.pad.move(8, 446, 140, run.phone.now, run.phone.now);
+  run.app->refresh(run.phone.now, 1.0 / 60.0);
+  check(run.phone.frame.dragged == 0, "a finger turns the pilot in no time under a key");
+  run.app->key(keys::up, key_action::release, 0, 0, false);
+  run.steps(1);
+  check(std::abs(run.phone.frame.dragged - 40 * 270 / run.phone.part.width) < 0.1,
+        std::format("a drag of 40 points across and 40 up while Up was held moved the view by {:.2f} after it", run.phone.frame.dragged));
+  run.pad.cancel(8, run.phone.now, run.phone.now);
+  // What a finger asks for in a frame of no time is done in the next, once; and not after a fold between the two.
+  for(bool const folds : {false, true}) {
+    run.pad.touch(6, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(6, 406, 180, run.phone.now, run.phone.now);
+    run.pad.move(6, 446, 180, run.phone.now, run.phone.now);
+    run.app->refresh(run.phone.now, 1.0 / 60.0);
+    check(run.phone.frame.dragged == 0, "a finger turns the pilot in no time");
+    auto const &part{run.phone.part};
+    if(folds) {
+      run.pad.resize(part.width - 40, part.height, {0, 0, part.width - 40, part.height}, run.phone.now);
+      run.app->resized();
+    }
+    run.steps(1);
+    check(std::abs(run.phone.frame.dragged - (folds ? 0 : 40 * 270 / part.width)) < 0.1,
+          std::format("a drag of 40 points in a frame of no time turned the view by {:.2f} in the next{}", run.phone.frame.dragged, folds ? ", after a fold" : ""));
+    run.steps(1);
+    check(run.phone.frame.dragged == 0, "a drag in a frame of no time turns the view twice");
+    run.pad.cancel(6, run.phone.now, run.phone.now);
+  }
+}
+
+void check_hint_words(std::filesystem::path const &within) {
+  /// The hint says what turns: the tilt too only while it does. Turning by it teaches the hint, looking up by it doesn't. A still
+  /// of the controls shows it all the same
+  running run{within, "hint", parked};
+  auto hold{[&](double const roll, double const back, double const seconds){
+    for(int frame{0}; frame != std::lround(seconds * 60); ++frame) {
+      run.phone.held = held_at(roll, back, run.phone.now);
+      run.step();
+      if(!run.flying()) run.app->press(keys::enter);
+    }
+  }};
+  auto step_out{[&]{
+    hold(0, 40, 5);
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::eject});
+    hold(0, 40, 7);
+    check(run.walking(), "EJECT steps out for the hint");
+  }};
+  step_out();
+  check(run.pad.hinted() == "Drag to look. Or tilt to turn.", "with the tilt the hint is: " + std::string{run.pad.hinted()});
+  run.phone.sticks.emplace();
+  hold(0, 40, 0.1);
+  check(run.pad.hinted() == "Drag to look.", "with a controller the hint is: " + std::string{run.pad.hinted()});
+  run.phone.sticks.reset();
+  hold(0, 20, 1);
+  check(run.pad.hinted() == "Drag to look. Or tilt to turn." && run.phone.settings["walkingHints"] == 1 && run.phone.frame.tilted == 0, "looking up by the tilt ends the hint");
+  hold(15, 40, 1.5);
+  check(run.pad.hinted().empty() && run.phone.settings["walkingHints"] == 5, "turning by the tilt doesn't end the hint");
+  run.phone.settings["walkingHints"] = 0;
+  run.phone.settings["tiltSensitivityChosen"] = 0;
+  run.launch();
+  step_out();
+  check(run.pad.hinted() == "Drag to look.", "with tilt off the hint is: " + std::string{run.pad.hinted()});
+  run.phone.settings["walkingHints"] = 5;
+  run.given.emplace_back("--show-slides=open");
+  run.launch();
+  step_out();
+  check(!run.pad.hinted().empty() && run.pad.walked_by().push().forward, "a still of the controls has no hint, or a stick at rest");
+}
+
+void check_dropped_frames(std::filesystem::path const &within) {
+  /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint, and the hold settles
+  using ios::port_renderer;
+  port_renderer::there = true;
+  std::vector<std::string> arguments{parked};
+  arguments.emplace_back("--renderer=gpu");
+  running run{within, "dropped-on-foot", arguments};
+  auto step{[&]{
+    run.phone.held = held_at(0, 40, run.phone.now);
+    run.step();
+    if(!run.flying()) run.app->press(keys::enter);
+  }};
+  for(int frame{0}; frame != 300; ++frame) step();
+  check(run.flying() && !run.walking(), "a parked flight starts on a GPU");
+  run.pad.show_more(true, run.phone.now);
+  // FAST, under a finger as the pilot steps out, is let go of before the first frame on foot, dropped as it is.
+  run.down(2, {pad_button::control, control_id::fast_forward});
+  std::vector<bool> fast;
+  port_renderer::draws = [&]{fast.push_back(run.pad.held_controls().test(static_cast<std::size_t>(control_id::fast_forward)));};
+  port_renderer::drops = 4;                                                          // The one the pilot steps out in among them.
+  run.tap({pad_button::control, control_id::eject});
+  port_renderer::draws = nullptr;
+  check(port_renderer::drops == 2 && !run.walking(), "the frames as the pilot steps out are shown");
+  check(fast == std::vector{true, false}, "FAST goes on into the first frame on foot, or ends before it");
+  for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
+  check(run.walking() && !run.pad.hinted().empty(), "a walk that begins in a dropped frame has no hint");
+  for(int frame{0}; frame != 60 * 12; ++frame) {
+    if(frame % 60 == 0) port_renderer::drops = 1;
+    step();
+  }
+  check(run.walking() && run.phone.settings["walkingHints"] == 1, "nor does it count");
+  // A drag in a dropped frame teaches it as well as any, and the next run keeps to that.
+  run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
+  run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
+  run.pad.move(1, 506, 180, run.phone.now, run.phone.now);
+  port_renderer::drops = 1;
+  step();
+  check(port_renderer::drops == 0 && run.phone.settings["walkingHints"] == 5 && run.pad.hinted().empty(), "a drag in a dropped frame doesn't end the hint");
+  run.pad.cancel(1, run.phone.now, run.phone.now);
+  check(run.session_text().contains("event=middle"), "with a frame a second dropped the hold never settles");
+  run.launch();
+  for(int frame{0}; frame != 300; ++frame) step();
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
+  check(run.walking() && run.pad.hinted().empty(), "the next run shows a hint that was learnt");
+  port_renderer::there = false;
+}
+
 void check_settings(std::filesystem::path const &within) {
   /// The menus' buttons that change a setting keep it, and the next run has it
   running run{within, "settings", {"--skip-intro"}};
@@ -1061,11 +1502,10 @@ void check_stuck_chip(std::filesystem::path const &within) {
     auto const page{run.phone.area};
     check(!run.flying() && run.phone.frame.fills && page.width > run.phone.part.clear.width * run.phone.part.scale, "the paused menu has the whole screen");
     auto const asked{run.phone.asked};
-    port_renderer::drops = true;
+    port_renderer::drops = 1;
     run.app->press(keys::escape);
     run.step();
-    port_renderer::drops = false;
-    check(run.phone.asked == asked, "the flight's next frame is dropped");
+    check(port_renderer::drops == 0 && run.phone.asked == asked, "the flight's next frame is dropped");
     run.phone.losing = &run.chip;
     run.phone.area = {};
     *run.chip.lost_pictures() = 3;
@@ -1100,6 +1540,53 @@ void check_stuck_chip(std::filesystem::path const &within) {
     run.steps(130);
     check(run.count(" drawing=cpu") == 1 && run.count(" chip state=failed ") == 1 && run.phone.announced.size() == 1, "the processor drawing, which is told of once");
   }
+  port_renderer::there = false;
+}
+
+void check_stuck_on_foot(std::filesystem::path const &within) {
+  /// The graphics are set up again under a pilot on foot too, who stands still until then and goes on as the fingers have it
+  using ios::port_renderer;
+  port_renderer::there = true;
+  std::vector<std::string> arguments{parked};
+  arguments.emplace_back("--renderer=gpu");
+  running run{within, "stuck-on-foot", arguments};
+  run.phone.settings["tiltSensitivityChosen"] = 0;
+  run.launch();
+  check(run.until([&]{
+    if(!run.flying()) run.app->press(keys::enter);
+    return run.flying() && run.phone.now > 5;
+  }), "a parked flight starts");
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  check(run.until([&]{return run.walking();}, 2), "EJECT steps out of it");
+  auto const &ring{run.pad.walking()->stick};
+  run.pad.touch(1, ring.left + ring.width / 2, ring.top + ring.height / 2, run.phone.now, run.phone.now);
+  run.pad.move(1, ring.left + ring.width / 2, ring.top + 5, run.phone.now, run.phone.now);
+  for(std::size_t time{1}; time != 3; ++time) {
+    std::string const which{std::format(", time {}", time)};
+    run.steps(130);
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    auto const asked{run.phone.asked};
+    auto const told{run.count(" pilot ")};
+    run.steps(280);
+    check(run.phone.asked == asked && run.count(" pilot ") == told && run.phone.queues.size() == time - 1, "nobody walks unseen while the chip is stuck" + which);
+    run.steps(30);
+    check(run.phone.queues.size() == time && run.phone.asked > asked, "after 5 seconds on foot the graphics are set up again" + which);
+    check(run.walking() && run.pad.stick_shown() && run.pad.walked_by().push().forward, "and the pilot walks on under the same finger" + which);
+    run.pad.touch(2, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(2, 406, 180, run.phone.now, run.phone.now);
+    run.step();
+    run.pad.move(2, 506, 180, run.phone.now, run.phone.now);
+    run.step();
+    check(run.phone.frame.dragged > 20, "a drag turns the view" + which);
+    run.pad.cancel(2, run.phone.now, run.phone.now);
+    run.steps(130);
+    check(run.count(" pilot ") > told, "and the walk goes on" + which);
+  }
+  check(run.count(" drawing=cpu") == 1, "the processor draws the walk after the second time");
   port_renderer::there = false;
 }
 
@@ -1149,7 +1636,7 @@ std::array<mounting, 4> constexpr mountings{{
 
 void check_walk(std::filesystem::path const &within, mounting const &screen) {
   /// The whole way from the device's measure to the pilot's turn: the made-up walking hand steps out of its aircraft, turns
-  /// left and right, looks up and down and strafes by the pad's buttons
+  /// left and right, looks up and down and strafes by the pad's stick
   running run{within, "walk-" + std::string{screen.name}, {"--theatre=white_sands", "--skip-intro", "--simulate-tilt=walk"}};
   run.phone.part.tilt.orientation = screen.orientation;
   run.phone.part.tilt.quarters = screen.quarters;
@@ -1394,6 +1881,11 @@ int main(int const argc, char *const argv[]) {
     check_sharpness(within);
     check_absence(within);
     check_tilt(within);
+    check_on_foot(within);
+    check_level(within);
+    check_stepping_out(within);
+    check_hint_words(within);
+    check_dropped_frames(within);
     check_settings(within);
     check_session(within);
     for(double const away : {0.0, 5.0}) check_unseen_outcome(within, away);
@@ -1403,6 +1895,7 @@ int main(int const argc, char *const argv[]) {
     check_frames(within);
     check_chip(within);
     check_stuck_chip(within);
+    check_stuck_on_foot(within);
     check_sound(within);
     check_captures(within);
     for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);

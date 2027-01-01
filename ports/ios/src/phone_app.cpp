@@ -6,6 +6,7 @@
 #include <exception>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <utility>
 #include <vector>
 #include "game/preferences.h"
@@ -24,6 +25,9 @@ using platform::key_action;
 std::string_view constexpr sensitivity_setting{"tiltSensitivityChosen"};
 // Whether play sessions are recorded, on unless turned off.
 std::string_view constexpr telemetry_setting{"telemetry"};
+
+// How many walks have counted for the hint on foot.
+std::string_view constexpr hint_setting{"walkingHints"};
 
 // How long the graphics chip may be stuck before the graphics are set up again, the most of it that one frame counts for,
 // as the app may have been away since the last, and how often in a play: what is set up again is never freed.
@@ -64,6 +68,9 @@ phone_app::phone_app(phone_system &system, pad &buttons, launch_options options,
   game{std::make_unique<touch_game>(this->options, this->documents, device, queue, chip)} {
   if(this->options.show_more) buttons.show_more(true, system.time());
   buttons.pose(this->options.slides);
+  if(auto const seen{system.setting(hint_setting)}; seen && *seen >= 0) {
+    hint = walking_hint{static_cast<unsigned int>(std::min<double>(*seen, walking_hint::walks))};
+  }
   // What the pad's fingers did, and where it is, as it tells them.
   buttons.record = [this](std::string_view const kind, std::string const &fields){
     if(recorded) recorded->write(kind, fields);
@@ -490,18 +497,21 @@ bool phone_app::advance() {
   }
   stuck_at = stuck_for = 0;
   for(auto const tap : buttons.take_taps()) act_on(tap);
+  // Out of the aircraft by that or by a key, or in or out in a frame that was dropped: the pad still shows what the pilot has left,
+  // whose fingers do nothing to what comes.
+  if(auto const afoot{game->walking()}; afoot && (*afoot ? buttons.flying().has_value() : buttons.walking().has_value())) buttons.let_go(system.time());
   hands held;
+  // The walking hand pushes the pad's stick as a finger would.
+  if(options.tilt_walk) buttons.push_stick(game->hand_push(), std::numeric_limits<double>::infinity(), system.time());
   held.touched = buttons.held_controls();
   auto const slid{buttons.slides(system.time())};
   held.throttle = slid.throttle;
   held.brakes = slid.brakes;
   held.slid_rudder = slid.rudder;
-  // The walking hand holds the pad's buttons where a finger would.
-  if(char const *const label{game->hand_button()}) {
-    if(auto const under{buttons.control_under(label)}) held.touched.set(static_cast<std::size_t>(*under));
-  }
+  held.drag = {.by{slid.view}, .held{slid.dragging}, .levels{centre.levelled()}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
+  held.tilts = sensitivity() > 0;
   held.centres = centre.taken();
   if(auto const pressed_now{system.gamepad()}) {
     auto const pressed{gamepad.work(*pressed_now, was_flying, held)};
@@ -535,7 +545,9 @@ bool phone_app::advance() {
     if(recorded) recorded->line("chip", "state=failed reason={}", telemetry::brief(failure));
     system.announce(simpler_looks, 5);
   }
-  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded}}, read_at);
+  buttons.put_back(shown.undone);
+  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded},
+                .aboard{shown.flying && !shown.walking}}, read_at);
   was_flying = shown.flying;
   shown_beside = !shown.flying && !shown.radio;                                // A radio message shows over the flight's last frame.
   shown_filling = shown.fills;
@@ -544,11 +556,16 @@ bool phone_app::advance() {
   for(auto const &note : centre.take_notes()) {
     if(recorded) recorded->write("tilt", note);
   }
+  // Each time on foot is a walk, however often it is paused, and also one that a dropped frame begins.
+  if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
+  show_hint(shown, held);
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
   if(shown.asks_typing) system.show_keyboard(true);
   buttons.show(scene_of(shown), system.time());
+  // Leaving the aircraft shut it, which a still of it on foot is after.
+  if(options.show_more && shown.stepped_out) buttons.show_more(true, system.time());
   buttons.read(shown.readings);
   system.draw_pad();
   auto const area{frame_pixels()};
@@ -574,6 +591,16 @@ bool phone_app::advance() {
     if(options.seconds <= 0 || !written) finish(written ? EXIT_SUCCESS : EXIT_FAILURE);
   }
   return seen;
+}
+
+void phone_app::show_hint(shown_frame const &shown, hands const &held) {
+  /// A still of the controls shows it always
+  if(shown.flying && shown.walking && shown.pages && hint.frame(shown.walked, std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
+    system.keep(hint_setting, hint.walks_seen());
+    if(recorded) recorded->line("hint", "walks={} shown={:d}", hint.walks_seen(), hint.shows());
+  }
+  bool const tilts{held.tilt && !held.controller};
+  buttons.tell(!hint.shows() && options.slides == slides_shown::none ? "" : tilts ? "Drag to look. Or tilt to turn." : "Drag to look.");
 }
 
 void phone_app::unseen() {

@@ -42,9 +42,11 @@ enum class pad_button {
   sensitivity,
   telemetry,
   sending,
-  // Flight's sliders, dragged: never a tap.
+  // Flight's sliders, and on foot the thumb stick and the picture, dragged: never a tap.
   throttle,
   rudder,
+  stick,
+  drag,
 };
 
 // Which button: the button, and for a control, which.
@@ -61,11 +63,11 @@ std::optional<int> key_of(pad_button button);
 
 struct pad_key {
   pad_tap id;
-  std::string label;                                                           // Empty for a weapon's, which is round and drawn.
+  std::string label;                                                           // Empty for a round one's, as a weapon's, which is drawn.
   menu_place frame;
   bool held;                                                                   // Acts while held, rather than when tapped.
   bool lit;                                                                    // What it turns on is on, such as the flaps.
-  bool quiet{false};                                                           // One of flight's row along the top, less marked.
+  bool quiet{false};                                                           // One of the row along the top, less marked.
 };
 
 // What the buttons are laid out for.
@@ -122,15 +124,35 @@ std::array<pad_weapon, 4> constexpr pad_weapons{{
   {game::control_id::bomb, "BOMB", &flight_layout::bomb},
 }};
 
-// What the sliders ask of the aircraft in a frame.
+// The pilot's actions at the right thumb, round as those are and in the order they are drawn in.
+struct pad_action {
+  game::control_id id;
+  char const *label;
+  menu_place walk_layout::*place;
+};
+std::array<pad_action, 5> constexpr pad_actions{{
+  {game::control_id::pistol, "FIRE", &walk_layout::fire},
+  {game::control_id::jump, "JUMP", &walk_layout::jump},
+  {game::control_id::drop_through, "DROP", &walk_layout::drop},
+  {game::control_id::charge, "PLANT", &walk_layout::plant},
+  {game::control_id::detonate, "BOOM", &walk_layout::boom},
+}};
+
+// What the sliders ask of the aircraft in a frame, and on foot the picture of the view.
 struct pad_slides {
   std::optional<unsigned int> throttle;                                        // What to set the engine to, if a finger moved it.
   bool brakes{false};
   double rudder{0};                                                            // -1, left, to 1, right.
+  view_drag view{};                                                            // How far a finger turned it since the last frame,
+  bool dragging{false};                                                        // and whether one drags it still.
 };
 
 // The pad itself: laid out for flight, for walking or for the menus, with each finger tracked on its own so that throttle,
 // fire and the rest can be held together. The controls used less sit in a pop-out that MORE opens and closes.
+//
+// On foot the picture itself is dragged, wherever nothing else is. A finger keeps to what it went down on: one that began on the
+// picture presses no button it passes over, and one that began on the stick or a button turns no view, but for FIRE's, which
+// aims as it fires.
 class pad {
 public:
   // A finger, by a number that is its own for as long as it is down.
@@ -159,11 +181,11 @@ private:
     double on_since;
     double began;
     double held{0};
+    std::optional<menu_place> fires_at{};                                      // For FIRE's, its button's place: it fires wherever it goes, until that
+                                                                               // moves.
     double held_until(double const now) const {return held + (on ? now - on_since : 0);}
   };
   struct item;
-  struct column;
-  struct walking_buttons;
 
   double width{0};                                                             // The whole pad's,
   double height{0};
@@ -189,6 +211,19 @@ private:
   std::optional<finger_id> on_rudder;
   std::optional<menu_place> throttle_at;
   std::optional<menu_place> rudder_at;
+  // The controls on foot, likewise.
+  std::optional<walk_layout> walk;
+  thumb_stick stick;
+  look_slider look;
+  std::optional<finger_id> on_stick;
+  std::optional<menu_place> stick_at;
+  std::optional<menu_place> look_at;                                           // The whole pad, which its buttons are over.
+  struct made_up_push {
+    game::control_id way;
+    double until;
+  };
+  std::optional<made_up_push> pushed;                                          // By push_stick().
+  std::string hint;
   slides_shown posed{slides_shown::none};
   int steps_asked{0};                                                          // Of the throttle, by step_throttle().
   bool asked_throttle{false};                                                  // By a finger or step_throttle(), in the last frame.
@@ -198,7 +233,8 @@ private:
 
   static std::vector<item> flight_row();
   static std::vector<item> flight_more();
-  static walking_buttons walking_layout();
+  static std::vector<item> walking_row();
+  static std::vector<item> walking_more();
   static bool applies(item const &each, control_set const &available, bool pages);
   friend pad_buttons every_pad_button(bool sends);
 
@@ -210,11 +246,15 @@ private:
   void add(item const &each, menu_place const &frame);
   pad_key const *key_at(double x, double y) const;
   bool on_slider(std::optional<menu_place> const &place, double x, double y, bool to_edge) const;
+  bool on_stick_reach(double x, double y) const;
   void note_press(finger const &gone, double now) const;
   void note_slide(std::string const &fields) const;
   void feel(feeling what) const;
   void drop_throttle(double now);
   void drop_rudder(double now);
+  void drop_stick(double now);
+  void drop_look(double now);
+  void end_look(finger_id which, double now);
 
 public:
   pad();
@@ -235,7 +275,9 @@ public:
   // sessions on and off; without a label there is no such button.
   void label_recording(std::string const &label, double now);
   void label_sending(std::string const &label, double now);
-  // Holds the sliders without a finger, for stills of them.
+  // The line on foot that says how to turn, shown while the pop-out is shut; none if empty.
+  void tell(std::string_view const words) {hint = words;}
+  // Holds the sliders without a finger, for stills of them; on foot the stick, with every button showing.
   void pose(slides_shown which);
 
   // Whether a finger at a place is the pad's, on a button or a slider, rather than the game's beneath.
@@ -254,16 +296,19 @@ public:
 
   // Once a frame in flight: what the sliders ask, and what the engine and the weapons then are.
   pad_slides slides(double now);
+  // What a finger asked of the view in a frame that took no time is asked for again in the next, unless it is let go of by then.
+  void put_back(view_drag const &undone) {look.put_back(undone);}
   void read(flight_readings const &now);
   // Steps the throttle without a finger, as a screen reader does, each of the size a key's is.
   void step_throttle(int steps);
   unsigned int stepped() const;                                                // The setting once the steps are taken.
 
-  // The held controls with a finger on their buttons.
+  // Pushes the stick a way without a finger, until a time, as a screen reader and the made-up hand do; or lets go of it.
+  void push_stick(std::optional<game::control_id> way, double until, double now);
+
+  // The held controls with a finger on their buttons, or on the stick.
   control_set held_controls() const;
   bool holding(pad_tap which) const;
-  // The control under the middle of the button with this label, as a finger there would hold it; none if none is laid out.
-  std::optional<game::control_id> control_under(std::string_view label) const;
   // The tapped buttons since the last call, in the order they were tapped.
   std::vector<pad_tap> take_taps();
   // The buttons laid out, each by its label and its middle.
@@ -276,6 +321,10 @@ public:
   std::optional<flight_layout> const &flying() const {return flight;}          // In flight, where its controls are,
   bool throttle_shown() const {return throttle_at.has_value();}                // and whether each slider shows.
   bool rudder_shown() const {return rudder_at.has_value();}
+  std::optional<walk_layout> const &walking() const {return walk;}             // On foot the same,
+  bool stick_shown() const {return stick_at.has_value();}
+  thumb_stick const &walked_by() const {return stick;}                         // with how the stick is held,
+  std::string_view hinted() const;                                             // and the hint, empty if it isn't to show.
   flight_readings const &engine() const {return readings;}
   double pulled() const {return throttle.pulled();}                            // Points below idle.
   bool braking() const {return throttle.braking();}

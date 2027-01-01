@@ -177,19 +177,22 @@ renewed() {
 }
 
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
-# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
-# free flight starts without it, once Enter has put away the first radio message.
+# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot in the
+# mall, whose snow is the hardest ground to read white on. There the pilot starts beside an aircraft and climbs in at once,
+# which E leaves again once Enter has put away the first radio message.
 controls() {
   local more
   take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
   take "$1-paused" 300 13 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 \
     --seconds=1200 --no-sound --no-music
-  recorded "$1-paused" 'context scene=menu:menu '
+  (( unhinged )) || recorded "$1-paused" 'context scene=menu:menu '
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music ${more:+--show-more}
   done
+  # Every action's button, the hint and the stick in use.
+  take "$1-walking-slides" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
 }
 
 # Stills as PREFIX of flight's sliders in use, in an aircraft parked on the ground: the throttle about half open with the
@@ -204,13 +207,14 @@ sliders() {
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
 # level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
 # after each, turns round to the right with the screen, then left, which turns nobody, pushes the right side of the screen
-# away and holds it, then the left, turns right and left by the arrow keys and strafes by the buttons, held level, and says
+# away and holds it, then the left, turns right and left by the arrow keys and strafes by the stick, held level, and says
 # of each of its stretches whether the pilot did as meant. Then it tilts the screen from 10 degrees back to 45 and strafes
 # the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body:
 # as the flight started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
   local name=$1 quarters=$2 meant
   take "$name" 190 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=140 --no-sound --no-music
+  (( unhinged )) && return
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
   (( meant == 18 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 18 stretches went as meant"; failed=1; }
@@ -356,24 +360,21 @@ tap_records() {
     -- --skip-intro
 }
 
-# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
-hinge() {
-  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
-}
-
 # The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
 # that WHERE names: the inner one is more than 1600 pixels across, which the app says may be turned from the body, and
 # the outer one is mounted as the body.
 duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
-  for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
+  for name in "$prefix"-{menu,paused,walking-slides} "$prefix"-{flight,walking}{,-more}; do
     on_screen "$name" "$where"
   done
 }
 
 # The Duo's buttons folded, on its outer screen, then unfolded, on its inner one: devicehubctl folds it first, in case
-# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them.
+# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them. Runs not made, as
+# a reboot's hinge could not be put back, have failed already, so nothing more is asked of them, nor is it an error of its
+# own that the hinge doesn't move after that either; if it does, the unfolded runs are made.
 duo() {
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
@@ -384,12 +385,11 @@ duo() {
   duo_controls controls-duo 'mounted as the body'
   [[ -n ${DEVICEHUBCTL:-} ]] || return
   if ! hinge 180; then
-    echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
+    (( unhinged )) || echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
     failed=1
     hinge 0
     return
   fi
-  sleep 3
   # The inner screen, as devicehubctl numbers it: the outer is 1.
   display=3
   duo_controls controls-duo-unfolded 'may be turned from the body'
@@ -400,12 +400,13 @@ duo() {
   for side in right:20:+ left:-20:-; do
     local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
     take "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
+    (( unhinged )) && break
     recorded "$rolling" 'tilt event=centre cause=flight .* quarters=3 x='
     grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
       { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
   done
   display=primary
-  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
+  hinge 0 || (( unhinged )) || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
 }
 
 while IFS=$'\t' read -r -u 3 role udid name; do

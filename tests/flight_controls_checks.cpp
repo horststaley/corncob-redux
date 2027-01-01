@@ -571,6 +571,43 @@ void check_layouts() {
   }
 }
 
+void check_walk_layouts() {
+  /// On foot too each control is on every screen, big enough for a thumb and clear of the others, and MORE's nine open among them
+  std::array<std::string_view, 5> constexpr row{"LEVEL", "FAST", "MORE", "VIEW", "MENU"};
+  for(auto const &each : every_screen()) {
+    bool const low{each.down <= 320};
+    double const least_cell{!low ? 44.0 : each.across < 600 ? 32.0 : 36.0};
+    std::string const on{std::format(" on foot on the {}", each.name)};
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto on_screen{[&](ios::menu_place const &place){
+      return place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width && place.top + place.height <= area.top + area.height;
+    }};
+    auto const places{ios::lay_out_walk(area)};
+    std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"FIRE", places.fire}, {"JUMP", places.jump}, {"DROP", places.drop}, {"PLANT", places.plant}, {"BOOM", places.boom},
+                                                                    {"the stick", places.stick}};
+    std::size_t const round{shown.size()};
+    for(std::size_t index{0}; index < row.size(); ++index) shown.emplace_back(row[index], places.row[index]);
+    for(std::size_t index{0}; index < shown.size(); ++index) {
+      auto const &[name, place]{shown[index]};
+      check(on_screen(place), std::format("{} is off the screen{}", name, on));
+      check(place.width >= 44 && place.height >= 44, std::format("{} is too small for a thumb{}", name, on));
+      for(std::size_t other{index + 1}; other < shown.size(); ++other) {
+        double const gap{gap_between(place, shown[other].second, index < round && other < round)};
+        check(gap >= 7.99, std::format("{} and {} are {:.1f} points apart{}", name, shown[other].first, gap, on));
+      }
+      check(name == "PLANT" || name == "BOOM" || name == "DROP" || gap_between(places.between, place, false) >= 4, std::format("the pop-out's place is over {}{}", name, on));
+      check(gap_between(places.between, place, false) >= 0, std::format("the pop-out's place touches {}{}", name, on));
+      check(gap_between(places.hint, place, false) >= 0, std::format("the hint is over {}{}", name, on));
+    }
+    check(on_screen(places.hint) && on_screen(places.between), "the hint or the pop-out's place is off the screen" + on);
+    auto const more{ios::lay_out_grid(places.between, 9, places.cell, 8)};
+    auto const whole{more.whole()};
+    check(more.cell >= least_cell && more.across * more.down >= 9, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
+    check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
+            && whole.top + whole.height <= places.between.top + places.between.height + 1e-9, "the pop-out leaves its place" + on);
+  }
+}
+
 void check_session() {
   /// The game's own throttle takes the slider's settings by the rules of its keys, and its weapons fire as many as are said
   /// to be ready
@@ -639,6 +676,86 @@ void check_session() {
         "a weapon too hot is ready");
 }
 
+void check_stick() {
+  /// The thumb stick: nothing until the thumb has moved, one of eight ways then, firm between two, and nothing near the middle
+  auto const ways{[](ios::stick_push const &push){
+    return std::format("{}{}{}{}", push.forward ? "f" : "", push.backward ? "b" : "", push.left ? "l" : "", push.right ? "r" : "");
+  }};
+  ios::thumb_stick stick;
+  stick.measure(40);
+  check(ways(stick.push()).empty() && !stick.centre() && !stick.release(0), "a stick nobody touches is pushed");
+  check(stick.touch(100, 200, 1), "the stick takes no thumb");
+  double now{1};
+  auto to{[&](double const degrees, double const far){
+    double const turn{degrees * std::acos(-1.0) / 180};
+    stick.move(100 + far * std::cos(turn), 200 - far * std::sin(turn), now += 0.1);
+    return ways(stick.push());
+  }};
+  for(int around{0}; around < 360; around += 15) check(to(around, 9.9).empty(), "a thumb that rests pushes the stick");
+  check(to(90, 10.1) == "f" && to(90, 7.1) == "f" && to(90, 6.9).empty() && to(90, 9.9).empty(), "the stick isn't firm at its middle");
+  // Up in the middle of its eighth, and past the next one's edge by more than a thumb trembles.
+  check(to(90, 60) == "f" && to(90 - 22.5 - 5, 60) == "f" && to(90 - 22.5 - 7, 60) == "fr" && to(90 - 22.5 + 5, 60) == "fr" && to(90 - 22.5 + 7, 60) == "f", "the stick flickers between two ways");
+  std::string_view constexpr meant[]{"r", "fr", "f", "fl", "l", "bl", "b", "br"};
+  for(int eighth{0}; eighth < 17; ++eighth) check(to(eighth * 45, 25) == meant[eighth % 8], std::format("at {} degrees the stick is pushed {}", eighth * 45, ways(stick.push())));
+  // The knob goes with the thumb, to the ring's edge.
+  to(0, 25);
+  check(std::abs(stick.knob().x - 25) < 1e-9 && std::abs(stick.knob().y) < 1e-9, "the knob isn't under the thumb");
+  to(90, 400);
+  check(std::abs(stick.knob().x) < 1e-6 && std::abs(stick.knob().y + 40) < 1e-6, "the knob leaves its ring");
+  check(!stick.touch(5, 5, now) && ways(stick.push()) == "f", "a second thumb takes a stick that is pushed");
+  double const nan{std::numeric_limits<double>::quiet_NaN()};
+  stick.move(nan, 3, now);
+  check(ways(stick.push()) == "f", "a place that is none moves the stick");
+  check(stick.release(now).has_value() && ways(stick.push()).empty() && stick.knob().y == 0, "let go of, it is pushed still");
+  check(!stick.touch(nan, 3, now) && !stick.touched(), "a place that is none is on the stick");
+  // What the session is told.
+  stick.touch(0, 0, 10);
+  stick.move(0, -30, 10.5);
+  stick.move(30, -30, 12);
+  stick.move(30, 0, 13);
+  stick.move(0, 1, 13.25);
+  check(ios::describe(*stick.release(14)) == "control=stick forward=2.50 back=0.00 left=0.00 right=1.25 held=4.000", "the push is told wrongly");
+  check(stick.touch(0, 0, 20) && stick.touch(50, 50, 21) && stick.centre()->x == 50, "a thumb that only rests keeps the next off");
+}
+
+void check_look() {
+  /// The picture under a finger: as many degrees as points, the same both ways, and the first finger to move alone
+  ios::look_slider look;
+  look.measure(900);                                                           // 0.3 degrees a point.
+  look.touch(1, 100, 100, 0);
+  look.move(1, 106, 100);
+  check(!look.dragging() && look.take().right == 0, "a finger that rests drags");
+  look.move(1, 116, 100);
+  check(look.dragging() && std::abs(look.take().right - 3) < 1e-9 && look.take().right == 0, "ten points past the slop aren't three degrees, once");
+  look.move(1, 116, 80);
+  look.move(1, 106, 90);
+  auto const both{look.take()};
+  check(std::abs(both.up - 3) < 1e-9 && std::abs(both.right + 3) < 1e-9, "up isn't up, or left isn't left");
+  look.move(1, std::numeric_limits<double>::quiet_NaN(), 0);
+  check(look.take().right == 0, "a place that is none turns the view");
+  look.touch(2, 500, 100, 1);
+  look.move(2, 700, 100);
+  check(look.take().right == 0, "a second finger turns the view");
+  auto const ended{look.release(1, 2)};
+  check(ended && ios::describe(*ended) == "control=drag left=3 right=3 up=6 down=3 held=2.000", "the drag is told wrongly: " + (ended ? ios::describe(*ended) : ""));
+  look.move(2, 700, 104);
+  check(!look.dragging(), "the second finger drags without having moved since");
+  look.move(2, 700, 116);
+  check(std::abs(look.take().up + 3) < 1e-9, "the second finger doesn't go on from where it was");
+  look.move(2, 700, 126);
+  check(look.release_all(3).size() == 1 && !look.dragging() && std::abs(look.take().up + 3) < 1e-9, "what a lifted finger had moved by then is lost");
+  look.touch(3, 0, 0, 3);
+  check(!look.release(3, 4) && !look.release(9, 4), "a finger that never dragged is told of");
+  // A screen of no size, or of none that is known.
+  for(double const width : {0.0, -5.0, std::numeric_limits<double>::infinity()}) {
+    look.measure(width);
+    look.touch(1, 0, 0, 5);
+    look.move(1, 100, 0);
+    check(std::isfinite(look.take().right), "a drag on no screen turns the view by no number");
+    look.release(1, 6);
+  }
+}
+
 } // anonymous namespace
 
 int main() {
@@ -653,7 +770,10 @@ int main() {
   check_odd();
   check_fuzz();
   check_layouts();
+  check_walk_layouts();
   check_session();
+  check_stick();
+  check_look();
   if(failures == 0) std::cout << "the flight controls: all checks passed\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

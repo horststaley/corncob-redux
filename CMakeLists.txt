@@ -717,7 +717,7 @@ if(BUILD_TESTING)
   corncob_check(android_checks android_parts)
   target_sources(android_checks PRIVATE ports/android/src/android_keys.cpp ports/android/src/android_keys.h ports/android/src/gamepad.cpp ports/android/src/gamepad.h
     ports/android/src/line_buffer.h ports/android/src/pad_drawing.cpp ports/android/src/pad_drawing.h ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/menu_settings.cpp
-    ports/ios/src/pad.cpp ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
+    ports/ios/src/pad.cpp ports/ios/src/round_buttons.h ports/ios/src/weapon_outline.cpp ports/android/src/scene_gate.cpp ports/android/src/scene_gate.h
     ports/android/src/game_thread.cpp ports/android/src/game_thread.h ports/android/src/pad_record.cpp ports/android/src/pad_record.h
     ports/android/src/side_thread.cpp ports/android/src/side_thread.h)
   target_include_directories(android_checks PRIVATE ports/ios/src)
@@ -767,7 +767,7 @@ if(BUILD_TESTING)
       # With no exit status to go by then, a failure is told by what it says. A semicolon would part the expression in
       # two, of which one would do, so a dot is in place of each.
       set_tests_properties(ios_telemetry_reader PROPERTIES PASS_REGULAR_EXPRESSION
-                           "throttle slid 2 times, 0 up and 2 down, by 39% of its travel at a time. touched 3 times, 2.8 s in all\n  brakes pulled 1 times, 1.2 s in all, the longest 1.2 s. steering with them 1 times\n  rudder slid 1 times, 50% of the way over at a time, at full 0 times. touched 2 times, 0.9 s in all\n  never used: gun\n.*the tilt began to turn the pilot 2 times to the left and 2 to the right, 2 of them within a second of a turn to the other side\n"
+                           "throttle slid 2 times, 0 up and 2 down, by 39% of its travel at a time. touched 3 times, 2.8 s in all\n  brakes pulled 1 times, 1.2 s in all, the longest 1.2 s. steering with them 1 times\n  rudder slid 1 times, 50% of the way over at a time, at full 0 times. touched 2 times, 0.9 s in all\n  stick held 2 times, 2.5 s in all: forward 2.0 s, back 0.0 s, left 0.2 s, right 0.0 s\n  the picture dragged 1 times, 1.5 s in all, by 20 degrees left, 68 degrees right, 0 degrees up, 10 degrees down\n  never used: gun\n.*a finger's drags turned the pilot 88 degrees and the view 10 up and down\n.*the tilt began to turn the pilot 2 times to the left and 2 to the right, 2 of them within a second of a turn to the other side\n"
                            FAIL_REGULAR_EXPRESSION "FAILED:")
       set_tests_properties(ios_telemetry_reader_parts PROPERTIES PASS_REGULAR_EXPRESSION "long, ended\n  parts 1, 2 of the play that began as session-20261223-042740\n.*the tilt began to turn the pilot 1 times to the left and 1 to the right, 0 of them within a second of a turn to the other side\n.*counted in the context it left in, but for the time between parts\n"
                            FAIL_REGULAR_EXPRESSION "FAILED:")
