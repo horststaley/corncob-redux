@@ -83,8 +83,9 @@ def main():
         ended = dict(zip(runs, pool.map(lambda each: play(each[1], given.apk, given.out, given.pictures, 5560 + 2 * each[0] if given.at_once > 1 else None), enumerate(runs))))
     for name, status in ended.items():
         say(name, {PASSED: "passed", GAME_FAILED: "the game failed", EMULATOR_FAILED: "the emulator failed, twice"}.get(status, f"not played: status {status}"))
-    # Whatever isn't one of these is a test that didn't run, and never counts as passed.
-    return next((status for status in (GAME_FAILED, UNUSABLE, EMULATOR_FAILED) if status in ended.values()), PASSED if set(ended.values()) == {PASSED} else GAME_FAILED)
+    # Whatever isn't one of these is a test that broke off, and never counts as passed, nor as no more than an emulator's failure.
+    told = {status if status in (PASSED, UNUSABLE, EMULATOR_FAILED) else GAME_FAILED for status in ended.values()}
+    return next((status for status in (GAME_FAILED, UNUSABLE, EMULATOR_FAILED) if status in told), PASSED)
 
 
 if __name__ == "__main__":

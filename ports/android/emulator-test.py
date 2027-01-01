@@ -1029,7 +1029,7 @@ def folding(phone, out):
         guns = re.findall(r"^flight controls: .* guns ([\d.]+) ([\d.]+) ([\d.]+) [\d.]+", run.log(), re.MULTILINE)[-1]
         middle_of_it = [str(round((float(part) + float(guns[2]) / 2) * run.screen()[2])) for part in guns[:2]]
         # Told beside the rest, as the phone folds meanwhile.
-        finger = ThreadPoolExecutor(1).submit(phone.tell, "shell", "input", "touchscreen", "swipe", *middle_of_it, *middle_of_it, "8000", timeout=40)
+        finger = ThreadPoolExecutor(1).submit(phone.adb, "shell", "input", "touchscreen", "swipe", *middle_of_it, *middle_of_it, "8000", timeout=40)
         time.sleep(2)
         for name in ("folding-folded", "folding-opened", "folding-folded-again", "folding-opened-again"):
             folded = "folded" in name

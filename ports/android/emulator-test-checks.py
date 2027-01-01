@@ -133,6 +133,10 @@ elif ".ppm" in line:
 elif "swipe" in words:
     if how == "hangs with a finger down":
         time.sleep(300)
+    if how == "fails with a finger down":
+        sys.exit("error: closed")
+    with session.open("a") as into:
+        into.write("9.100 touch control=gun held=%s\\n" % ("8.0" if how == "holds the guns as it folds" else "2.1"))
 elif words[0] == "install":
     if how == "hangs as the app is installed":
         time.sleep(300)
@@ -230,9 +234,6 @@ elif "wm size" in line and front.exists() and front.read_text() == "game":
         if how == "starts again as it folds":
             into.write("screen drawn with a stand-in\\n")
         into.write("screen: %s points at 2.625x, clear 0,0 834x337, buttons within 0,0 834x337, landscape right, mounted 0 quarters, 60 Hz\\n" % ("841x337" if folded else "914x411"))
-    if "touch control=gun" not in session.read_text():
-        with session.open("a") as into:
-            into.write("9.100 touch control=gun held=%s\\n" % ("8.0" if how == "holds the guns as it folds" else "2.1"))
 elif " ls /data/media" in line:
     if how == "loses the emulator in flight":
         sys.exit("error: device offline")
@@ -312,6 +313,7 @@ CASES = (
     ("starts again as it folds", 1, "not so: the same game goes on in folding-folded", "folding"),
     ("holds the guns as it folds", 1, "not so: the guns are let go of as the phone folds, not held for 8.0 s", "folding"),
     ("hangs with a finger down", 3, "adb shell input took over", "folding"),
+    ("fails with a finger down", 3, "adb shell input touchscreen swipe", "folding"),
     ("doesn't install", 1, "NO_MATCHING_ABIS"),
     ("never starts", 3, "the emulator ended as it started"),
     ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
@@ -392,7 +394,8 @@ def sets(within):
     for case, (what, wanted, tries, ends) in enumerate((
             ("passes", 0, 6, {}), ("has a run that the game fails", 1, 6, {"tablet": (1, 0)}), ("has an emulator that fails once", 0, 7, {"folding": (3, 0)}),
             ("has an emulator that fails twice", 3, 7, {"folding": (3, 3)}), ("has a run that can't be played", 2, 6, {"tablet": (2, 0)}),
-            ("has a run that is killed", 1, 6, {"tablet": (-9, 0)}), ("has both an emulator and the game fail", 1, 7, {"folding": (3, 3), "tablet": (1, 0)}))):
+            ("has a run that is killed", 1, 6, {"tablet": (-9, 0)}), ("has both an emulator and the game fail", 1, 7, {"folding": (3, 3), "tablet": (1, 0)}),
+            ("has an emulator that fails twice and a run that is killed", 1, 7, {"folding": (3, 3), "tablet": (-9, 0)}))):
         folder = Path(within) / f"set-{case}"
         folder.mkdir()
         # A stand-in for the test, which ends as it is told and leaves its arguments behind.
