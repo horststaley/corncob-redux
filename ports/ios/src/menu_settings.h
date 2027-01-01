@@ -2,6 +2,9 @@
 
 #include <array>
 #include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include "graphics/menu_screen.h"
 
 namespace corncob::ios {
@@ -15,6 +18,8 @@ struct menu_place {
   double top;
   double width;
   double height;
+
+  bool operator==(menu_place const &) const = default;
 };
 
 // Where the menus' buttons are and where the menu is, which none of them covers.
@@ -34,11 +39,25 @@ struct menu_layout {
 // narrow for that a row along the foot.
 menu_layout lay_out_menus(menu_place const &area);
 
-// That whole screen, so wide and high, as the pages that fill it are drawn: what they say where the menu is, and nothing
-// to tap less than 44 points high.
+// Where a picture of so many pixels goes that has only NEXT over it, on a screen of so many of its own to a point: as large
+// as that part holds with every pixel of the picture as many of the screen's, or beside the buttons where that is larger.
+menu_place lay_out_picture(menu_place const &area, double width, double height, double scale);
+
+// That whole screen, so wide and high, as the pages that fill it are drawn: what they say on all of that part, less the
+// settings' where those show, and nothing to tap less than 44 points high.
 graphics::menu_screen fill_screen(double width, double height, menu_place const &area);
 // How many points each of its units is.
 double unit_of(menu_place const &menu);
+
+// Something to tap: its name, and its middle in points of the screen.
+struct tap_target {
+  std::string name;
+  double x;
+  double y;
+};
+// A page, and all that it and the pad have to tap on a screen of so many points, in a line for the simulator's runs to touch
+// them by.
+std::string tell_taps(std::string_view page, double width, double height, std::span<tap_target const> targets);
 
 // Tells a tap meant for a settings button from a stray touch, as of a thumb at rest or one still tapping where a button
 // was in flight.
@@ -50,8 +69,10 @@ public:
   static double constexpr settling{1.0};                                       // How long after the buttons show a touch must begin,
   static double constexpr longest{1.0};                                        // and the longest it may last.
 
-  // The buttons came to show.
-  void shown(double now);
+  // The buttons are to show anew, or could not be shown: nothing is meant until they have been seen.
+  void hidden();
+  // A frame with them reached the screen, the first of which starts their settling.
+  void seen(double now);
   // Whether a touch that began and lifted then was meant.
   bool meant(double began, double lifted) const;
 };

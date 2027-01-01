@@ -6,8 +6,8 @@ real ones are, from OpenStreetMap's data, (c) OpenStreetMap contributors, under 
 https://www.openstreetmap.org/copyright; the outlines below, simplified and turned from that data, are under that licence
 too. Every name, sign, colour and model is original: no real mall's, shop's or city's name or logo is here.
 
-- snowmall.cct: the objects, the airstrip in the north car park, its control tower and the aircraft;
-- snowmall.twr: the sky, atmosphere and briefing;
+- snowmall.cct: the objects, the airstrip in the north car park, its control tower, the aircraft and the mission's saucers;
+- snowmall.twr: the sky, atmosphere and briefing, with the mission;
 - snowmall.scenery: the shops, walkways, car parks, roads, trees and cars, under snow, and the snow that falls on them.
 
 docs/snowmall describes the mall and docs/world-scenery.md the scenery's format. Run from the repository root:
@@ -89,10 +89,11 @@ BUILDINGS = {
 # is its outline and its height in metres.
 PAVILIONS = {'pavilion': ([(-20, -85), (-20, -66), (7, -66), (7, -85)], 11), 'canopy_west': ([(-21, 0), (-8, 0), (-8, 26), (-21, 26)], 10),
              'canopy_east': ([(52, 47), (64, 47), (64, 66), (52, 66)], 13)}
-# Paving, dusted with snow, between the shops; car parks; and roads, by their middle lines and widths, all in metres.
-PAVING = [[(-126, 46), (-126, 118), (108, 118), (108, 46)], [(-88, -86), (-88, 46), (108, 46), (108, -86)],
-          [(-58, -160), (-58, -86), (106, -86), (106, -160)], [(-58, -180), (-58, -160), (106, -160), (106, -217), (88, -221), (-14, -221)],
-          [(-14, -221), (106, -221), (106, -240), (4, -240)], [(6, -240), (30, -240), (30, -262), (22, -256)]]
+# The paths swept down the walkways between the shops; car parks; and roads. The paths and roads are given by their middle lines and widths, all in metres.
+PATHS = [([(-14.5, 118), (-14.5, -66)], 9), ([(0, -85), (0, -150), (18, -170), (34, -182), (50, -203), (64, -200), (84, -215)], 9), ([(57.5, 112), (57.5, -70)], 8),
+         ([(104, 112), (104, -152)], 4.5), ([(-126, 114.5), (20, 114.5), (30, 110.5), (104, 110)], 5), ([(-72, 61), (62, 58.5), (68, 54.5), (104, 54.5)], 8),
+         ([(-8, 5), (104, 3.5)], 7), ([(-85, -74), (104, -73)], 8), ([(-85, -74), (-85, -42), (-74, -32), (-74, 60)], 8), ([(-126, 45), (-74, 45)], 6), ([(-125.5, 45), (-125.5, 114)], 3.5),
+         ([(64, -200), (52, -214), (24, -246)], 9)]
 CAR_PARKS = {
     # Cut away along the runway, which the surface would hide, as it lies on the ground.
     'north': [(-114, 133), (-114, 226), (144, 226), (142, 177), (199, 178), (196, 88), (118, 89), (107, 181), (9, 181), (10, 128)],
@@ -119,8 +120,16 @@ ROADS = [
 # The runway lies along the north edge of the north car park, clear of every building beyond its ends.
 RUNWAY_WEST, RUNWAY_Y, RUNWAY_PIECES = -108, 233, 10
 CLEAR_OF_RUNWAY = 15                      # Metres either side of its middle that no car, tree or lamp stands in.
+# Where the mission's saucers wait, each over a car park, in metres, and how high, in world units: over every roof.
+SAUCERS = {'north': (10, 195), 'north_east': (160, 130), 'west': (-180, -20), 'boulevard': (-20, -300), 'snowstrom_west': (65, -450)}
+SAUCER_HEIGHT = 450
+# A saucer that is a goal and sleeps at its post: the flags and timer the original's worlds give one, at strength 1.
+SAUCER_FLAGS, SAUCER_ASLEEP = 0x11f9, 32767
+# Counts up when the world gains goals, so that a career saved before then is given them.
+EDITION = 1
 FAR_FRONTS, FAR_SMALL = 1000, 700         # How far off shopfronts and small things give way to plainer models, ...
 DISTANT_FRONTS, DISTANT_SMALL = 3200, 2400   # ... and those to the plainest.
+MARKS = 400, 1000, 2200                   # How far off the marks on the snow give way to plainer ones, and those in their turn.
 SHOP_GOODS, SHOP_SIGNS = 350, 900         # How far off a shop's goods, and the letters of its sign, can still be told.
 FAR_FIGURE = 420                          # And how far off a person's legs, arms and shopping can.
 # Santa's place in the pavilion, the line of children, and the tree in the plaza, in metres.
@@ -134,6 +143,8 @@ WALKS = [([(-13.6, -40), (-13.6, 112), (-15.2, 112), (-15.2, -40)], 8), ([(57.6,
          ([(-5, 58), (48, 58), (48, 59.4), (-5, 59.4)], 3), ([(14, -73), (98, -73), (98, -74.4), (14, -74.4)], 3),
          ([(102.6, -150), (102.6, 110), (104.2, 110), (104.2, -150)], 4),
          ([(34, -180), (50.5, -203), (60, -215.5), (84, -215.5), (84, -217), (59, -217), (49, -204), (32.6, -181)], 5)]
+ROW, BAY = 13, 3.4                        # Metres between the car parks' rows of bays, and between the bays in one.
+TRACK, BANK = LIGHT_GREY, 4.5             # The colour of tyre tracks, and how high the ploughed snow is at most, in world units: under a walking pilot's eye.
 CAR_COLOURS = [RED, BLUE, DARK_GREY, FIR, LIGHT_GREY, BRICK]
 AWNINGS = [RED, FIR, BLUE, LIGHT_RED]
 # The names on the big stores: the building, the side it is on, the letters' colour, the board's, and the letters' cell in world units.
@@ -248,11 +259,10 @@ def rectangles(points, least=0.08, most=4):
     return result
 
 
-def level(points, piece, z, steepest=None):
-    """A level surface over an outline, cut into convex pieces no more than `piece` across, but for their lean if `steepest` isn't given: see `trapezoids`."""
-    for y0, a, b, y1, c, d in trapezoids(points, piece, steepest):
-        lean = max(abs(a - c), abs(b - d)) if steepest else 0
-        parts = max(1, math.ceil(max(b - a, d - c) / (piece - lean)))
+def level(points, piece, z):
+    """A level surface over an outline, cut into convex pieces no more than `piece` across, but for their lean."""
+    for y0, a, b, y1, c, d in trapezoids(points, piece):
+        parts = max(1, math.ceil(max(b - a, d - c) / piece))
         for part in range(parts):
             s, t = part / parts, (part + 1) / parts
             corners = [(a + (b - a) * s, y0, z), (a + (b - a) * t, y0, z), (c + (d - c) * t, y1, z), (c + (d - c) * s, y1, z)]
@@ -268,12 +278,12 @@ def scaled(points):
 class Site:
     """The mall's scenery, its larger pieces cut to a model's reach and gathered into models by where they stand."""
     CELL, PIECE = 600, 440                # World units: a piece stays within a cell's middle by a model's reach.
-    SLAB, LEAN = 1300, 300                # The ground's pieces, each a model of its own: the fewer the edges between them, the less smooth edges cost.
 
     def __init__(self):
         self.scenery = kit.Scenery(ORIGIN, PALETTE, 'tools/make_snowmall.py', 'docs/snowmall')
         self.cells = {}
         self.order = []
+        self.marks = {}                       # the models of what is marked on the snow, by where, each plainer than the last
         self.standing = []                    # where people stand, in metres
         self.sat = []                         # and where their tables are
 
@@ -305,12 +315,20 @@ class Site:
         for corners in level(points, self.PIECE, z):
             self.polygon(group, colour, corners, far=far, front=(0, 0, 1))
 
-    def ground(self, group, colour, points, z):
-        """A level stretch of ground over an outline in world units, in slabs as large as a model can be."""
-        for number, corners in enumerate(level(points, self.SLAB, z, self.LEAN)):
-            slab, _ = self.scenery.model(f'{group}_{number}', group.replace('_', ' ').rstrip('0123456789 '))
-            slab.face(colour, corners, (0, 0, 1))
-            self.scenery.place(slab.name, (0, 0, 0))
+    def mark(self, colour, points, first, last, by):
+        """Something on the snow, in metres but for its heights, seen from above, or from both sides if it isn't level: in the models round `by` from the
+        `first` to the `last` of those that MARKS parts. What stands for it from further off has the same `by`, and so takes its place as it goes."""
+        points = [(x * SCALE, y * SCALE, z) for x, y, z in points]
+        key = tuple(math.floor(axis * SCALE / self.CELL) for axis in by)
+        if key not in self.marks:
+            name = f'marks_{key[0]}_{key[1]}'.replace('-', 'm')
+            self.marks[key] = [kit.Model(name + end, f'marks on the snow{how}') for end, how in
+                               (('', ''), ('_near', ', from nearby'), ('_far', ', from afar'), ('_distant', ', from far off'))]
+        for model in self.marks[key][first:last + 1]:
+            if len({z for _, _, z in points}) == 1:
+                model.face(colour, points, (0, 0, 1))
+            else:
+                model.polygon(colour, points)
 
     def finish(self):
         """The gathered models, written into the scenery and placed where they stand."""
@@ -324,6 +342,13 @@ class Site:
                 near.far(far, FAR_FRONTS)
             self.scenery.models[near.name] = near
             self.scenery.place(near.name, (0, 0, 0))
+        for key, models in self.marks.items():
+            assert all(model.shapes for model in models), key     # One with none would leave those before it drawn from any distance.
+            for model, plainer, distance in reversed(list(zip(models, models[1:] + [None], (*MARKS, None)))):
+                if plainer:
+                    model.far(plainer, distance)
+                self.scenery.models[model.name] = model
+            self.scenery.place(models[0].name, (0, 0, 0))
         return self.scenery
 
 
@@ -642,41 +667,161 @@ def store_signs(site):
         site.scenery.place(f'sign_{number}', (0, 0, 0))
 
 
-def dusting(site):
-    """Snow left lying on the walkways, in ragged patches: thin pale ones, and white ones over and between them."""
+def swept_paths(site):
+    """The paths swept down the middles of the walkways, with ragged edges and patches of snow left on them, and the dry paving under the roofs. On either
+    side of them is the bare ground, which is the snow."""
+    roofs = [[corner(p[axis] for p in outline) for corner in (min, max) for axis in (0, 1)] for outline, _ in PAVILIONS.values()]
+    for x0, y0, x1, y1 in roofs:
+        site.mark(LIGHT_GREY, [(x0, y0, 0.3), (x1, y0, 0.3), (x1, y1, 0.3), (x0, y1, 0.3)], 0, 3, ((x0 + x1) / 2, (y0 + y1) / 2))
     walls = [inset(b[0], INSET) for b in BUILDINGS.values()]
-    roofs = [[(corner(p[axis] for p in outline) * SCALE) for corner in (min, max) for axis in (0, 1)] for outline, _ in PAVILIONS.values()]
-    pitch = 6.5                           # Metres between the patches' middles, before each is moved aside.
-    for number, points in enumerate(PAVING):
-        xs, ys = [p[0] for p in points], [p[1] for p in points]
-        for row in range(math.ceil((max(ys) - min(ys)) / pitch)):
-            for column in range(math.ceil((max(xs) - min(xs)) / pitch)):
-                def share(which, key=(number, row, column)):
-                    return scatter(*key, which)
-                x, y = min(xs) + (column + 0.2 + 0.6 * share(0)) * pitch, min(ys) + (row + 0.2 + 0.6 * share(1)) * pitch
-                if not inside_any([points], x, y, -2) or inside_any(walls, x, y, -1):
-                    continue
-                white = share(2) < 0.6
-                long, wide, lean = 2 + 3.5 * share(3), 1 + 2 * share(4), math.pi * share(5)
+    for number, (points, wide) in enumerate(PATHS):
+        for leg, (a, b) in enumerate(zip(points, points[1:])):
+            length = math.dist(a, b)
+            along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+            parts = 2 * max(1, round(length / 24))
+
+            def at(u, v):
+                return (a[0] + along[0] * u - along[1] * v, a[1] + along[1] * u + along[0] * v)
+
+            def pair(part):
+                """The middle of the two parts of the path, one drawn for both from afar, that a part of it is in."""
+                return at(length * (part // 2 * 2 + 1) / parts, 0)
+
+            def edges(part):
+                """The path's two sides at the end of a part of it."""
+                u = length * part / parts + (-wide * 0.2 if part == 0 else wide * 0.2 if part == parts else 0)
+                return [(*at(u, side * wide / 2 * (0.75 + 0.5 * scatter(number, leg, part, side + 1))), 0.3) for side in (-1, 1)]
+            for part in range(parts):
+                (p, q), (r, s) = edges(part), edges(part + 1)
+                for t in (0, 0.25, 0.5, 0.75, 1):
+                    for m, n in ((p, r), (q, s)):
+                        assert not inside_any(walls, m[0] + (n[0] - m[0]) * t, m[1] + (n[1] - m[1]) * t), (number, leg, part)
+                site.mark(LIGHT_GREY, [p, r, s, q], 0, 1, pair(part))
+                if part % 2 == 0:
+                    r, s = edges(part + 2)
+                    site.mark(LIGHT_GREY, [p, r, s, q], 2, 3, pair(part))
+            for patch in range(int(length // 5)):
+                def share(which, key=(number, leg, patch)):
+                    return scatter(*key, which + 50)
+                along_it = (patch + share(0)) / (length // 5)
+                x, y = at(length * along_it, wide * (share(1) - 0.5))
+                long, across, lean = 1.2 + 2.2 * share(3), 0.6 + 1.2 * share(4), math.pi * share(5)
                 ring = []
                 for corner in range(7):   # On an ellipse, each moved along it, so that the patch is ragged but convex.
                     angle = (corner + 0.75 * share(6 + corner)) * 2 * math.pi / 7
-                    u, v = long * math.cos(angle), wide * math.sin(angle)
-                    ring.append(((x + u * math.cos(lean) - v * math.sin(lean)) * SCALE, (y + u * math.sin(lean) + v * math.cos(lean)) * SCALE,
-                                 0.5 if white else 0.4))
+                    u, v = long * math.cos(angle), across * math.sin(angle)
+                    ring.append((x + u * math.cos(lean) - v * math.sin(lean), y + u * math.sin(lean) + v * math.cos(lean), 0.4))
                 west, south, east, north = (corner(p[axis] for p in ring) for corner in (min, max) for axis in (0, 1))
-                if any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs):
-                    continue              # It is dry under the roofs over the walkways.
-                site.polygon('dusting', WHITE if white else SHADE, ring, distant=white and long > 2.5)
+                if not any(west < x1 and east > x0 and south < y1 and north > y0 for x0, y0, x1, y1 in roofs) and not any(
+                        inside_any(walls, px, py) for px, py, _ in ring):
+                    site.mark(WHITE, ring, 0, 2 if long > 2.2 else 1, pair(int(along_it * parts)))
+
+
+def car_park_marks(site):
+    """What marks the car parks on the bare snow, all of it flat: a line at the head of each row of bays and between the bays, scraped down to the paler snow,
+    and tyre tracks down the aisle before each row and into the bays that cars stand in or have left, each only as far as the car park is bare and goes on.
+    They lie at one height for each colour, so that none flickers against another."""
+    buildings = [b[0] for b in BUILDINGS.values()]
+    for number, row, y, clear in bays():
+        outline = list(CAR_PARKS.values())[number]
+
+        def bare(corners):
+            """Whether these are all in the car park, and not on the runway or a road, or in a building."""
+            return all(inside_any([outline], *at) and not runway(*at) and not near_road(*at, 0) and not inside_any(buildings, *at) for at in corners)
+
+        def aisle(bay):
+            """Where the middle of the tracks down the aisle is as they pass a bay's west side."""
+            return y - 5.7 + scatter(number, row, bay, 31) - 0.5
+
+        def runs(its, wanted, most=len(clear)):
+            """The bays that are wanted, in runs without a gap, of so many at most."""
+            result = []
+            for bay, x in its:
+                if wanted(x):
+                    if not result or bay != result[-1][-1][0] + 1 or len(result[-1]) == most:
+                        result.append([])
+                    result[-1].append((bay, x))
+            return result
+        for run in runs(clear, lambda x: True, 10):   # In lengths of ten bays, whose ends the next one shares.
+            middle = ((run[0][1] + run[-1][1]) / 2, y)
+
+            def flat(colour, corners, z, first, last):
+                site.mark(colour, [(*corner, z) for corner in corners], first, last, middle)
+
+            def around(low, high):
+                return lambda x: bare([(x + side, y + v) for side in (-BAY / 2, BAY / 2) for v in (low, high)])
+            tracks = runs(run, around(-7.6, -3.8))
+            for its in tracks:
+                x0, x1, a, b = its[0][1] - BAY / 2, its[-1][1] + BAY / 2, aisle(its[0][0]), aisle(its[-1][0] + 1)
+                for side in (-0.95, 0.95):            # Pressed snow, worn through to the slush in the middle, which shows from as far as the car park does.
+                    for colour, half, z, furthest in ((SHADE, 0.45, 0.4, 0), (TRACK, 0.22, 0.5, 3)):
+                        flat(colour, [(x0, a + side - half), (x1, b + side - half), (x1, b + side + half), (x0, a + side + half)], z, 0, furthest)
+            for its in runs(run, around(-2.6, 3.1)):
+                x0, x1 = its[0][1] - BAY / 2, its[-1][1] + BAY / 2
+                flat(SHADE, [(x0, y + 2.7), (x1, y + 2.7), (x1, y + 3.1), (x0, y + 3.1)], 0.4, 0, 2 if tracks else 3)
+                for line in range(len(its) + 1):
+                    x = x0 + line * BAY
+                    flat(SHADE, [(x - 0.15, y - 2.6), (x + 0.15, y - 2.6), (x + 0.15, y + 2.7), (x - 0.15, y + 2.7)], 0.4, 0, 1)
+            for bay, x in run:
+                turn = 2.6 if scatter(number, row, bay, 34) < 0.5 else -2.6
+                if (parked(number, row, bay) or scatter(number, row, bay, 33) < 0.15) and bare(
+                        [(x - 1, y - 1), (x + 1, y - 1), (x + turn - 1.1, y - 5.9), (x + turn + 1.1, y - 5.9)]):
+                    for side in (-0.75, 0.75):
+                        flat(SHADE, [(x + side - 0.25, y - 4), (x + side + 0.25, y - 4), (x + side + 0.25, y - 1), (x + side - 0.25, y - 1)], 0.4, 0, 0)
+                        flat(SHADE, [(x + side + turn - 0.35, y - 5.9), (x + side + turn + 0.35, y - 5.9), (x + side + 0.25, y - 4),
+                                     (x + side - 0.25, y - 4)], 0.4, 0, 0)
+
+
+def ploughed_edges(site):
+    """Snow ploughed up along the car parks' edges, in ragged low banks that stop nothing, their sides to the car park in the shade: but where a road, the
+    runway, a building or a table is, or another car park goes on."""
+    buildings, tables = [b[0] for b in BUILDINGS.values()], cafe_tables()
+    for number, points in enumerate(CAR_PARKS.values()):
+        others = [other for other in CAR_PARKS.values() if other is not points]
+        points = points if area(points) > 0 else points[::-1]            # Anticlockwise, so that the car park is on every edge's left.
+        for edge, (a, b) in enumerate(zip(points, points[1:] + points[:1])):
+            length = math.dist(a, b)
+            along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+            parts = max(1, round(length / 9))
+
+            def at(u, v):
+                return (a[0] + along[0] * u - along[1] * v, a[1] + along[1] * u + along[0] * v)
+
+            def bank(part):
+                """The bank at the end of a part of the edge: how far along it that is, where the bank's middle is off it, how wide it is to each side, and how high."""
+                end = part in (0, parts)
+                return (length * part / parts, 0 if end else 0.8 * (scatter(number, edge, part, 41) - 0.5), 0.5 + 0.6 * scatter(number, edge, part, 42),
+                        BANK * (0.55 + 0.45 * scatter(number, edge, part, 43)))
+
+            def clear(part):
+                """Whether snow is ploughed up along a part of the edge: not where any of it, as wide as a bank gets, would be on something else."""
+                return part < parts and scatter(number, edge, part, 44) >= 0.12 and not any(
+                    runway(x, y) or near_road(x, y, 0.5) or inside_any(buildings, x, y, 0.5) or inside_any(others, x, y)
+                    or any(math.dist((x, y), table) < 2.5 for table in tables)
+                    for x, y in (at(length * (part + share / 4) / parts, side) for share in range(5) for side in (-1.5, 0, 1.5)))
+            part = 0
+            while part < parts:
+                if not clear(part):
+                    part += 1
+                    continue
+                # Up to three parts at a time are one bank from afar, and from far off its shade alone.
+                end = next(end for end in range(part + 1, part + 4) if end == part + 3 or not clear(end))
+                middle = at(length * (part + end) / 2 / parts, 0)
+                for first, last, nearest, furthest in (*((each, each + 1, 0, 1) for each in range(part, end)), (part, end, 2, 2)):
+                    (u0, m0, w0, h0), (u1, m1, w1, h1) = bank(first), bank(last)
+                    for side, colour in ((-1, WHITE), (1, SHADE)):
+                        site.mark(colour, [(*at(u0, m0 + side * w0), 0), (*at(u1, m1 + side * w1), 0), (*at(u1, m1), h1), (*at(u0, m0), h0)],
+                                  nearest, furthest, middle)
+                (u0, m0, w0, _), (u1, m1, w1, _) = bank(part), bank(end)
+                site.mark(SHADE, [(*at(u0, m0 - w0), 0.4), (*at(u1, m1 - w1), 0.4), (*at(u1, m1 + w1), 0.4), (*at(u0, m0 + w0), 0.4)], 3, 3, middle)
+                part = end
 
 
 def grounds(site):
-    """Paving under its dusting of snow, car parks and roads, each a little over the last, and the snow ploughed up beside the roads."""
-    for number, points in enumerate(PAVING):
-        site.ground(f'paving_{number}', LIGHT_GREY, scaled(points), 0.3)
-    dusting(site)
-    for name, points in CAR_PARKS.items():
-        site.ground(f'car_park_{name}', SHADE, scaled(points), 0.5)
+    """What lies on the bare snow: the swept paths, the car parks' marks and the snow ploughed up round them, and the roads, over the rest."""
+    swept_paths(site)
+    car_park_marks(site)
+    ploughed_edges(site)
     for points, wide in ROADS:
         half = wide * SCALE / 2
         line = scaled(points)
@@ -789,25 +934,48 @@ def before_shop(x, y):
     return False
 
 
+def cafe_tables():
+    """Where the tables outside the places to eat stand, two to each, in metres."""
+    result = []
+    for (name, index), stretches in shop_stretches().items():
+        _, a, along, out = walls(name)[index]
+        result += [tuple((a[axis] + along[axis] * (u0 + (u1 - u0) * share) + out[axis] * 104) / SCALE for axis in (0, 1))
+                   for u0, u1, shop in stretches if shop in CAFES for share in (0.12, 0.88)]
+    return result
+
+
+def runway(x, y, room=0):
+    return abs(y - RUNWAY_Y) < CLEAR_OF_RUNWAY + room and -150 < x < 160
+
+
+def bays():
+    """The car parks' bays, in their rows: for each row that isn't empty, its car park's number, its own, its y, and the number and x of each bay clear of
+    the runway, the roads and the buildings."""
+    buildings = [b[0] for b in BUILDINGS.values()]
+    for number, points in enumerate(CAR_PARKS.values()):
+        ys = [y for _, y in points]
+        for row in range(int((max(ys) - min(ys)) // ROW)):
+            y = min(ys) + 8 + row * ROW
+            for west, east in spans(points, y):
+                clear = [(bay, x) for bay, x in ((bay, west + 5 + bay * BAY) for bay in range(int((east - west - 6) // BAY)))
+                         if not runway(x, y) and not near_road(x, y, 4) and not inside_any(buildings, x, y, 3)
+                         and all(inside_any([points], x, y + side) for side in (-4, 4))]
+                if clear:
+                    yield number, row, y, clear
+
+
+def parked(number, row, bay):
+    return scatter(number, row, bay) <= 0.2
+
+
 def furnish(site):
     """Cars in the car parks, conifers beside the roads and lanterns down the walkways."""
     buildings = [b[0] for b in BUILDINGS.values()]
-
-    def runway(x, y, room=0):
-        return abs(y - RUNWAY_Y) < CLEAR_OF_RUNWAY + room and -150 < x < 160
-    for number, points in enumerate(CAR_PARKS.values()):
-        ys = [y for _, y in points]
-        for row in range(int((max(ys) - min(ys)) // 13)):
-            y = min(ys) + 8 + row * 13
-            for west, east in spans(points, y):
-                for bay in range(int((east - west - 6) // 3.4)):
-                    x = west + 5 + bay * 3.4
-                    if scatter(number, row, bay) > 0.2 or runway(x, y) or near_road(x, y, 4) or inside_any(buildings, x, y, 3):
-                        continue
-                    if not all(inside_any([points], x, y + side) for side in (-4, 4)):
-                        continue
-                    colour = CAR_COLOURS[int(scatter(number, row, bay, 7) * len(CAR_COLOURS))]
-                    site.scenery.place(car(site, colour), (x * SCALE, y * SCALE, 0.5))
+    for number, row, y, clear in bays():
+        for bay, x in clear:
+            if parked(number, row, bay):
+                colour = CAR_COLOURS[int(scatter(number, row, bay, 7) * len(CAR_COLOURS))]
+                site.scenery.place(car(site, colour), (x * SCALE, y * SCALE, 0.5))
     for number, (points, wide) in enumerate(ROADS[:4]):
         for leg, (a, b) in enumerate(zip(points, points[1:])):
             length = math.dist(a, b)
@@ -965,23 +1133,15 @@ def crowd(site):
 
 def cafes(site):
     """Tables outside the places to eat, two people at each, in out of the snow under an umbrella."""
-    number = 0
-    for (name, index), stretches in shop_stretches().items():
-        _, a, along, out = walls(name)[index]
-        for u0, u1, shop in stretches:
-            if shop not in CAFES:
-                continue
-            for share in (0.12, 0.88):
-                at = tuple((a[axis] + along[axis] * (u0 + (u1 - u0) * share) + out[axis] * 104) / SCALE for axis in (0, 1))
-                look = number % 3
-                table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
-                               partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
-                if number < 3:
-                    for roof in people.umbrella_roofs():
-                        site.scenery.models[table].shelter(roof)
-                site.sat.append(at)
-                stand(site, table, at, 90 * (number % 2))
-                number += 1
+    for number, at in enumerate(cafe_tables()):
+        look = number % 3
+        table = figure(site, f'cafe_table_{look}', 'two people at a table under an umbrella', partial(people.cafe_table, look=look),
+                       partial(people.cafe_table, look=look, near=False), FAR_FIGURE, partial(people.cafe_table_distant, look=look))
+        if number < 3:
+            for roof in people.umbrella_roofs():
+                site.scenery.models[table].shelter(roof)
+        site.sat.append(at)
+        stand(site, table, at, 90 * (number % 2))
 
 
 def walls_on_the_ground(site):
@@ -1066,7 +1226,7 @@ def mall():
 
 
 def objects():
-    """The runway, from its west end, the control tower that makes it home, and the aircraft beside it."""
+    """The runway, from its west end, the control tower that makes it home, the aircraft beside it, and the saucers."""
     result = []
 
     def add(kind, x, y, z, flags, timer=32000, attitude=(0, 0, 0)):
@@ -1084,9 +1244,23 @@ def objects():
     tower = (start[0] - kit.TOWER_TO_START[0], start[1] - kit.TOWER_TO_START[1])
     add('control_tower', *tower, 160, 0x1b9, timer=32002)
     add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
+    for x, y in SAUCERS.values():
+        add('objective_saucer', x * SCALE, y * SCALE, SAUCER_HEIGHT, SAUCER_FLAGS, timer=SAUCER_ASLEEP)
     return result, (ORIGIN[0] + start[0], ORIGIN[1] + start[1], start[2])
 
 
+# The mission, whose goals are the saucers themselves: it has no orb. Its direction and distance are to the middle of them.
+MISSION = kit.Mission('Present Danger', None, tuple(SCALE * sum(place[axis] for place in SAUCERS.values()) / len(SAUCERS) for axis in (0, 1)),
+                      (-1800, RUNWAY_Y * SCALE, SAUCER_HEIGHT, 0), 2, '''
+  Five flying saucers are hovering over the car parks. They have heard
+about the presents under the big tree, and they mean to have the lot.
+Shoot down all five before they get round to it.
+  They are dozing for now, and leave you alone until you hit one. A
+single hit wakes all five, even a stray one: then they fly, and send
+homing KLAs after you. Stay fast, and don't chase one between the shops.
+  You start in the air, west of the runway, heading east. The first
+saucer is ahead, to your right.
+  Only here to look round? Leave the saucers be, and they'll do the same.''', [])
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr) but for the sun,
 # small and pale through the snow, so that the aircraft flies as it does there; the rest is the mall's own. As in the
 # original's, a section for each of nine airfields follows, and the tower shows the fifth, the central one's.
@@ -1097,29 +1271,30 @@ Christmas, under snow and
 with more falling. Fly down
 its walkways, over its
 roofs, or land and walk.
+Saucers are eyeing the
+presents. Or just explore.
 ''' + ''.join('\f\n' if airfield != kit.CENTRAL_AIRFIELD else '''\f
 ------------------------------------------------------------------------
 ------------------ Welcome to the Car Park Airstrip --------------------
 ------------------------------------------------------------------------
 
-  The mall is south of the runway. No missions today: it's Christmas.
-
-''' for airfield in range(kit.AIRFIELDS)) + '\f\n'
+  The mall is south of the runway.
+''' + kit.mission_briefing(MISSION, (RUNWAY_WEST * SCALE + kit.RUNWAY_PIECE * RUNWAY_PIECES / 2, RUNWAY_Y * SCALE), ORIGIN) for airfield in range(kit.AIRFIELDS)) + '\f\n'
 
 
 def files():
     scenery = mall().written(f'{TITLE}: an open-air shopping centre at Christmas. Layout (c) OpenStreetMap contributors, ODbL 1.0').split('\n')
     scenery.insert(scenery.index('scenery 1') + 1, f'snow {SNOW_TOP * 100}')
     return {
-        'snowmall.cct': kit.theatre(*objects(), SKY, GROUND),
+        'snowmall.cct': kit.theatre(*objects(), SKY, GROUND, EDITION),
         'snowmall.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'snowmall.scenery': '\n'.join(scenery).encode('ascii'),
     }
 
 
 SOURCES = {
-    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower and the aircraft',
-    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing',
+    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower, the aircraft and the five saucers of its mission',
+    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing, with its mission',
     'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees, cars, people and Christmas tree, under falling snow; its layout is from OpenStreetMap\'s data',
 }
 
@@ -1144,7 +1319,7 @@ def provenance(contents):
 
 
 def draw_map(path):
-    """The mall from above, north up: buildings, paving, car parks, roads and the runway, with the big stores' names."""
+    """The mall from above, north up: buildings, car parks, swept paths, roads and the runway, with the big stores' names."""
     from PIL import Image, ImageDraw
     scale, (left, right, bottom, top) = 2, (-255, 395, -580, 290)
     image = Image.new('RGB', ((right - left) * scale, (top - bottom) * scale), (236, 240, 246))
@@ -1154,8 +1329,8 @@ def draw_map(path):
         return [((x - left) * scale, (top - y) * scale) for x, y in points]
     for points in CAR_PARKS.values():
         draw.polygon(at(points), fill=(205, 212, 224))
-    for points in PAVING:
-        draw.polygon(at(points), fill=(180, 180, 180))
+    for points, wide in PATHS:
+        draw.line(at(points), fill=(180, 180, 180), width=round(wide * scale), joint='curve')
     for points, wide in ROADS:
         draw.line(at(points), fill=(95, 95, 100), width=wide * scale, joint='curve')
     for name, (points, *_) in BUILDINGS.items():
@@ -1177,6 +1352,9 @@ def draw_map(path):
     for name, text in dict((sign[0], sign[1]) for sign in SIGNS).items():
         points = BUILDINGS[name][0]
         label(text.replace('\n', ' '), sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))
+    for (x, y), in (at([place]) for place in SAUCERS.values()):
+        draw.ellipse([x - 13, y - 7, x + 13, y + 7], fill=(60, 160, 60), outline=(20, 70, 20))
+        draw.ellipse([x - 6, y - 10, x + 6, y], fill=(120, 210, 120), outline=(20, 70, 20))
     label('RUNWAY', 0, RUNWAY_Y)
     label('SANTA\'S PAVILION', -6, -80, (255, 230, 120))
     label('THE TREE', 64, -205, (255, 230, 120))

@@ -129,6 +129,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
         auto const later{std::ranges::upper_bound(options.presses, seconds, {}, &launch_options::timed_key::at)};
         options.presses.insert(later, {code, seconds});
       }
+    } else if(name == "parked") {
+      options.parked = true;
     } else if(name == "throttle-up") {
       needs_value();
       options.throttle_seconds = number(name, value);
@@ -148,6 +150,12 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       options.no_controls = true;
     } else if(name == "show-more") {
       options.show_more = true;
+    } else if(name == "tell-taps") {
+      options.tell_taps = true;
+    } else if(name == "show-slides") {
+      needs_value();
+      if(value != "open" && value != "brakes") throw std::invalid_argument{"--show-slides must be open or brakes"};
+      options.slides = value == "open" ? slides_shown::open : slides_shown::brakes;
     } else if(name == "save-dir") {
       needs_value();
       options.save_directory = std::filesystem::path{value};
@@ -159,6 +167,15 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       needs_value();
       options.crash_at = number(name, value);
       if(options.crash_at < 0) throw std::invalid_argument{"--crash-at must not be negative"};
+    } else if(name == "stall-in-one") {
+      options.stall_in_one = true;
+    } else if(name == "stall-chip") {
+      needs_value();
+      auto const at{value.find('@')};
+      if(at == std::string_view::npos) throw std::invalid_argument{"--stall-chip takes SECONDS@SECONDS, how long and when"};
+      options.stall_for = number(name, value.substr(0, at));
+      options.stall_at = number(name, value.substr(at + 1));
+      if(options.stall_for <= 0 || options.stall_for > 60 || options.stall_at < 0) throw std::invalid_argument{"--stall-chip takes up to 60 seconds, from 0 or later"};
     } else {
       throw std::invalid_argument{"no --" + std::string{name} + " option"};
     }
@@ -167,6 +184,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
   if(options.hold_at >= 0 && options.scene.empty()) throw std::invalid_argument{"--hold-at holds a scene; it needs --scene"};
   if(options.capture.empty() != (options.capture_at < 0)) throw std::invalid_argument{"--capture and --capture-at go together"};
   if(options.tilt_walk && !options.scene.empty()) throw std::invalid_argument{"--simulate-tilt=walk walks free flight's pilot; it can't fly a --scene"};
+  if(options.parked && (options.made_up_tilt() || !options.scene.empty())) throw std::invalid_argument{"--parked starts free flight on the ground; it can't go with --simulate-tilt or --scene"};
   if(options.raw_tilt && !options.tilt_wave && !options.tilt_shaky) throw std::invalid_argument{"--raw-tilt needs --simulate-tilt=wave or shaky"};
   return options;
 }

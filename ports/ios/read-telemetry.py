@@ -230,7 +230,37 @@ def summarise(session):
         table(rows, ["control", "presses", "mean held s", "longest s", "total s"])
     else:
         print("  no touch control pressed")
-    print("  never used: " + (", ".join(name for name in every if name not in presses) or "none"))
+    # Since GEN-262 the throttle and the rudder are sliders: each drag of them, and each pull of the throttle onto the brakes.
+    slides = collections.defaultdict(list)
+    for _, fields in session.kind("slide"):
+        slides[fields.get("control", "?")].append(fields)
+    drags = [(whole(fields.get("from")), whole(fields.get("to")), number(fields.get("held"))) for fields in slides["throttle"]]
+    if drags:
+        moved = [(was, now) for was, now, _ in drags if was != now]
+        print(f"  throttle slid {len(moved)} times, {sum(now > was for was, now in moved)} up and {sum(now < was for was, now in moved)} down, by "
+              f"{sum(abs(now - was) for was, now in moved) / 1.8 / max(len(moved), 1):.0f}% of its travel at a time; touched {len(drags)} times, "
+              f"{sum(held for _, _, held in drags):.1f} s in all")
+    pulls = slides["brakes"]
+    if pulls:
+        held = [number(fields.get("held")) for fields in pulls]
+        print(f"  brakes pulled {len(pulls)} times, {sum(held):.1f} s in all, the longest {max(held):.1f} s; steering with them "
+              f"{sum(number(fields.get('steer')) != 0 for fields in pulls)} times")
+    turns = slides["rudder"]
+    if turns:
+        furthest = [max(number(fields.get("left")), number(fields.get("right"))) for fields in turns]
+        moved = [far for far in furthest if far > 0]
+        print(f"  rudder slid {len(moved)} times, {sum(moved) / max(len(moved), 1):.0%} of the way over at a time, at full "
+              f"{sum(far >= 0.99 for far in moved)} times; touched {len(turns)} times, {sum(number(fields.get('held')) for fields in turns):.1f} s in all")
+    # Since GEN-285 a thumb stick walks, and a finger on the picture turns the view.
+    pushes = slides["stick"]
+    if pushes:
+        print(f"  stick held {len(pushes)} times, {sum(number(fields.get('held')) for fields in pushes):.1f} s in all: "
+              + ", ".join(f"{way} {sum(number(fields.get(way)) for fields in pushes):.1f} s" for way in ("forward", "back", "left", "right")))
+    drags = slides["drag"]
+    if drags:
+        print(f"  the picture dragged {len(drags)} times, {sum(number(fields.get('held')) for fields in drags):.1f} s in all, by "
+              + ", ".join(f"{sum(number(fields.get(way)) for fields in drags):.0f} degrees {way}" for way in ("left", "right", "up", "down")))
+    print("  never used: " + (", ".join(name for name in every if name not in presses and not slides[name]) or "none"))
     if popped:
         print(f"  MORE pressed {len(presses.get('more', []))} times; in its pop-out, "
               + (", ".join(f"{name} pressed {len(presses[name])} times" for name in popped if name in presses) or "nothing pressed"))
@@ -274,23 +304,54 @@ def summarise(session):
     walks = collections.defaultdict(list)
     for _, fields in session.kind("walk"):
         walks[fields.get("source", "?")].append(fields)
-    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel included.
+    # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel or swing included; since GEN-285 a finger's
+    # drag too, with how far.
     turners = collections.Counter(fields["by"] for samples in walks.values() for fields in samples if "by" in fields)
     if turners:
         print("  turned on foot, in seconds sampled: " + ", ".join(f"by {by.replace('+', ' and ')} {count}" for by, count in sorted(turners.items())))
+    drags = [(number(fields.get("drag_turn")), number(fields.get("drag_look"))) for samples in walks.values() for fields in samples if "drag_turn" in fields]
+    if drags:
+        print(f"    a finger's drags turned the pilot {sum(abs(turn) for turn, _ in drags):.0f} degrees and the view {sum(abs(look) for _, look in drags):.0f} up and down")
     for source, samples in walks.items():
         if source == "none":
-            continue  # A key alone, with no tilt to sum up.
+            continue  # A key or a finger alone, with no tilt to sum up.
         turns = [number(sample.get("turn")) for sample in samples]
         looks = [number(sample.get("look")) for sample in samples]
         print(f"  on foot by the {'made-up ' if source == 'made_up' else ''}tilt: {len(samples)} seconds sampled, turning {sum(1 for turn in turns if turn != 0)} of them, "
               f"mean turn {sum(abs(turn) for turn in turns) / len(turns):.1f} deg/s, fastest {max(abs(turn) for turn in turns):.1f}; "
               f"looking {min(looks):+.1f} to {max(looks):+.1f} degrees")
-        # Builds before GEN-203 measured no swivel.
+        # Since GEN-273 the swing about the vertical only strengthens the lean.
+        shares = [(number(sample.get("lean_turn")), number(sample.get("swing_turn")), number(sample.get("swing"))) for sample in samples if "swing_turn" in sample]
+        if shares:
+            against = sum(1 for lean, swing, _ in shares if lean * swing < 0)
+            print(f"    the tilt turned the pilot {sum(abs(lean) for lean, _, _ in shares):.0f} degrees by the device's lean and {sum(abs(swing) for _, swing, _ in shares):.0f} more by its swing, "
+                  f"one against the other in {against} seconds; the device swung {sum(abs(swung) for _, _, swung in shares):.0f} degrees in all")
+        # Builds from GEN-203 to GEN-273 turned the pilot as far as the device swivelled.
         swivels = [(number(sample.get("swivel")), number(sample.get("swivel_turn"))) for sample in samples if "swivel" in sample]
         if swivels:
             print(f"    the device swivelled {sum(abs(swivel) for swivel, _ in swivels):.0f} degrees in all, a second at a time, at most {max(abs(swivel) for swivel, _ in swivels):.0f} in one, "
                   f"which turned the pilot {sum(abs(turn) for _, turn in swivels):.0f}")
+    # Since GEN-273 each time the tilt starts or stops turning the pilot, or turns them to the other side.
+    begun = collections.Counter()
+    opposed = []
+    turning = stopped = None
+    for seconds, kind, fields in session.lines:
+        # A play's next part begins after an absence that isn't in the times. A pause or the map leaves the walk, and the turn,
+        # as they were.
+        if kind == "session" or kind == "context" and (fields.get("page") != "flight" or fields.get("player") != "walking" or fields.get("remote") == "1"):
+            turning = stopped = None
+        elif kind == "turn":
+            if turning:
+                stopped = seconds, turning
+            turning = fields.get("side") if fields.get("side") in ("left", "right") else None
+            if turning:
+                begun[turning] += 1
+                if stopped and turning != stopped[1] and seconds - stopped[0] <= 1:
+                    opposed.append((seconds, number(fields.get("lean")), number(fields.get("swing"))))
+    if begun:
+        print(f"  the tilt began to turn the pilot {begun['left']} times to the left and {begun['right']} to the right, {len(opposed)} of them within a second of a turn to the other side")
+        for seconds, lean, swing in opposed[:10]:
+            print(f"    {seconds:9.1f} s  leaning {lean:+.1f} degrees, the swing kept {swing:+.1f}")
     # The pilot's own turning, from any cause, between one second and the next on foot, with no change of context between
     # them. Half a turn or more in a second reads as less, so it is the least there was.
     facing = 0
@@ -342,6 +403,20 @@ def summarise(session):
         print(f"  in low power mode for {duration(power['1'])}")
     memory = session.kind("memory")
     print(f"  {len(memory)} memory warnings" + (f", the last with {memory[-1][1].get('available_mb')} MB left" if memory else ""))
+    for seconds, fields in session.kind("chip"):
+        if fields.get("state") == "late" and "lost" in fields:
+            print(f"  {seconds:9.1f} s  the graphics chip fell behind: the last {fields['lost']} pictures for the screen ended in an error")
+        elif fields.get("state") == "failed":
+            print(f"  {seconds:9.1f} s  the graphics chip failed to draw, so the processor drew from then on: {fields.get('reason')}")
+        elif fields.get("state") == "late":
+            print(f"  {seconds:9.1f} s  the graphics chip fell behind: the wait for {fields.get('wait')} ran out after {fields.get('waited')} s")
+        elif fields.get("state") == "renewed":
+            drawn = ", with the processor drawing from then on" if fields.get("processor") == "1" else ""
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, so the graphics were set up again{drawn}")
+        elif fields.get("state") == "not_renewed":
+            print(f"  {seconds:9.1f} s  the graphics chip stayed stuck, and the graphics could not be set up again")
+        else:
+            print(f"  {seconds:9.1f} s  the graphics chip came back, {fields.get('after')} s after that")
     states = [fields.get("state") for _, fields in session.kind("app") if "state" in fields]
     away = 0.0
     left = None

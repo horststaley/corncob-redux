@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Capture the stills of Stanfrost Shopping Center, GEN-245's mall, with corncob_capture, the GPU renderer beside the CPU's.
 
-As tools/cobworks_stills.py does: GPU mode with the modern looks on the left, the CPU renderer's original look on the
-right. docs/snowmall lists the views. Run from the repository root:
+As tools/cobworks_stills.py does, with the ground texture besides, which the mall's snow takes: GPU mode with the modern
+looks on the left, the CPU renderer's original look on the right. docs/snowmall lists the views. Run from the repository root:
 
     python3 tools/snowmall_stills.py build/corncob_capture docs/snowmall [VIEW ...]
 """
@@ -15,11 +15,12 @@ import tempfile
 
 from PIL import Image
 
-from cobworks_stills import COMMON, RENDERERS, SIZE, caption, capture
+from cobworks_stills import COMMON, RENDERERS as LOOKS, SIZE, caption, capture
 from make_snowmall import ORIGIN, SCALE, objects, shop_stretches, walls
 from readme_screenshots import save
 
 WORLD = 'other_worlds/snowmall'
+RENDERERS = LOOKS | {'GPU': [*LOOKS['GPU'], '--ground-texture']}
 
 
 def camera(eye, at, fov=80, time=20):
@@ -36,9 +37,11 @@ FREE_FLIGHT = ['--seed=7', f'--pilot={START[0]:g},{START[1] - 30:g},{START[2]:g}
 STANDING = [argument for argument in COMMON if not argument.startswith('--advance')]
 VIEWS = [
     ('start', 'a free flight\'s start on the runway, from the chase camera', ['--fov=80'], FREE_FLIGHT),
+    ('first-steps', 'a walking pilot\'s first steps from the runway towards the shops', camera((-73, 222, 7.2), (-69, 172, 5))),
     ('overview', 'the whole mall from the south-west, 2,600 up', camera((-190, -330, 2600), (40, -40, 0), 75)),
     ('north', 'the mall from over the north road', camera((40, 330, 900), (10, 60, 0))),
     ('long-walk', 'the mall\'s sign over the north end of the long walk, 90 up', camera((-14.5, 140, 90), (-14.5, 0, 70))),
+    ('swept-path', 'the path swept down the long walk, with snow either side up to the shops, 60 up', camera((-16.5, 100, 60), (-13, 72, 0))),
     ('east-walk', 'the east walkway from its north end, 90 up', camera((57.5, 108, 90), (57.5, 0, 70))),
     ('pavilion', 'Santa\'s pavilion and the line of children, from the walkway north of it, 40 up', camera((-13, -40, 40), (-6, -80, 60), 70)),
     ('santa', 'Santa waving', camera((-3, -70.5, 38), (-1, -80, 34), 70, 21.7)),
@@ -53,6 +56,8 @@ VIEWS = [
     ('spaceware', 'Restoration Spaceware and its roof garden, from the south-east', camera((-160, 25, 420), (-190, 80, 200))),
     ('snowstrom', 'Snowstrom across the south road', camera((130, -370, 380), (165, -470, 100))),
     ('on-foot', 'the plaza at a walking pilot\'s height', camera((33, -178, 9), (68, -215, 50))),
+    ('saucers', 'the mission\'s saucers over the north and north-east car parks', camera((-125, 215, 150), (20, 200, 300))),
+    ('saucer', 'a saucer dozing over the west car park', camera((-215, -75, 330), (-180, -20, 430), 70)),
     ('car-park', 'over the north car park and its runway, 150 up', camera((-125, 215, 150), (20, 225, 20))),
 ]
 

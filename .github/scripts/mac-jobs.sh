@@ -27,8 +27,8 @@ while IFS= read -r file; do
   [[ -n $file ]] || continue
   files=$((files + 1))
   case $file in
-    docs/* | README.md | style-guide.md | .github/CODEOWNERS | .github/workflows/ios.yml) continue ;;
-    ports/ios/* | ports/n64/*) grep -qxF -e "$file" <<< "$shared" || continue ;;
+    docs/* | README.md | style-guide.md | .github/CODEOWNERS | .github/workflows/ios.yml | .github/workflows/android.yml) continue ;;
+    ports/ios/* | ports/android/* | ports/n64/*) grep -qxF -e "$file" <<< "$shared" || continue ;;
   esac
   echo "the change reaches the Mac builds with $file" >&2
   echo light

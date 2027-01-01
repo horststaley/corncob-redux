@@ -1,4 +1,5 @@
 #include "tilt_centre.h"
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -28,6 +29,7 @@ tilt_vec3 leaning(tilt_vec3 const &held, double const lean, tilt_orientation con
 void tilt_centre::level(double const now) {
   due = cause::level;
   last_used = now;
+  ++levels;
 }
 
 void tilt_centre::shown(tilt_moment const &moment, double const now) {
@@ -52,6 +54,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
   if(moment.flying) last_used = now;
   only_radio = moment.flying || (only_radio && moment.radio);
   flying = moment.flying;
+  aboard = moment.aboard;
 }
 
 bool tilt_centre::stale(double const now) const {
@@ -64,42 +67,75 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 
 void tilt_centre::start_afresh() {
   tilt_steady_reset(&steady);
-  swivel_rate.reset();
+  swing_rate.reset();
+  swing = {};
 }
 
-void tilt_centre::swivel(tilt_reading &reading, motion_sample const &sample, double const since) {
-  // The same sample again.
-  if(since == 0 && swivel_rate) return;
-  // Gravity or a rotation not measured is no sample, rather than none turned.
+void tilt_centre::walk(tilt_reading &reading, motion_sample const &sample, double const since, double const now) {
+  double through{0};
   auto const finite{[](tilt_vec3 const &v){return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);}};
-  if(!finite(sample.gravity) || !finite(sample.rotation)) {
-    swivel_rate.reset();
-    return;
+  if(!(since >= 0 && since <= TILT_SWING_GAP_SECONDS && now - walked_at <= TILT_SWING_GAP_SECONDS)) {
+    // A longer time without samples, over which nobody knows how the device swung; nor is this sample's rate gone on from, as it
+    // may be from before that time.
+    swing = {};
+    swing_rate.reset();
+  } else if(!finite(sample.gravity) || !finite(sample.rotation)) {
+    // Gravity or a rotation not measured is no sample, rather than none turned.
+    swing_rate.reset();
+  } else if(since != 0) {
+    double const rate{tilt_swing_rate(sample.gravity, sample.rotation)};
+    if(swing_rate) {
+      // As far as at the mean of the two samples' rates; steadied as the tilt is. The angle steadied is measured from where the
+      // last left it, so it never goes round.
+      reading.swung = (*swing_rate + rate) / 2 * since;
+      swing_waiting += reading.swung / degrees;
+      swing_steady.roll.value = 0;
+      through = tilt_steady_step(&swing_steady, {swing_waiting, 0}, since).roll;
+      swing_waiting -= through;
+    } else {
+      // Primed, so that the first sample is steadied too.
+      swing_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
+      swing_waiting = 0;
+    }
+    swing_rate = rate;
   }
-  bool const goes_on{swivel_rate && since > 0 && since <= TILT_STEADY_GAP_SECONDS};
-  double const nearer{goes_on ? since / (since + TILT_SWIVEL_FLAT_SECONDS) : 1};
-  auto const towards{[&](tilt_vec3 const &from, tilt_vec3 const &to){
-    return tilt_vec3{std::lerp(from.x, to.x, nearer), std::lerp(from.y, to.y, nearer), std::lerp(from.z, to.z, nearer)};
-  }};
-  swivel_gravity[0] = towards(swivel_gravity[0], sample.gravity);
-  swivel_gravity[1] = towards(swivel_gravity[1], swivel_gravity[0]);
-  double const rate{tilt_swivel_rate_held(sample.gravity, swivel_gravity[1], sample.rotation)};
-  if(goes_on) {
-    // As far as at the mean of the two samples' rates; steadied as the tilt is, so that a tremor wider than the play doesn't
-    // carry a drift through it. The angle steadied is measured from where the last left it, so it never goes round.
-    reading.swivelled = (*swivel_rate + rate) / 2 * since;
-    swivel_waiting += reading.swivelled / degrees;
-    swivel_steady.roll.value = 0;
-    double const through{tilt_steady_step(&swivel_steady, {swivel_waiting, 0}, since).roll};
-    swivel_waiting -= through;
-    reading.swivel = tilt_swivel_step(&swivel_behind, through * degrees, since);
-  } else {
-    // Primed, so that the first sample is steadied too.
-    swivel_steady = {.roll{.value{0}, .speed{0}, .primed{1}}, .pitch{}};
-    swivel_waiting = 0;
-    swivel_behind = 0;
+  walked_at = now;
+  reading.walk = tilt_walk_step(&swing, reading.deflection, reference, taken_in, through * degrees, std::max(since, 0.0));
+  reading.kept = swing.swung;
+}
+
+void tilt_centre::settle(tilt_reading &reading, bool const fresh, double const now) {
+  /// Only on foot, and not while paused, when the device may be anywhere; and only by samples not seen before, as a sensor that
+  /// has stopped says nothing of the hold
+  double const pitch{reading.deflection.pitch};
+  if(!flying || aboard) {
+    settling_since.reset();
+  } else if(!looks && fresh) {
+    if(!settling_since || now - settling.back().at > settling_gap) {
+      settling_since = now;
+      settling.clear();
+    }
+    settling.push_back({now, pitch});
+    while(now - settling.front().at > settles_over) settling.pop_front();
+    if(double const since{now - *settling_since}; since >= (middle ? settles_over : settles_by) && settling.size() >= 3 && now - settling.front().at >= settles_over * 0.8) {
+      std::vector<double> held;
+      for(auto const &each : settling) held.push_back(each.pitch);
+      std::ranges::sort(held);
+      double const median{held[held.size() / 2]};
+      // The first is taken as it is, and another only from a steady hold.
+      if(!middle || std::max(held.back() - median, median - held.front()) * degrees <= look_zone) {
+        middle = median;
+        settling_since = now;
+        notes.push_back(std::format("event=middle pitch={:.1f}", median * degrees));
+      }
+    }
+    if(middle && std::abs(pitch - *middle) * degrees <= look_zone) {
+      looks = true;
+      settling = {};
+    }
   }
-  swivel_rate = rate;
+  reading.middle = middle.value_or(0);
+  reading.looks = looks;
 }
 
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
@@ -111,8 +147,12 @@ void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   reference = tilt_recentre(*due == cause::level ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   start_afresh();
+  settling_since.reset();
+  settling.clear();
+  looks = *due == cause::level;
+  middle = looks ? std::optional{0.0} : std::nullopt;
   taken_for = *due;
-  ++centres;
+  if(taken_for != cause::level) ++centres;
   notes.push_back(line("centre") + (taken_for == cause::long_pause ? std::format(" away={:.1f}", away) : ""));
   due.reset();
 }
@@ -160,15 +200,17 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   // The steadying starts afresh after a screen not known to be in landscape, tilt off, or a time without readings, whether
   // or not gravity is measured meanwhile. The samples' own times don't show the last where the device slept in it.
   if(now - last_read > TILT_STEADY_GAP_SECONDS) returned = true;
-  if(returned || !screen.settled || !(sensitivity > 0)) start_afresh();
+  if(returned) tilt_steady_reset(&steady);
+  if(!screen.settled || !(sensitivity > 0)) start_afresh();
   last_read = now;
   if(!sample) {
-    swivel_rate.reset();
+    swing_rate.reset();
     return std::nullopt;
   }
   // Each sample counts once, by how long after the last it was measured: the same one again leaves the tilt as it is, and
   // is no hold to take a centre from. Nor is the first after a time without readings, which may be from before it.
-  double const since{std::exchange(returned, false) ? 0 : sample->at - sampled_at};
+  double const between{sample->at - sampled_at};
+  double const since{std::exchange(returned, false) ? 0 : between};
   sampled_at = sample->at;
   // Gravity straight across the screen says nothing of fore and aft: such a sample, passed through in a turn, is none.
   auto const held{screen_gravity(sample->gravity, screen.quarters)};
@@ -179,13 +221,15 @@ std::optional<tilt_reading> tilt_centre::read(std::optional<motion_sample> const
   if(!(sensitivity > 0)) return std::nullopt;
   // The first frame back from a long pause is read before the pause is known to have ended.
   if(due || on_side || stale(now) || !screen.settled) {
-    swivel_rate.reset();
+    swing_rate.reset();
     return tilt_reading{.sensitivity{sensitivity}, .measured{false}};
   }
   auto const measured{tilt_deflection(held, screen.orientation, reference)};
   auto const steadied{tilt_steady_step(&steady, measured, since)};
   tilt_reading reading{.deflection{steadied}, .sensitivity{sensitivity}};
-  swivel(reading, *sample, since);
+  // The swing goes on through a short such time, by the rates at its ends.
+  walk(reading, *sample, between, now);
+  settle(reading, between > 0, now);
   return reading;
 }
 

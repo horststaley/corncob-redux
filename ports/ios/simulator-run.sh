@@ -6,12 +6,13 @@
 # the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns, looks and strafes, with
 # stills of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; a finger, by the
-# devicehubctl below, that taps Options on the main menu and drags them; the home screen
-# with the app's icon; and simulator-send.sh's sending of sessions. On that iPhone, the iPhone Duo, an iPad and a small
-# iPhone: screenshots of the buttons in the main menu, before a flight and with one paused, and in flight and on foot,
-# with their pop-out shut and open, and the screen each gives the app in each run's log. The Duo's are taken folded,
-# on its outer screen, and then unfolded, on its inner one, by
-# the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
+# devicehubctl below, that taps Options on the main menu and drags them, and one that drags the rudder, the brakes and the
+# throttle and touches the guns, and one that pauses a flight, reads its pages, ends it and goes through its outcome and
+# reports, tapping each page's own buttons, as others do the pages before a flight and those of careers; the home screen
+# with the app's icon; and simulator-send.sh's sending of sessions. On that
+# iPhone, the iPhone Duo, an iPad and a small iPhone: screenshots of the buttons in the main menu, before a flight and with
+# one paused, and in flight and on foot, with their pop-out shut and open, and the screen each gives the app in each run's
+# log; on the iPhone and the iPad, also of the flight sliders in use. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
 # no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it, or can't tap, fails the
 # unfolded runs, or the finger's, alone.
 # Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
@@ -31,7 +32,7 @@
 set -uo pipefail
 
 roles=(iphone duo ipad small)
-iphone_parts=(flights shaky walking landing session menus crash controls home sending)
+iphone_parts=(flights shaky walking landing session menus slides pages missions records crash controls home sending)
 if [[ ${1:-} == --parts ]]; then
   printf 'iphone:%s\n' "${iphone_parts[@]}"
   printf '%s\n' "${roles[@]:1}"
@@ -145,34 +146,81 @@ recorded() {
   grep -Eq "^[0-9]+\.[0-9]{3} $2" "$out/telemetry/$1.log" 2> /dev/null || { echo "::error::The session of $1 has no line '$2'"; failed=1; }
 }
 
+# Whether the session of a run, on the GPU renderer throughout, stood still while the graphics chip was behind and flew on
+# after.
+outlasted() {
+  awk '
+    $2 == "chip" && $3 == "state=late" { late = 1; next }
+    $2 == "chip" && $3 == "state=back" { late = 0; back = 1; next }
+    $2 == "flight" && late { unseen++ }
+    $2 == "flight" && back { after++ }
+    $2 == "context" && / drawing=cpu/ { fell++ }
+    END { exit !(back && !unseen && after >= 3 && !fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    || { echo "::error::The flight of $1 did not stand still while the graphics chip was behind and go on after"; failed=1; }
+}
+
+# Whether the session of a run, stuck for long enough to have its graphics set up again twice, had them so, stood still
+# whenever the graphics chip was behind, and flew on after, drawn by the processor only since the second time, and shown: a
+# second's frames lines tell only of those that reached the screen.
+renewed() {
+  awk '
+    $2 == "chip" && $3 == "state=late" { late = 1; next }
+    $2 == "chip" && $3 == "state=back" { late = 0; next }
+    $2 == "chip" && $3 == "state=renewed" { late = 0; renewals++; if($4 != "times=" renewals) wrong++; next }
+    $2 == "flight" && late { wrong++ }
+    $2 == "flight" && renewals == 2 { after++ }
+    $2 == "frames" && renewals == 2 && /=white_sands:flying:[a-z]+:cpu$/ { shown++ }
+    $2 == "context" && /=white_sands:flying/ && / drawing=cpu/ && renewals < 2 { wrong++ }
+    $2 == "context" && / drawing=cpu/ && / renderer=gpu/ && renewals == 2 { fell++ }
+    END { exit !(renewals == 2 && !wrong && after >= 3 && shown >= 3 && fell) }' "$out/telemetry/$1.log" 2> /dev/null \
+    || { echo "::error::The flight of $1 did not have its graphics set up again twice and go on, drawn by the processor"; failed=1; }
+}
+
 # The buttons in the main menu, as PREFIX-menu, and with a flight paused, as PREFIX-paused; and with the pop-out shut and
-# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot, where
-# free flight starts without it, once Enter has put away the first radio message.
+# open, as PREFIX-flight, PREFIX-walking and those with -more: in flight, flown by the made-up tilt, and on foot in the
+# mall, whose snow is the hardest ground to read white on. There the pilot starts beside an aircraft and climbs in at once,
+# which E leaves again once Enter has put away the first radio message.
 controls() {
   local more
   take "$1-menu" 300 5 --skip-intro --seconds=1200 --no-sound --no-music
-  take "$1-paused" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 \
-    --no-sound --no-music
+  take "$1-paused" 300 13 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 \
+    --seconds=1200 --no-sound --no-music
+  (( unhinged )) || recorded "$1-paused" 'context scene=menu:menu '
   for more in "" "-more"; do
     take "$1-flight$more" 300 13 --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound \
       --no-music ${more:+--show-more}
-    take "$1-walking$more" 300 11 --theatre=white_sands --renderer=gpu --press=enter@5 --seconds=1200 --no-sound --no-music ${more:+--show-more}
+    take "$1-walking$more" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music ${more:+--show-more}
+  done
+  # Every action's button, the hint and the stick in use.
+  take "$1-walking-slides" 300 11 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
+}
+
+# Stills as PREFIX of flight's sliders in use, in an aircraft parked on the ground: the throttle about half open with the
+# rudder over, and the brakes pulled.
+sliders() {
+  local held
+  for held in open brakes; do
+    take "$1-sliders-$held" 300 5 --theatre=white_sands --renderer=gpu --parked --show-slides="$held" --seconds=1200 --no-sound --no-music
   done
 }
 
 # The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
 # level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
-# after each, swivels right about the vertical, then left, turns right and left by the arrow keys and strafes by the buttons,
-# held level, and says of each of its stretches whether the pilot did as meant. Then it tilts the screen from 30 degrees
-# back to 45 and strafes the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body: as the flight
-# started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
+# after each, turns round to the right with the screen, then left, which turns nobody, pushes the right side of the screen
+# away and holds it, then the left, turns right and left by the arrow keys and strafes by the stick, held level, and says
+# of each of its stretches whether the pilot did as meant. Then it tilts the screen from 10 degrees back to 45 and strafes
+# the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body:
+# as the flight started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
 walk_by_hand() {
   local name=$1 quarters=$2 meant
-  take "$name" 180 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=130 --no-sound --no-music
+  take "$name" 190 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=140 --no-sound --no-music
+  (( unhinged )) && return
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
-  (( meant == 16 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 16 stretches went as meant"; failed=1; }
-  recorded "$name" 'walk source=made_up .* swivel=[1-9][0-9.]* swivel_turn=[1-9][0-9.]* by=tilt$'
+  (( meant == 18 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 18 stretches went as meant"; failed=1; }
+  # Turned round, the pilot isn't; and pushed away nearly upright, the swing strengthens the lean.
+  recorded "$name" 'walk source=made_up .* swing=[12][0-9]\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$'
+  recorded "$name" 'walk source=made_up .* lean_turn=0\.0 swing_turn=[1-9][0-9.]* by=tilt$'
   recorded "$name" 'walk source=made_up .* by=key$'
   recorded "$name" 'pilot heading=[0-9.]+$'
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
@@ -180,66 +228,136 @@ walk_by_hand() {
   recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
 }
 
-# A finger on the menus of the run NAME, once it is up: it taps Options, then drags their list up. What it does shows in
-# the session's record; what goes wrong is said here, and where it touches. The screenshot it goes by is kept as NAME.png,
-# as the simulator saved it, not turned. It leaves NAME.touched once both are done, and begins nothing more once NAME.over
-# says that the run has ended.
+# A finger on the screen of the run NAME, once it is up and its log has a line that begins as LINE says: it touches and drags
+# as GESTURES says, a word each, at the places that the Python program PLACES works out from that line, one for a touch and
+# two for a drag. What it does shows in the session's record; what goes wrong is said here, and where it touches. It
+# leaves NAME.touched once all are done, and begins nothing more once NAME.over says that the run has ended.
 finger() {
-  local name=$1 log=$out/$1.log screen width height places
-  until up "$log"; do
+  local name=$1 line=$2 where=$3 gestures=$4 log=$out/$1.log screen width height places gesture count
+  until up "$log" && grep -q "^$line" "$log"; do
     [[ -f $out/$name.over ]] && return
     sleep 1
   done
   sleep 3
-  within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
-  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
-  screen=$(grep '^screen: ' "$log" | tail -n 1)
+  look
   # shellcheck disable=SC2046
-  places=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$menu_places" "$screen")) ||
+  places=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$where" "$(grep "^$line" "$log" | tail -n 1)")) ||
     { echo "::warning::$name: no telling where to touch: the screenshot is ${width:-?}x${height:-?}, and the app says '$screen'"; return; }
   # shellcheck disable=SC2086
   set -- $places
-  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): touching $1 $2, then dragging from $3 $4 to $5 $6"
-  [[ -f $out/$name.over ]] && return
-  within 60 "$DEVICEHUBCTL" "$device" touch "$1" "$2" || { echo "::warning::$name: devicehubctl could not touch the screen"; return; }
-  sleep 2
-  [[ -f $out/$name.over ]] && return
-  within 60 "$DEVICEHUBCTL" "$device" drag "$3" "$4" "$5" "$6" || { echo "::warning::$name: devicehubctl could not drag on the screen"; return; }
-  touch "$out/$name.touched"
+  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): $gestures at $places"
+  for gesture in $gestures; do
+    [[ -f $out/$name.over ]] && return
+    count=2
+    [[ $gesture == drag ]] && count=4
+    within 60 "$DEVICEHUBCTL" "$device" "$gesture" "${@:1:count}" || { echo "::warning::$name: devicehubctl could not $gesture the screen"; return; }
+    shift "$count"
+    sleep 2
+  done
+  [[ -f $out/$name.over ]] || touch "$out/$name.touched"
 }
 
-# The main menu worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow
-# simulator kept the finger from it. The app runs for 260 s, over a minute more than the finger's steps take at the
-# slowest: up to a minute each for the screenshot, the touch and the drag, and six seconds of waiting between them.
-tap_menus() {
-  local name by worked=
+# The app worked by a finger, as NAME, through the system's own touches, and once more as NAME-again if a slow simulator
+# kept the finger from it: HAND is what works it, finger or finger_through, with the ARGUMENTS up to -- after the run's name,
+# and the rest are the app's options. The app runs for 330 s, which leaves finger, once the app is up, up to a minute each
+# for the screenshot and each gesture, of which there are four at the most, and two or three seconds of waiting between
+# them; and finger_through's dozen taps some twenty seconds each. The run it worked in is left in worked; without one that
+# is empty, and this returns 1.
+worked=
+by_finger() {
+  local first=$1 name by hand=()
+  shift
+  while [[ $1 != -- ]]; do
+    hand+=("$1")
+    shift
+  done
+  shift
+  worked=
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
-    echo "::warning::No DEVICEHUBCTL to tap the menus with"
-    return
+    echo "::warning::No DEVICEHUBCTL to touch the screen of $first with"
+    return 1
   fi
-  command -v "$DEVICEHUBCTL" > /dev/null || { echo "::error::There is no $DEVICEHUBCTL to run, so the menus weren't tapped"; failed=1; return; }
-  for name in "$1" "$1-again"; do
-    finger "$name" &
+  command -v "$DEVICEHUBCTL" > /dev/null || { echo "::error::There is no $DEVICEHUBCTL to run, so nothing was touched in $first"; failed=1; return 1; }
+  for name in "$first" "$first-again"; do
+    "${hand[0]}" "$name" "${hand[@]:1}" &
     by=$!
-    take "$name" 300 0 --telemetry=on --skip-intro --seconds=260 --no-sound --no-music
+    take "$name" 370 0 --telemetry=on --seconds=330 --no-sound --no-music "$@"
     # It has had the app's time to finish in, or never saw it up. A touch still under way is waited for, a minute at most,
     # as it would go on into the next run if only this shell's part of it were stopped.
     touch "$out/$name.over"
     wait "$by"
-    rm "$out/$name.over"
+    rm "${out:?}/${name:?}.over"
     # A run taken again has a new session, which may lack what the finger did in the take that was lost.
     worked=
-    rm "$out/$name.touched" 2> /dev/null && worked=1 && [[ ! -f $out/$name-take1.log ]] && break
+    rm "${out:?}/${name:?}.touched" 2> /dev/null && worked=$name && [[ ! -f $out/$name-take1.log ]] && return
   done
-  [[ -n $worked ]] || { echo "::error::$name: the finger didn't get to tap and drag the menus, as the warnings above say"; failed=1; return; }
-  recorded "$name" 'touch control=item held=[0-9.]+ page=menu item=3$'
-  recorded "$name" 'context scene=menu:control_setup '
-  recorded "$name" 'scroll page=control_setup rows=[1-9][0-9]*$'
+  [[ -n $worked ]] || { echo "::error::$first: the finger didn't get to do all it was to, as the warnings above say"; failed=1; return 1; }
 }
 
-# The Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it.
-hinge() {
-  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1"
+# The main menu: Options tapped, then its list dragged up.
+tap_menus() {
+  by_finger "$1" finger 'screen: ' "$menu_places" 'touch drag' -- --skip-intro || return
+  recorded "$worked" 'touch control=item held=[0-9.]+ page=menu item=3$'
+  recorded "$worked" 'context scene=menu:control_setup '
+  recorded "$worked" 'scroll page=control_setup rows=[1-9][0-9]*$'
+}
+
+# The flight controls, in an aircraft parked on the ground: the rudder dragged right, the guns touched, the brakes pulled,
+# and the throttle, still idling, dragged up. The session's record must say that each was dragged as far as it was, and, in
+# the lines the game gives of the aircraft, that its rudder, positive to the left, its brakes and its engine had it.
+slide_controls() {
+  by_finger "$1" finger 'flight controls: ' "$flight_places" 'drag touch drag drag' -- --theatre=white_sands --renderer=gpu --parked || return
+  recorded "$worked" 'slide control=rudder left=0\.00 right=0\.6[0-9] held='
+  recorded "$worked" 'touch control=gun held='
+  recorded "$worked" 'slide control=brakes held=[0-9.]+ steer=0\.00$'
+  recorded "$worked" 'slide control=throttle from=20 to=20 held='
+  recorded "$worked" 'slide control=throttle from=20 to=1[12][0-9] held='
+  recorded "$worked" 'flight .* rudder=-[1-3][0-9][0-9]$'
+  recorded "$worked" 'flight .* brakes=1 '
+  recorded "$worked" 'flight .* throttle=1[12][0-9] '
+}
+
+# A finger that goes through the STEPs, as finger_through takes them, in the run NAME, whose app has the options after --.
+# The session's record must say that each page came, and that each tap on one was taken by what it was for. That a tap in a
+# page's first second does nothing can't be shown here, as devicehubctl's can't be timed so closely: menu_settings_checks
+# and menu_touch_checks show it.
+tap_through() {
+  local first=$1 step steps=()
+  shift
+  while [[ $1 != -- ]]; do
+    steps+=("$1")
+    shift
+  done
+  shift
+  by_finger "$first" finger_through "${steps[@]}" -- --renderer=gpu --tell-taps "$@" || return
+  for step in "${steps[@]}"; do
+    [[ $step == flight:* ]] || recorded "$worked" "context scene=menu:${step%%:*} "
+    [[ $step != *":item "* ]] || recorded "$worked" "touch control=item held=[0-9.]+ page=${step%%:*} item=${step#*:item }\$"
+  done
+}
+
+# The pages of a flight, in an aircraft parked on the ground: paused by MENU; the controls and back; Resume; SCORE, in the
+# pop-out, and back; End sortie and its answer; the outcome's NEXT; the sortie's summary and the career's report, and on to
+# the main menu.
+tap_pages() {
+  tap_through "$1" flight:MENU 'menu:item 2' 'bindings:item escape' 'menu:item 0' flight:MORE flight:SCORE 'current_score:item enter' \
+    flight:MENU 'menu:item 3' 'quit_confirmation:item 0' outcome:NEXT 'sortie_summary:item enter' 'post_mission_report:item enter' menu: \
+    -- --theatre=white_sands --parked
+}
+
+# The pages before a flight, from the main menu: the missions; the worlds and back; a mission of another campaign, its
+# airfields and one's details, and back; training's settings, and back to the main menu.
+tap_missions() {
+  tap_through "$1" 'menu:item 0' 'missions:item m' 'theatres:item escape' 'missions:item o' 'missions:item 0' 'mission:item a' 'starting_airfield:item i' \
+    'airfield_information:item escape' 'starting_airfield:item escape' 'missions:item t' 'missions:item m' 'training:item escape' 'missions:item escape' menu: \
+    -- --skip-intro
+}
+
+# The pilots, and naming one, and back; then under More the high scores, the campaigns and a chapter of the manual.
+tap_records() {
+  tap_through "$1" 'menu:item 2' 'roster:item 0' 'pilot_name:item escape' 'roster:item escape' 'menu:item 4' 'more:item 0' 'high_score_menu:item 0' \
+    'high_scores:item enter' 'high_score_menu:item escape' 'more:item 1' 'campaigns:item escape' 'more:item 6' 'documentation:item 0' 'documentation:item enter' \
+    -- --skip-intro
 }
 
 # The Duo's buttons as PREFIX, as controls takes them, each still kept only if the app's log last put it on the screen
@@ -248,13 +366,15 @@ hinge() {
 duo_controls() {
   local prefix=$1 where=$2 name
   controls "$prefix"
-  for name in "$prefix"-{menu,paused} "$prefix"-{flight,walking}{,-more}; do
+  for name in "$prefix"-{menu,paused,walking-slides} "$prefix"-{flight,walking}{,-more}; do
     on_screen "$name" "$where"
   done
 }
 
 # The Duo's buttons folded, on its outer screen, then unfolded, on its inner one: devicehubctl folds it first, in case
-# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them.
+# an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them. Runs not made, as
+# a reboot's hinge could not be put back, have failed already, so nothing more is asked of them, nor is it an error of its
+# own that the hinge doesn't move after that either; if it does, the unfolded runs are made.
 duo() {
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
@@ -265,12 +385,11 @@ duo() {
   duo_controls controls-duo 'mounted as the body'
   [[ -n ${DEVICEHUBCTL:-} ]] || return
   if ! hinge 180; then
-    echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
+    (( unhinged )) || echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
     failed=1
     hinge 0
     return
   fi
-  sleep 3
   # The inner screen, as devicehubctl numbers it: the outer is 1.
   display=3
   duo_controls controls-duo-unfolded 'may be turned from the body'
@@ -281,12 +400,13 @@ duo() {
   for side in right:20:+ left:-20:-; do
     local rolling="rolling-${side%%:*}-duo-unfolded" roll=${side#*:}
     take "$rolling" 90 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt="${roll%:*},40" --seconds=6 --no-sound --no-music
+    (( unhinged )) && break
     recorded "$rolling" 'tilt event=centre cause=flight .* quarters=3 x='
     grep -Eq "^tilt at [23] s: stick +[${side##*:}][0-9]+ .* roll +[${side##*:}][1-9]" "$out/$rolling.log" ||
       { echo "::error::$rolling didn't roll the aircraft that way"; failed=1; }
   done
   display=primary
-  hinge 0 || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
+  hinge 0 || (( unhinged )) || { echo "::error::devicehubctl could not fold the iPhone Duo again in two tries of 120 s"; failed=1; }
 }
 
 while IFS=$'\t' read -r -u 3 role udid name; do
@@ -388,10 +508,11 @@ PYTHON
     # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
     # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
     # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, back
-    # level after looking up and down, and swivelled right; and the first two drawn by the CPU too, to set beside the GPU's.
+    # level after looking up and down, and with the right side pushed away; and the first two drawn by the CPU too, to set
+    # beside the GPU's.
     walk_by_hand walking-tilt 0
-    recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ turn=-[1-9][0-9.]* look='
-    for moment in start@2 turning-left@10 turning-right@20 level@45 swivelled@50 start-cpu@2 turning-left-cpu@10; do
+    recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ tilt=-[0-9.]+ lean=-[0-9.]+ turn=-[1-9][0-9.]* look='
+    for moment in start@2 turning-left@10 turning-right@20 level@45 pushed-right@58 start-cpu@2 turning-left-cpu@10; do
       still="walking-${moment%@*}"
       renderer=gpu
       [[ $still == *-cpu ]] && renderer=cpu
@@ -426,9 +547,43 @@ PYTHON
     recorded session 'layout screen=[0-9]+x[0-9]+ '
     recorded session 'storage backed_up=0$'
     recorded session 'end$'
+    # The graphics chip kept from finishing anything for 6 seconds in flight: a wait runs out, and the flight goes on after.
+    # In one wait, which a Mac's Metal ends itself after 5, with an error, and x86Sim doesn't.
+    take stalled 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=6@12 --stall-in-one --seconds=35 \
+      --no-sound --no-music
+    grep -q '^Stalling the graphics chip, as --stall-chip asks' "$out/stalled.log" || { echo "::error::The graphics chip was not stalled"; failed=1; }
+    grep "^The graphics chip's stall ended" "$out/stalled.log" || { echo "::error::The stall of the graphics chip did not end"; failed=1; }
+    read_session stalled
+    recorded stalled 'chip state=late wait=(buffers|screen) waited=3\.'
+    recorded stalled 'chip state=back after=[0-9.]+$'
+    recorded stalled 'end$'
+    outlasted stalled
+    # Kept so for 28 seconds, each new queue too: the graphics are set up again after about 8 and 16, the second time with
+    # the processor drawing, and the flight goes on. The other 12 are for a slow simulator, whose new renderer takes a
+    # while to draw enough frames for one to wait. Its frame times are kept, to tell what the first after a stall wait for.
+    take stuck 120 0 --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=20 --simulate-tilt=wave --stall-chip=28@12 \
+      --frame-times=stuck.log --seconds=55 --no-sound --no-music
+    fetch stuck stuck.log stuck-frame-times.log
+    read_session stuck
+    recorded stuck 'chip state=renewed times=2 processor=1$'
+    recorded stuck 'end$'
+    renewed stuck
   fi
   if part menus; then
     tap_menus tapped-menus
+  fi
+  if part slides; then
+    slide_controls slid-controls
+    sliders controls-iphone
+  fi
+  if part pages; then
+    tap_pages tapped-pages
+  fi
+  if part missions; then
+    tap_missions tapped-missions
+  fi
+  if part records; then
+    tap_records tapped-records
   fi
   if part crash; then
     crashing=1
@@ -445,6 +600,7 @@ PYTHON
     made+=(duo)
   elif [[ $role != iphone ]]; then
     controls "controls-$role"
+    [[ $role != ipad ]] || sliders "controls-$role"
     made+=("$role")
   elif part controls; then
     controls "controls-$role"

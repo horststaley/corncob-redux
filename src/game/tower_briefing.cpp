@@ -60,27 +60,27 @@ std::span<std::string const> tower_briefing::lines() const noexcept {
 }
 std::optional<world::mission_start> tower_briefing::selected_start() const {
   /// TOWER highlights and returns the first Sxyth directive within the visible window, rather than a separate list selection
-  std::string title;
-  for(unsigned int n{0}; n < std::min<unsigned int>(static_cast<unsigned int>(text_lines.size()), first + visible_lines); ++n) {
-    auto const &line{text_lines[n]};
-    if(line.find("Mission Code Name") != std::string::npos) {
-      auto const colon{line.find(':')};
-      if(colon != std::string::npos) {
-        title = line.substr(colon + 1);
-        title.erase(0, title.find_first_not_of(' '));
-      }
-    }
-    if(n < first || !line.starts_with("Sxyth ")) continue;
-    world::mission_start result{
-      .title{title},
-    };
-    std::istringstream input{line.substr(6)};
-    int32_t heading{0};
-    if(!(input >> result.position.x >> result.position.y >> result.position.z >> heading)) return std::nullopt;
-    result.heading = static_cast<maths::angle>(heading);
-    return result;
+  for(unsigned int n{first}; n < std::min<unsigned int>(static_cast<unsigned int>(text_lines.size()), first + visible_lines); ++n) {
+    if(text_lines[n].starts_with("Sxyth ")) return start_on(n);
   }
   return std::nullopt;
+}
+std::optional<world::mission_start> tower_briefing::start_on(unsigned int const line) const {
+  if(!text_lines.at(line).starts_with("Sxyth ")) return std::nullopt;
+  world::mission_start result;
+  for(unsigned int n{0}; n != line; ++n) {
+    auto const &above{text_lines[n]};
+    if(above.find("Mission Code Name") == std::string::npos) continue;
+    auto const colon{above.find(':')};
+    if(colon == std::string::npos) continue;
+    result.title = above.substr(colon + 1);
+    result.title.erase(0, result.title.find_first_not_of(' '));
+  }
+  std::istringstream input{text_lines[line].substr(6)};
+  int32_t heading{0};
+  if(!(input >> result.position.x >> result.position.y >> result.position.z >> heading)) return std::nullopt;
+  result.heading = static_cast<maths::angle>(heading);
+  return result;
 }
 std::string_view tower_briefing::footer() const noexcept {
   return text_lines.size() > visible_lines ? "Type \x18, \x19, PGUP, PGDN,   <CR> to select,   <esc> to cancel" : "Type <CR> to return to the game...";

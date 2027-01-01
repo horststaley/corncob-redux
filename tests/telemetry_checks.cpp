@@ -99,13 +99,26 @@ void recorder_checks(fs::path const &root) {
     // On foot, for the reader: as builds before GEN-203 wrote it, and since.
     session.line("walk", "source=tilt roll=-3.4 pitch=0.5 turn=-4.2 look=0.0");
     session.line("walk", "source=tilt roll=0.5 pitch=0.5 turn=0.0 look=0.0 swivel=12.5 swivel_turn=11.0");
+    // Since GEN-273, by the lean and by what the device's swing added to it.
+    session.line("walk", "source=tilt roll=4.0 pitch=0.5 tilt=12.0 lean=4.0 turn=51.9 look=0.0 swing=-20.0 lean_turn=0.0 swing_turn=48.0 by=tilt");
     // And since GEN-237, by a key while the tilt rests, and with tilt off.
     session.line("walk", "source=tilt roll=8.0 pitch=0.5 turn=18.7 look=0.0 swivel=0.0 swivel_turn=0.0 by=key");
     session.line("walk", "source=none by=key");
+    // Since GEN-285, by a finger's drag, with how far.
+    session.line("walk", "source=none drag_turn=67.5 drag_look=-10.0 by=drag");
+    session.line("walk", "source=tilt roll=4.0 pitch=0.5 tilt=4.0 lean=4.0 turn=14.0 look=0.0 drag_turn=-20.0 drag_look=0.0 by=drag+tilt");
+    // Each time the tilt starts or stops turning the pilot, or turns them to the other side.
+    session.write("turn", "side=right rate=9.1 lean=3.0 swing=-12.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=-4.0 peak=51.9");
+    // A pause between two turns ends neither the walk nor the count.
+    session.line("context", "scene={} page=flight player=walking paused=1", session.scene());
+    session.write("turn", "side=left rate=-8.0 lean=-3.1 swing=5.5 peak=0.0");
+    session.write("turn", "side=right rate=20.0 lean=6.0 swing=0.0 peak=12.0");
     session.line("pilot", "heading=355.0");
     session.line("pilot", "heading=6.0");
     // Aboard an aircraft and back, which is no turn on foot.
     session.line("context", "scene={}", session.scene());
+    session.write("turn", "side=left rate=-9.0 lean=-6.0 swing=0.0 peak=0.0");
     session.line("pilot", "heading=96.0");
     auto const until{std::chrono::steady_clock::now() + std::chrono::milliseconds{1100}};
     while(std::chrono::steady_clock::now() < until) {
@@ -120,6 +133,17 @@ void recorder_checks(fs::path const &root) {
     session.set_scene("menu:menu");
     session.line("touch", "control=item held=0.120 page=menu item=5");
     session.line("scroll", "page=control_setup rows=7");
+    // The sliders', as flight_controls.h describes them, for the reader to sum up.
+    session.line("controls", "names=throttle,brakes,rudder,gun,item more=");
+    session.write("slide", "control=throttle from=160 to=70 held=0.500");
+    session.write("slide", "control=throttle from=70 to=20 held=2.000");
+    session.write("slide", "control=brakes held=1.250 steer=-0.50");
+    session.write("slide", "control=throttle from=20 to=20 held=0.300");
+    session.write("slide", "control=rudder left=0.00 right=0.50 held=0.400");
+    session.write("slide", "control=rudder left=0.00 right=0.00 held=0.500");
+    session.write("slide", "control=stick forward=1.50 back=0.00 left=0.25 right=0.00 held=2.000");
+    session.write("slide", "control=stick forward=0.50 back=0.00 left=0.00 right=0.00 held=0.500");
+    session.write("slide", "control=drag left=20 right=68 up=0 down=10 held=1.500");
     session.frame(0.080, 0.030, 1.0 / 60);
     session.flush();
     auto const flushed{read(file)};
@@ -192,6 +216,11 @@ void part_checks(fs::path const &root) {
     session.line("play", "first=session-20261223-042740 part={}", part);
     session.set_scene("white_sands:flying");
     session.frame(1.0 / 60, 0.004, 1.0 / 60);
+    // A turn on foot to one side before the absence and to the other after it, which the times alone put close together.
+    session.line("context", "scene={} page=flight player=walking", session.scene());
+    if(part == 1) session.line("walk", "source=tilt roll=3.0 pitch=0.5 tilt=6.0 lean=3.0 turn=9.1 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=9.1 by=tilt");
+    session.write("turn", part == 1 ? "side=right rate=9.1 lean=3.0 swing=0.0 peak=0.0" : "side=left rate=-9.0 lean=-3.0 swing=0.0 peak=0.0");
+    session.write("turn", "side=none rate=0.0 lean=0.5 swing=0.0 peak=20.0");
     if(part == 1) session.line("left", "part={}", part);
   }
   require(fs::exists(folder / "session-20261223-042740.log") && fs::exists(folder / "session-20261223-042840.log"), "the play's parts aren't there");
@@ -272,8 +301,8 @@ void cost_checks(fs::path const &root) {
     session.set_scene(frame % 2 == 0 ? "white_sands:flying:cockpit:cpu" : "white_sands:flying:chase:cpu");
     session.frame(0.0167 + (frame % 7) * 0.0003, 0.012, 1.0 / 60);
     session.line("stick", "source={} x={} y={}", "tilt", frame % 128, -40);
-    session.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}",
-                 212.0, 3400.0, 271.0, -3.5, 12.25, 150, 0, false, false, false);
+    session.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d} brakes={:d} rudder={}",
+                 212.0, 3400.0, 271.0, -3.5, 12.25, 150, 0, false, false, false, false, -512);
   }
   double const each{std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() / frames};
   std::cout << std::format("the recorder takes at most {:.1f} us a frame, {:.3f}% of a 60 Hz frame", each * 1e6, each * 60 * 100) << std::endl;

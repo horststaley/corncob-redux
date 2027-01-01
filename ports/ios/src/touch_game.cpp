@@ -23,9 +23,10 @@
 #include "graphics/interface.h"
 #include "graphics/scene.h"
 #include "made_up_tilt.h"
-#include "metal/world_renderer.h"
+#include "pad_words.h"
 #include "platform/audio_output.h"
 #include "platform/storage.h"
+#include "port_renderer.h"
 #include "render/frame_timing.h"
 #include "resources/assets.h"
 #include "resources/cockpit_mask.h"
@@ -189,6 +190,7 @@ struct touch_game::state {
   std::filesystem::path documents;
   void *device;
   void *queue;
+  metal::chip_watch *watch;
   std::unique_ptr<game::campaign_store> campaign;
   std::string theatre_name;
   resources::cockpit_mask cockpit;
@@ -207,6 +209,7 @@ struct touch_game::state {
   std::optional<game::key_state> keys;                                         // Made with the front end,
   std::optional<game::menu_touch> menu;                                        // as is this.
   std::bitset<keys::last + 1> held_keys{};
+  bool keyboard{false};                                                        // One was connected in the last frame.
   audio::effects sound;
   audio::music music;
   struct audio_mix {
@@ -214,9 +217,11 @@ struct touch_game::state {
     audio::music &music;
   } mix;
   bool audio_unavailable{false};
+  bool audio_held{false};                                                      // By hold_sound().
   std::unique_ptr<platform::audio_output> audio_output;
-  std::unique_ptr<metal::world_renderer> gpu_renderer;
+  std::unique_ptr<port_renderer> gpu_renderer;
   std::string gpu_problem;
+  std::string gpu_failure;                                                     // Why the GPU renderer failed, until it is taken.
   render::video_size view_size{1280, 720};
   bool reserve_aircraft{false};
   bool editing_session{false};
@@ -237,6 +242,8 @@ struct touch_game::state {
   double last_flight_frame{-1};
   bool timed_from_gpu{false};                                                  // Whether the frame being timed was shown from the GPU,
   double timed_at{0};                                                          // and when it began, in seconds of the steady clock.
+  int16_t rudder_given{0};                                                     // The furthest since the record's last flight line, and whether the brakes were on.
+  bool brakes_given{false};
   bool record_pending{false};                                                  // Whether a flight frame shown is still being timed.
   double tilt_reported{0};                                                     // When the made-up tilt was last reported.
   double pressed_until{-1};                                                    // The launch options' presses are made up to here, in seconds.
@@ -248,6 +255,7 @@ struct touch_game::state {
   tilt_steady steady{};                                                        // And their steadying.
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
   std::optional<game::player_mode> player_before;                              // The player as the last frame left them, none before a flight's first.
+  bool parked{false};                                                          // --parked's aircraft has been sat in.
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
   double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
                                                                                // to step out of, negative before.
@@ -281,21 +289,39 @@ struct touch_game::state {
     bool by_controller{false};
     std::optional<tilt_reading> walking;
   } steered;
-  // How far the device swivelled on foot since the record's last walk line, and turned the pilot by it, in degrees.
-  double swivelled{0};
-  double swivel_turned{0};
-  // Whether a key and the tilt, its swivel included, have turned the pilot since then.
+  // How far the device swung about the vertical on foot since the record's last walk line, positive clockwise from above, and the
+  // tilt turned the pilot by its lean and by what the swing added, positive right, in degrees.
+  double swung{0};
+  double lean_turned{0};
+  double swing_turned{0};
+  // How far a finger's drags turned the view since that line, in degrees, there and back taken off.
+  view_drag dragged{};
+  // A charge that waits to be set off, by its place among the world's objects; whether to look for one, and whether the pilot
+  // carried one in the last frame, to plant.
+  std::optional<unsigned int> planted;
+  bool seek_charge{true};
+  bool carried_charge{false};
+  bool on_platform{false};                                                     // Whether the pilot has something to drop through.
+  // Whether a key, a finger and the tilt have turned the pilot since that line.
   bool turned_by_key{false};
   bool turned_by_tilt{false};
-  walking_steering steering;                                                   // The keys and the tilt together, on foot.
+  bool turned_by_drag{false};
+  walking_steering steering;                                                   // The keys and the tilt together, on foot,
+  walking_turn_notes turn_notes;                                               // and the record's lines of when the tilt turns the pilot.
 
-  state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue);
+  state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch);
   ~state();
   game::preferences &preferences() {return front->options();}
   void choose_renderer();
+  void note_failure();
   void configure_renderer();
   void launch(game::launch_request const &launch);
-  void draw_flight(game::input_state const &input, bool preview);
+  // Whether the GPU was too far behind for what it was last asked, so that there is nothing of it to show.
+  bool gpu_dropped() noexcept;
+  // Draws the flight's frame; false if the GPU dropped it.
+  bool draw_flight(game::input_state const &input, bool preview);
+  // Draws it without the GPU renderer, this once.
+  void draw_on_processor(game::input_state const &input, bool preview);
   void finish_sortie(game::input_state const &input);
   void end_record();
   void write_summary();
@@ -303,20 +329,23 @@ struct touch_game::state {
   bool halted() const;
   bool walking_live() const;
   std::bitset<game::control_count> actable_controls() const;
-  void describe_controls(shown_frame &shown) const;
+  void describe_controls(shown_frame &shown);
+  bool charge_waits();
   tilt_reading made_up_tilt(double seconds, bool measuring);
   void report_walking(double seconds, tilt_reading const &tilt, double tilt_walked);
   void measure_shaky_flight(double seconds);
   void observe(double now, hands const &held);
   void note_outcomes(game::sortie_statistics const &result);
   void forget_turns();
+  void forget_slides();
 };
 
-touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue) :
+touch_game::state::state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch) :
   options{std::move(chosen)},
   documents{documents},
   device{device},
   queue{queue},
+  watch{watch},
   cockpit{resources::decode_cockpit_mask(resources::cockpit_asset())},
   geometry{resources::engine_data_asset(), false},
   interface_assets{resources::front_end_asset()},
@@ -348,6 +377,7 @@ touch_game::state::state(launch_options chosen, std::filesystem::path const &doc
   renderer->initialise(game->camera().position, game->random_stream());
   front = std::make_unique<game::front_end>(interface_assets, *campaign, options.skip_intro, scene != nullptr || options.theatre_chosen, std::nullopt,
                                             options.no_music ? std::optional{false} : std::nullopt);
+  front->tell_touch(pad_words());
   keys.emplace(game::key_state{.game{game}, .front{*front}, .sound_enabled{sound_on}});
   menu.emplace(*front);
   keys->scripted = scripted.has_value();
@@ -386,7 +416,7 @@ void touch_game::state::choose_renderer() {
   auto &settings{preferences()};
   if(settings.scene.renderer == graphics::renderer_kind::gpu && !gpu_renderer && gpu_problem.empty()) {
     try {
-      gpu_renderer = std::make_unique<metal::world_renderer>(device, queue);
+      gpu_renderer = std::make_unique<port_renderer>(device, queue, watch);
       std::cout << "GPU renderer: " << gpu_renderer->device() << '\n';
       if(!gpu_renderer->finishing_failure().empty()) {
         std::cerr << "Frames are read back for the processor to finish, rather than shown from the GPU: " << gpu_renderer->finishing_failure() << '\n';
@@ -397,12 +427,15 @@ void touch_game::state::choose_renderer() {
       std::cerr << "The GPU renderer is unavailable, so the CPU renderer draws instead: " << gpu_problem << '\n';
     }
   }
-  if(gpu_renderer && gpu_problem.empty() && !gpu_renderer->failure().empty()) {
-    gpu_problem = gpu_renderer->failure();
-    std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
-  }
+  note_failure();
   front->set_renderer_problem(settings.scene.renderer == graphics::renderer_kind::gpu ? gpu_problem : std::string{});
   renderer->attach(gpu_renderer.get());
+}
+
+void touch_game::state::note_failure() {
+  if(!gpu_renderer || !gpu_problem.empty() || gpu_renderer->failure().empty()) return;
+  gpu_problem = gpu_failure = gpu_renderer->failure();
+  std::cerr << "The GPU renderer failed, so the CPU renderer draws instead: " << gpu_problem << '\n';
 }
 
 void touch_game::state::configure_renderer() {
@@ -454,7 +487,7 @@ tilt_reading touch_game::state::made_up_tilt(double const seconds, bool const me
       }
     }
   }
-  return {tilt_deflection_now, 1.0};
+  return {.deflection{tilt_deflection_now}, .sensitivity{1.0}, .walk{tilt_deflection_now.roll, tilt_deflection_now.roll}};
 }
 
 // The walking hand's pilot at seconds from the start, for the simulator's log: once a second, the tilt, the turn it asks
@@ -476,7 +509,7 @@ void touch_game::state::report_walking(double const seconds, tilt_reading const 
     std::cout << std::format("on foot at {:.0f} s, {:.1f} s walking ({}): tilt roll {:+5.1f} pitch {:+5.1f} degrees, turning {:+5.1f} degrees a second (positive right); "
                              "heading {:5.1f}, turned {:+7.1f} since walking began; view pitch {:+5.1f} degrees (positive up)\n",
                              seconds, tilt_walked, stretch ? stretch->name : "after the stretches", tilt.deflection.roll * 180.0 / std::numbers::pi,
-                             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
+                             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity),
                              static_cast<maths::angle>(-pilot.attitude.heading) * 360.0 / 65'536.0, walking_turned, view);
   }
   std::cout << std::flush;
@@ -528,10 +561,14 @@ void touch_game::state::launch(game::launch_request const &launch) {
   walking_turned = 0;
   walking_strafed = 0;
   walking = {};
+  planted.reset();
+  seek_charge = true;
+  carried_charge = on_platform = false;
   steering = {};                                                               // The last flight's keys don't hold off the tilt in this one.
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
   flight_kind = launch.training ? "training" : editing_session ? "builder" : demonstration_session ? "demonstration" : "sortie";
+  parked = launch.training || editing_session || demonstration_session;        // Only a free flight begins in the aircraft.
   ++launches;
   on_ground_seen.reset();
   outcomes_seen = 0;
@@ -573,7 +610,18 @@ void touch_game::state::launch(game::launch_request const &launch) {
   clock_was_flying = true;
 }
 
-void touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
+bool touch_game::state::gpu_dropped() noexcept {
+  return gpu_renderer && gpu_renderer->take_dropped();
+}
+
+void touch_game::state::draw_on_processor(game::input_state const &input, bool const preview) {
+  renderer->attach(nullptr);
+  renderer->fall_back();
+  static_cast<void>(draw_flight(input, preview));
+  renderer->attach(gpu_renderer.get());
+}
+
+bool touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
   auto &settings{preferences()};
   observer = game->render_camera(settings.gpu_drawing && settings.scene.replacement_models);
   graphics::instrument_telemetry const telemetry{
@@ -600,6 +648,10 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   } else {
     renderer->render(game->world(), observer, game->frame_number(), static_cast<uint16_t>(game->timer()), game->random_stream(), flight_frame, panel);
   }
+  if(gpu_dropped()) {
+    flight_frame_valid = flight_frame_kept = false;
+    return false;
+  }
   if(game->in_builder()) {
     // The mission builder's keys and its message across the top, as the desktop game draws them.
     render::framebuffer builder_overlay;
@@ -620,6 +672,7 @@ void touch_game::state::draw_flight(game::input_state const &input, bool const p
   }
   flight_frame_valid = true;
   if(!flight_frame_kept) frame = flight_frame;
+  return true;
 }
 
 void touch_game::state::finish_sortie(game::input_state const &input) {
@@ -656,10 +709,7 @@ void touch_game::state::finish_sortie(game::input_state const &input) {
   if(result.has(game::sortie_status::earth_saved)) {
     // The ending starts from the last indexed flight page, which only the CPU renderer draws in full.
     if(renderer->gpu_active(observer)) {
-      renderer->attach(nullptr);
-      renderer->fall_back();
-      draw_flight(input, false);
-      renderer->attach(gpu_renderer.get());
+      draw_on_processor(input, false);
     }
     front->begin_ending(renderer->indexed_frame(), renderer->colours());
   }
@@ -677,7 +727,7 @@ void touch_game::state::end_record() {
   frame_overlay.add(record);
   if(frame_log.is_open()) {
     if(frame_records.empty()) {
-      std::string description{std::format("iOS, renderer {}", settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
+      std::string description{std::format("{}, renderer {}", port_name, settings.scene.renderer == graphics::renderer_kind::gpu ? "gpu" : "cpu")};
       if(gpu_renderer) description += " (" + gpu_renderer->device() + ")";
       if(!gpu_problem.empty()) description += ", the GPU renderer unavailable: " + gpu_problem;
       if(gpu_renderer && !gpu_renderer->finishing_failure().empty()) description += ", frames read back: " + gpu_renderer->finishing_failure();
@@ -737,14 +787,40 @@ std::bitset<game::control_count> touch_game::state::actable_controls() const {
   return actable;
 }
 
-void touch_game::state::describe_controls(shown_frame &shown) const {
+bool touch_game::state::charge_waits() {
+  /// Whether a charge the pilot planted is there to set off, as combat::arm_charges finds it: looked for among all the world's
+  /// objects only as a flight starts, as one is planted and as one is gone. Whose it is needn't be asked, as nobody else plays
+  /// here
+  auto const &objects{game->world().objects};
+  auto waits{[&](unsigned int const index){
+    auto const &object{objects[index]};
+    return object.type == world::object_type::bomb && object.has(world::object_flag::present) && (object.flags & 4u) != 0;
+  }};
+  if(planted && (*planted >= objects.size() || !waits(*planted))) {
+    planted.reset();
+    seek_charge = true;                                                        // There may be another.
+  }
+  bool const carries{game->supply().charge_available};
+  if(std::exchange(carried_charge, carries) && !carries) seek_charge = true;
+  if(!planted && std::exchange(seek_charge, false)) {
+    for(unsigned int index{0}; index < objects.size() && !planted; ++index) {
+      if(waits(index)) planted = index;
+    }
+  }
+  return planted.has_value();
+}
+
+void touch_game::state::describe_controls(shown_frame &shown) {
   /// The controls that can act now, which of them are on, and, where the cockpit's panel is drawn, where its gauges are:
   /// as the scene renderer places the 640x350 panel, at the foot of the frame, scaled by whole steps where it can be, its
   /// gauges its lowest 150 rows
   bool const mapping{game->in_map()};
-  shown.walking = on_foot();
   shown.available = actable_controls();
-  shown.pages = !keys->scripted && !game->in_builder() && !mapping;
+  if(shown.walking) {
+    // Only while they can do something.
+    if(!charge_waits()) shown.available.reset(static_cast<std::size_t>(game::control_id::detonate));
+    if(!on_platform) shown.available.reset(static_cast<std::size_t>(game::control_id::drop_through));
+  }
   auto light{[&](game::control_id const id, bool const on){
     shown.lit.set(static_cast<std::size_t>(id), on);
   }};
@@ -762,6 +838,15 @@ void touch_game::state::describe_controls(shown_frame &shown) const {
   light(control::sound, sound_on);
   light(control::parachute, game->player() == game::player_mode::on_foot && game->pilot().parachute);
   shown.chasing = game->chasing();
+  auto const &supply{game->supply()};
+  shown.readings = {
+    .throttle{game->craft().throttle},
+    .most{game->aircraft_damage().maximum_throttle},
+    .missiles{missiles_ready(supply.missile_average)},
+    .rounds{front->options().sustained_fire ? std::nullopt : std::optional{rounds_ready(supply.gun_average)}},
+    .bombs{supply.bombs},
+    .charges{supply.charge_available ? 1u : 0u},
+  };
   // The panel is drawn in the cockpit's view only, and not over the map.
   if(in_aircraft && !mapping && observer.cockpit && shown.size.width != 0 && shown.size.height != 0) {
     double const width{static_cast<double>(shown.size.width)};
@@ -818,22 +903,35 @@ void touch_game::state::observe(double const now, hands const &held) {
   note_outcomes(game->results());
   if(now - sampled < 1.0) return;
   sampled = now;
-  // A key turned the pilot without the tilt walking, as with tilt off or a controller connected.
-  if(!steered.walking && std::exchange(turned_by_key, false)) log.line("walk", "source=none by=key");
+  // What has turned the pilot. A finger may have looked up or down alone, which is no turn.
+  std::string turned_by;
+  for(auto const &[name, did] : {std::pair{"key", turned_by_key}, {"drag", turned_by_drag}, {"tilt", turned_by_tilt}}) {
+    if(did) turned_by += (turned_by.empty() ? "" : "+") + std::string{name};
+  }
+  bool const by_finger{turned_by_drag || dragged.up != 0};
+  auto const drags{by_finger ? std::format(" drag_turn={:.1f} drag_look={:.1f}", dragged.right, dragged.up) : std::string{}};
+  // A key or a finger did without the tilt walking, as with tilt off or a controller connected.
+  if(!steered.walking && (turned_by_key || by_finger)) {
+    log.line("walk", "source=none{} by={}", drags, turned_by_key && turned_by_drag ? "key+drag" : turned_by_drag ? "drag" : turned_by_key ? "key" : "none");
+    turned_by_key = turned_by_drag = false;
+    dragged = {};
+  }
   // What the last frame steered by.
   std::string_view const source{options.made_up_tilt() ? "made_up" : "tilt"};
   if(steered.by_controller) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
   } else if(steered.walking) {
     // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
-    // turn it asks for in degrees a second, positive right, and the view's pitch it holds in degrees, positive up; and how
-    // far the device swivelled since the last such line, and turned the pilot by it, in degrees, positive right; and which
-    // of a key and the tilt has turned the pilot since, the swivel counting as the tilt.
+    // tilt to the side that makes, with the part of it that is lean, and the turn it asks for in degrees a second, positive
+    // right, and the view's pitch it holds in degrees, positive up; and since the last such line, how far the device swung
+    // about the vertical, positive clockwise from above, and how far the pilot turned by the lean and by what the swing added
+    // to it, positive right, in degrees; how far a finger turned the view, if one did, positive right and up; and which of a
+    // key, a finger and the tilt has.
     auto const &tilt{*steered.walking};
-    std::string_view const turned_by{turned_by_key && turned_by_tilt ? "key+tilt" : turned_by_key ? "key" : turned_by_tilt ? "tilt" : "none"};
-    log.line("walk", "source={} roll={:.1f} pitch={:.1f} turn={:.1f} look={:.1f} swivel={:.1f} swivel_turn={:.1f} by={}", source, tilt.deflection.roll * 180.0 / std::numbers::pi,
-             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.deflection.roll, tilt.sensitivity),
-             tilt_walk_look(tilt.deflection.pitch, tilt.sensitivity), swivelled, swivel_turned, turned_by);
+    log.line("walk", "source={} roll={:.1f} pitch={:.1f} tilt={:.1f} lean={:.1f} turn={:.1f} look={:.1f} swing={:.1f} lean_turn={:.1f} swing_turn={:.1f}{} by={}", source,
+             tilt.deflection.roll * 180.0 / std::numbers::pi, tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt.walk.tilt * 180.0 / std::numbers::pi,
+             tilt.walk.lean * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity), look_by_tilt(tilt), swung,
+             lean_turned, swing_turned, drags, turned_by.empty() ? "none" : turned_by);
     forget_turns();
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
@@ -842,9 +940,10 @@ void touch_game::state::observe(double const now, hands const &held) {
     log.line("stick", "source=none");
   }
   if(flown) {
-    log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d}", readings.airspeed,
+    log.line("flight", "speed={:.0f} alt={:.0f} heading={:.0f} pitch={:.1f} roll={:.1f} throttle={} flaps={:d} ground={:d} stalled={:d} autopilot={:d} brakes={:d} rudder={}", readings.airspeed,
              readings.altitude, compass_degrees(craft.attitude.heading), signed_degrees(craft.attitude.pitch), signed_degrees(craft.attitude.roll), craft.throttle,
-             craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged());
+             craft.flaps, craft.on_ground, craft.stalled, game->autopilot_engaged(), brakes_given, rudder_given);
+    forget_slides();
   } else if(here.player == game::player_mode::on_foot) {
     // Where the pilot faces, by the compass, which grows turning right.
     log.line("pilot", "heading={:.1f}", compass_degrees(static_cast<maths::angle>(-game->pilot().attitude.heading)));
@@ -853,8 +952,15 @@ void touch_game::state::observe(double const now, hands const &held) {
 
 void touch_game::state::forget_turns() {
   /// The sums for the record's next walk line start afresh
-  swivelled = swivel_turned = 0;
-  turned_by_key = turned_by_tilt = false;
+  swung = lean_turned = swing_turned = 0;
+  turned_by_key = turned_by_tilt = turned_by_drag = false;
+  dragged = {};
+}
+
+void touch_game::state::forget_slides() {
+  /// What the record's next flight line says of the rudder and the brakes starts afresh
+  rudder_given = 0;
+  brakes_given = false;
 }
 
 void touch_game::state::note_outcomes(game::sortie_statistics const &result) {
@@ -868,8 +974,8 @@ void touch_game::state::note_outcomes(game::sortie_statistics const &result) {
   losses_seen = result.aircraft_lost;
 }
 
-touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue) :
-  self{std::make_unique<state>(std::move(options), documents, device, queue)} {}
+touch_game::touch_game(launch_options options, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch) :
+  self{std::make_unique<state>(std::move(options), documents, device, queue, watch)} {}
 
 touch_game::~touch_game() {
   self->end_record();
@@ -877,12 +983,41 @@ touch_game::~touch_game() {
   self->write_summary();
 }
 
+bool touch_game::renew_graphics(void *const queue, bool const on_processor) {
+  auto &s{*self};
+  drop_frame_timing();
+  s.timed_from_gpu = false;
+  // A frame kept on the old chip's side is lost.
+  if(s.flight_frame_kept) s.flight_frame_valid = s.flight_frame_kept = false;
+  // Not the settings' word, from before the last frame, in which it may have failed.
+  bool const drew{graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video)};
+  s.renderer->attach(nullptr);
+  static_cast<void>(s.gpu_renderer.release());
+  s.queue = queue;
+  if(on_processor && s.gpu_problem.empty()) s.gpu_problem = "the graphics chip stopped answering";
+  // Made now rather than for the next frame, to tell of one that can't be.
+  s.choose_renderer();
+  return drew && !graphics::gpu_draws(s.preferences().scene.renderer, s.gpu_renderer.get(), s.video);
+}
+
+std::string touch_game::take_gpu_failure() {
+  // Looked for now, not with the next frame: there may be none before the graphics are set up again.
+  self->note_failure();
+  return std::exchange(self->gpu_failure, {});
+}
+
+bool touch_game::without_gpu() const {
+  return !self->gpu_problem.empty();
+}
+
 void touch_game::set_view_size(render::video_size const pixels) {
   self->view_size = pixels;
 }
 
 void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
+  auto const acts{self->front->acts()};
   self->front->use_screen(screen);
+  if(self->front->acts() != acts) self->menu->resized();
 }
 
 void touch_game::key(int const code, key_action const change, int const modifiers) {
@@ -893,16 +1028,16 @@ void touch_game::key(int const code, key_action const change, int const modifier
 }
 
 void touch_game::character(uint32_t const codepoint, int const key) {
-  auto &s{*self};
-  if(s.keys->scripted) return;
-  // The briefing scrolls by the keypad's arrows as keys, as the desktop does, and not again by the digits they type.
-  if(s.front->current_page() == game::interface_page::briefing && (key == keys::keypad_2 || key == keys::keypad_4 || key == keys::keypad_6 || key == keys::keypad_8)) return;
-  s.front->character(codepoint);
+  game::handle_letter(*self->keys, codepoint, key);
 }
 
 bool touch_game::chasing() const noexcept {
   /// The session's own view, which the keyboard's view keys change too
   return self->game && self->game->chasing();
+}
+
+std::optional<bool> touch_game::walking() const {
+  return self->game && self->front->in_flight() ? std::optional{self->on_foot()} : std::nullopt;
 }
 
 void touch_game::control(game::control_id const id) {
@@ -921,10 +1056,10 @@ void touch_game::move_on_menu(render::frame_point const at) {
   self->menu->move(at);
 }
 
-void touch_game::lift_from_menu(render::frame_point const at, double const held) {
+void touch_game::lift_from_menu(render::frame_point const at, double const held, double const now) {
   /// Taps are recorded beside the pad's buttons, which the same presses are counted with
   auto &s{*self};
-  auto const gesture{s.menu->release(at)};
+  auto const gesture{s.menu->release(at, now)};
   if(!gesture || !s.session_log) return;
   if(gesture->item) {
     s.session_log->line("touch", "control=item held={:.3f} page={} item={}", held, page_name(gesture->page), *gesture->item);
@@ -937,12 +1072,29 @@ void touch_game::cancel_menu_touch() {
   self->menu->cancel();
 }
 
+std::vector<touch_game::menu_item> touch_game::to_tap() const {
+  std::vector<menu_item> items;
+  if(self->front->in_flight()) return items;
+  for(auto const &spot : self->front->tappable()) {
+    items.push_back({.name{name_of(spot)}, .middle{.x{(spot.left + spot.right) / 2.0}, .y{(spot.top + spot.bottom) / 2.0}}});
+  }
+  return items;
+}
+
+std::string_view touch_game::page() const {
+  return page_name(self->front->current_page());
+}
+
 void touch_game::frame_seen(double const now) {
   self->menu->frame(now);
 }
 
 void touch_game::menu_unseen() {
   self->menu->unseen();
+}
+
+bool touch_game::page_seen() const {
+  return self->menu->seen();
 }
 
 void touch_game::end_frame_timing() {
@@ -963,11 +1115,18 @@ void touch_game::leave() {
   // The time away isn't the last frame's.
   s.end_record();
   s.held_keys.reset();
+  s.keys->bound_keys.reset();
   s.menu->cancel();
-  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu();
+  if(s.front->in_flight() && !s.keys->scripted) s.front->show_menu(&s.game->world(), s.game->results());
   s.game->suspend_clock();
   // The session hears of the menu now, not once the app is back, so that the time away is the menu's.
   if(!s.front->in_flight()) s.observe(s.previous_time, hands{});
+}
+
+void touch_game::hold_sound(bool const held) {
+  auto &s{*self};
+  s.audio_held = held;
+  if(held) s.audio_output.reset();
 }
 
 bool touch_game::ready_to_capture(double const seconds) const noexcept {
@@ -986,6 +1145,8 @@ void touch_game::record(telemetry::recorder *const session) {
   s.last_seen.reset();
   s.sampled = -1;
   s.forget_turns();
+  s.turn_notes = {};
+  s.forget_slides();
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
   auto const result{s.game->results()};
@@ -1012,16 +1173,16 @@ double touch_game::hand_time() const noexcept {
   return self->hand_time;
 }
 
-char const *touch_game::hand_button() const {
+std::optional<game::control_id> touch_game::hand_push() const {
   auto const &s{*self};
   auto const *const stretch{s.walking_live() ? walking_stretch_at(s.walked) : nullptr};
-  return stretch ? stretch->button : nullptr;
+  return stretch ? stretch->pushed : std::nullopt;
 }
 
 render::framebuffer const *touch_game::captured() {
   /// A frame kept on the GPU that can't be read back is no capture, rather than an older frame
   auto &s{*self};
-  if(s.flight_frame_kept && s.front->in_flight()) return s.renderer->read_kept(s.flight_frame) ? &s.flight_frame : nullptr;
+  if(s.flight_frame_kept && s.front->in_flight()) return s.renderer->read_kept(s.flight_frame) && !s.gpu_dropped() ? &s.flight_frame : nullptr;
   return &s.frame;
 }
 
@@ -1035,6 +1196,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   render::active_frame_timer = s.frame_log.is_open() || s.keys->frame_times_shown ? &s.frame_timer : nullptr;
   if(render::active_frame_timer) s.frame_timer.begin();
   if(s.keys->close_requested) return false;
+  if(std::exchange(s.keyboard, held.keyboard) && !held.keyboard) {
+    // Keys held as their keyboard went are let go of, as no release may come.
+    s.held_keys.reset();
+    s.keys->bound_keys.reset();
+    s.keys->consumed_key_releases.reset();
+  }
   // Keys the launch options press, each once its time has come.
   for(auto const &timed : s.options.presses) {
     if(timed.at <= now - s.started && timed.at > s.pressed_until) {
@@ -1049,7 +1216,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(s.clock_was_flying && !front.in_flight()) s.game->suspend_clock();
   s.clock_was_flying = front.in_flight();
   if(front.quitting()) return false;
-  if(!s.audio_unavailable && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
+  if(!s.audio_unavailable && !s.audio_held && (s.sound_on || front.music() != audio::music_cue::silent) && !s.audio_output) {
     try {
       s.audio_output = std::make_unique<platform::audio_output>([](void *const userdata, std::span<float> const samples) noexcept {
         auto &mix{*static_cast<state::audio_mix *>(userdata)};
@@ -1076,11 +1243,18 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     s.tilt_aloft = true;
     s.aloft_for = 0;
   }
-  // The walking hand's pilot first sits a second in an aircraft on the ground there, its engine idling, to step out of it.
-  if(s.walking_session && s.aboard < 0 && front.in_flight()) {
+  auto sit_on_the_ground{[&s]{
     maths::world_position grounded{s.game->world().start};
     grounded.z = flight::landing_state::aircraft_height;
     s.game->begin_scripted_flight(grounded, {.heading{static_cast<maths::angle>(-8000)}, .pitch{0}, .roll{0}}, 0, 20, false, 7, false);
+  }};
+  if(s.options.parked && !s.parked && front.in_flight()) {
+    if(s.game->player() == game::player_mode::on_foot) sit_on_the_ground();
+    s.parked = true;
+  }
+  // The walking hand's pilot first sits a second in an aircraft on the ground there, its engine idling, to step out of it.
+  if(s.walking_session && s.aboard < 0 && front.in_flight()) {
+    sit_on_the_ground();
     s.aboard = 0;
   } else if(s.walked < 0 && s.aboard >= 1.0 && front.in_flight() && s.game->player() == game::player_mode::in_aircraft) {
     s.game->press(game::action::eject);
@@ -1104,6 +1278,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const flight_started{front.in_flight() && std::exchange(s.flight_started, false)};
   std::optional<tilt_reading> tilt{held.tilt};
   bool const leaving{front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()};
+  if(leaving) s.steering = {};                                                 // This walk has nothing of the last one's.
   if(tilt && (flight_started || leaving || (s.options.tilt_walk && !s.walking_session))) {
     tilt = tilt_reading{.sensitivity{tilt->sensitivity}, .measured{false}};
   } else if(s.options.tilt_wave || s.options.tilt_shaky) {
@@ -1111,6 +1286,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     tilt = s.made_up_tilt(now - s.started, live && s.game->player() == game::player_mode::in_aircraft);
   }
   s.steered = {};
+  view_drag undone{};
+  double drag_shown{0};
+  double tilt_shown{0};
+  double walk_shown{0};
   if(front.in_flight()) {
     // The walking hand holds keys too.
     auto const *const hand{s.walking_live() ? walking_stretch_at(s.walked) : nullptr};
@@ -1129,6 +1308,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     input.stick.roll = static_cast<int16_t>((down(roll_right) - down(roll_left)) * 512);
     input.stick.pitch = static_cast<int16_t>((down(pitch_up) - down(pitch_down)) * 512);
     input.stick.rudder = static_cast<int16_t>((down(rudder_left) - down(rudder_right)) * 512);
+    // A key before a finger, and a finger before the controller's stick.
+    if(input.stick.rudder == 0) input.stick.rudder = static_cast<int16_t>(std::lround(std::clamp(-held.slid_rudder, -1.0, 1.0) * 512.0));
     if(held.controller && input.stick.rudder == 0) input.stick.rudder = static_cast<int16_t>(std::lround(std::clamp(-held.rudder, -1.0f, 1.0f) * 512.0f));
     input.stick.brakes = down(brakes) || held.brakes;
     input.throttle_up = down(throttle_up) || held.throttle_up || now - s.started < s.options.throttle_seconds;
@@ -1201,8 +1382,10 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(afoot) {
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        turned = s.steering.steer(input, game::held_walking_keys(down), walking_by_tilt ? tilt : std::nullopt, held.centres, s.game->pilot(), now, looking_around);
-        if(walking_by_tilt && !s.halted()) s.swivelled += tilt->swivelled;
+        // A tilt that is on but gives no reading is one not measured, which LEVEL knows from none.
+        auto const walks_by{by_controller ? std::nullopt : tilt || !held.tilts ? tilt : tilt_reading{.measured{false}}};
+        turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around, held.drag);
+        if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
       }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;
@@ -1222,12 +1405,27 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       // timing::maximum_frame_time, 0.1 s, which its stretches' second of lead-in allows for, or ten times that while
       // fast-forward is held, which the simulator's runs never do.
       bool const walked_live{s.walked >= 0 && s.walking_live()};
+      // The slider sets the engine outright, before the keys that step it.
+      if(held.throttle && !walking && !s.demonstration_session) s.game->set_throttle(*held.throttle);
       double const simulated{s.game->update_frame(now, input, fast_forwarding)};
+      if(simulated <= 0 && !s.halted()) undone = turned.heeded;
       // A demonstration goes by its recording alone, whatever the hands do.
-      if(afoot) turned = s.demonstration_session ? walking_turned{} : s.steering.took(turned, simulated, s.game->walked_freely());
+      if(afoot) turned = s.steering.took(turned, s.demonstration_session ? 0 : simulated, s.game->walked_freely());
+      s.dragged.right += turned.dragged.right;
+      s.dragged.up += turned.dragged.up;
+      s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;
+      drag_shown = std::abs(turned.dragged.right) + std::abs(turned.dragged.up);
+      tilt_shown = std::abs(turned.by_lean + turned.by_swing) * elapsed;
+      if(afoot && simulated > 0) walk_shown = elapsed;
+      s.on_platform = afoot && can_drop_through(s.game->pilot(), s.on_platform, input.drop_through);
       s.turned_by_key = s.turned_by_key || turned.by_key;
       s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
-      s.swivel_turned += turned.swivel;
+      s.lean_turned += turned.by_lean * elapsed;
+      s.swing_turned += turned.by_swing * elapsed;
+      if(afoot && s.session_log) {
+        auto const line{s.turn_notes.frame(now, turned.by_tilt ? turned.by_lean + turned.by_swing : 0, s.steered.walking.value_or(tilt_reading{}))};
+        if(line) s.session_log->write("turn", *line);
+      }
       if(walked_live) {
         s.walked += simulated;
         s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.
@@ -1256,10 +1454,18 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
                                std::bit_cast<int16_t>(attitude.pitch) * 360.0 / 65'536.0,
                                std::bit_cast<int16_t>(attitude.roll) * 360.0 / 65'536.0) << std::flush;
     }
+    if(!walking && !s.demonstration_session && !s.halted() && !s.game->in_builder()) {
+      if(std::abs(input.stick.rudder) > std::abs(s.rudder_given)) s.rudder_given = input.stick.rudder;
+      s.brakes_given = s.brakes_given || input.stick.brakes;
+    }
     s.observer = s.game->camera();
   }
   // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
-  if(!front.in_flight() || !s.on_foot()) s.forget_turns();
+  if(!front.in_flight() || !s.on_foot()) {
+    s.forget_turns();
+    s.turn_notes = {};
+  }
+  if(!front.in_flight() || s.on_foot()) s.forget_slides();
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
   auto audio_frame{audio::observe(*s.game)};
@@ -1270,13 +1476,13 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.scripted) return false;                                               // Scenes never write into a named pilot's campaign.
     s.finish_sortie(input);
   }
-  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position));
+  if(front.in_flight() && s.game->take_tower()) front.show_intelligence(s.game->world(), world::nearest_airfield(s.game->world(), s.game->camera().position), s.game->player() == game::player_mode::in_aircraft);
   if(front.in_flight()) {
     if(auto const notice{s.game->take_radio()}) {
       // The message shows over the last frame, which the processor needs: read back, if it stayed on the GPU.
-      if(s.flight_frame_valid && s.flight_frame_kept) s.flight_frame_valid = s.renderer->read_kept(s.flight_frame);
+      if(s.flight_frame_valid && s.flight_frame_kept) s.flight_frame_valid = s.renderer->read_kept(s.flight_frame) && !s.gpu_dropped();
       s.flight_frame_kept = false;
-      if(!s.flight_frame_valid) s.draw_flight(input, true);
+      if(!s.flight_frame_valid && !s.draw_flight(input, true)) s.draw_on_processor(input, true);
       front.show_radio(*notice, s.flight_frame);
     }
   }
@@ -1285,9 +1491,16 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
   bool const boarded{s.player_before == game::player_mode::on_foot && in_aircraft};
   s.player_before = s.game->player();
+  front.set_walking(s.on_foot());
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();
+  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, as what follows: the tilt and the hint go by it.
+  shown.pages = front.in_flight() && !s.keys->scripted && !s.game->in_builder() && !s.game->in_map();
+  shown.walked = walk_shown;
+  shown.dragged = drag_shown;
+  shown.undone = undone;
+  shown.tilted = tilt_shown;
   shown.flight_started = flight_started;
   shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;
@@ -1298,21 +1511,31 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     if(s.clock_was_flying) s.game->suspend_clock();
     s.clock_was_flying = false;
     front.set_joystick_found(held.controller || tilt.has_value());
+    front.set_keyboard_found(held.keyboard);
     front.render(s.frame);
     shown.pixels = &s.frame;
     shown.size = {s.frame.width, s.frame.height};
     shown.fills = front.fills_screen();
     shown.places = front.page_size();
     shown.naming = front.editing_name();
-    shown.back = front.goes_back();
+    shown.picture = front.shows_picture();
+    shown.report = front.current_page() == game::interface_page::sortie_summary;
+    shown.message = shown.radio ? front.current_part() : front.current_page() == game::interface_page::outcome ? shown_frame::outcome : 0;
+    shown.back = shown.picture ? front.skips() : front.goes_back();
     shown.settings = front.current_page() == game::interface_page::menu;
-    shown.menu_text = shown.naming || front.asking_number() || front.current_page() == game::interface_page::briefing;
+    shown.asks_typing = front.take_typing();
+    shown.menu_text = shown.naming || front.asking_number() || (front.current_page() == game::interface_page::briefing && !shown.fills);
     s.frame_timer.cancel();
     s.observe(now, held);
     return true;
   }
   render::mark_frame(render::frame_part::other);
-  s.draw_flight(input, s.game->is_paused());
+  if(!s.draw_flight(input, s.game->is_paused())) {
+    s.frame_timer.cancel();
+    shown.dropped = true;
+    s.observe(now, held);
+    return true;
+  }
   render::mark_frame(render::frame_part::copy);
   // A frame finished on the GPU is shown from there, with the readout drawn beside it and put over it.
   bool const from_gpu{s.flight_frame_kept && s.gpu_renderer && s.gpu_renderer->finished_texture() != nullptr};

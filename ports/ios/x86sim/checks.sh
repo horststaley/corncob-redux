@@ -398,9 +398,9 @@ runs() {
   check "inside: each part is made once, by its role's simulator" "$(sort "$made/runs")" is "duo on device-a64-run-duo, iPhone Duo
 ipad on device-a64-run-ipad, iPad Pro 11-inch (M5) (16GB)
 iphone on device-a64-run-flights, iPhone 18 Pro: flights shaky
-iphone on device-a64-run-hands, iPhone 18 Pro: walking landing session
-iphone on device-a64-run-menus, iPhone 18 Pro: menus crash controls
-iphone on device-a64-run-sending, iPhone 18 Pro: home sending
+iphone on device-a64-run-hands, iPhone 18 Pro: walking landing session pages
+iphone on device-a64-run-menus, iPhone 18 Pro: menus slides crash controls
+iphone on device-a64-run-sending, iPhone 18 Pro: home missions records sending
 small on device-a64-run-small, iPhone 17e"
   check "inside: the timed flights are alone" "$(head -n 2 "$made/order" | tr '\n' ' ')" is "begun flights ended flights "
   check "inside: how busy the machine's other work was meanwhile is in the results" "$(grep '^flights: ' "$made/work/out/results.txt")" has " s, beside other work on 5.0 of the machine's 24 processors"

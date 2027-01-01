@@ -1,5 +1,6 @@
 #include "metal/metal_support.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 
 #if !__has_feature(objc_arc)
@@ -11,6 +12,10 @@ namespace corncob::metal {
 std::string describe(NSError *const error) {
   if(!error) return "no reason given";
   return error.localizedDescription ? std::string{error.localizedDescription.UTF8String} : std::string{"no reason given"};
+}
+
+std::string failed(std::string const &step, NSError *const error) {
+  return "the Metal renderer failed " + step + (error ? ", error " + std::to_string(error.code) : std::string{}) + ": " + describe(error);
 }
 
 id<MTLCommandBuffer> command_buffer(id<MTLCommandQueue> const queue) {
@@ -54,20 +59,47 @@ id<MTLTexture> make_texture(id<MTLDevice> const device, MTLPixelFormat const for
   return texture;
 }
 
-upload_arena::upload_arena(id<MTLDevice> const device) : device{device}, free{dispatch_semaphore_create(count)} {}
+bool wait_for_chip(dispatch_semaphore_t const signalled, chip_watch *const watch, char const *const wait) {
+  // Without a watch, as in the capture tool, which has no game to hold up, a slow Mac may take as long as it needs.
+  if(!watch) return dispatch_semaphore_wait(signalled, DISPATCH_TIME_FOREVER) == 0;
+  if(dispatch_semaphore_wait(signalled, DISPATCH_TIME_NOW) == 0) return true;
+  double const allowed{watch->allowance()};
+  if(allowed <= 0) return false;
+  auto const began{std::chrono::steady_clock::now()};
+  if(dispatch_semaphore_wait(signalled, dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(allowed * NSEC_PER_SEC))) == 0) return true;
+  auto const now{std::chrono::steady_clock::now()};
+  watch->ran_out(wait, std::chrono::duration<double>(now - began).count(), std::chrono::duration<double>(now.time_since_epoch()).count());
+  return false;
+}
+
+bool commit_and_wait(id<MTLCommandBuffer> const commands, chip_watch *const watch, char const *const wait) {
+  // The handler keeps the semaphore, so one that comes after the wait ran out still has it to signal.
+  dispatch_semaphore_t const completed{dispatch_semaphore_create(0)};
+  std::shared_ptr<chip_watch::counter> const count{watch ? watch->expect() : nullptr};
+  [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+    if(count) ++*count;
+    dispatch_semaphore_signal(completed);
+  }];
+  [commands commit];
+  return wait_for_chip(completed, watch, wait);
+}
+
+upload_arena::upload_arena(id<MTLDevice> const device, chip_watch *const watch) : device{device}, watch{watch}, free{dispatch_semaphore_create(count)} {}
 
 upload_arena::~upload_arena() {
-  // Each buffer's frame done with before the semaphore goes, as it must be at least as full as when made.
+  // Each buffer's frame done with before the semaphore goes, as it must be at least as full as when made. No limit is
+  // needed: the renderer lets its arena go only once the chip has completed all it was given.
   for(unsigned int i{0}; i != count; ++i) dispatch_semaphore_wait(free, DISPATCH_TIME_FOREVER);
   for(unsigned int i{0}; i != count; ++i) dispatch_semaphore_signal(free);
 }
 
-void upload_arena::begin() {
+bool upload_arena::begin() {
   if(open) throw std::logic_error{"a frame's uploads begun twice"};
-  dispatch_semaphore_wait(free, DISPATCH_TIME_FOREVER);
+  if(!wait_for_chip(free, watch, "buffers")) return false;
   current = (current + 1) % count;
   used = 0;
   open = true;
+  return true;
 }
 
 std::pair<id<MTLBuffer>, NSUInteger> upload_arena::put(void const *const bytes, std::size_t const size) {
@@ -94,7 +126,9 @@ void upload_arena::end(id<MTLCommandBuffer> const commands) {
   if(!open) return;
   open = false;
   dispatch_semaphore_t const signalled{free};
+  std::shared_ptr<chip_watch::counter> const count{watch ? watch->expect() : nullptr};
   [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+    if(count) ++*count;
     dispatch_semaphore_signal(signalled);
   }];
 }
@@ -105,7 +139,7 @@ void failure_note::watch(id<MTLCommandBuffer> const commands, char const *const 
   [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
     if(done.status != MTLCommandBufferStatusError) return;
     std::scoped_lock const held{note->lock};
-    if(note->reason.empty()) note->reason = "the Metal renderer failed " + what + ": " + describe(done.error);
+    if(note->reason.empty()) note->reason = failed(what, done.error);
   }];
 }
 

@@ -9,7 +9,20 @@ namespace corncob::resources {
 
 radio_message read_radio_message(radio_notice const notice) {
   /// Decode original BLACKBOX records directly, preserving their byte-column boxes, BIOS cursor positions and complete text
-  std::array<unsigned int, std::to_underlying(radio_notice::count)> constexpr addresses{
+  if(notice == radio_notice::saucers_awake) {
+    // laid out as the original's news of an objective is
+    return {
+      .border{.left{72}, .top{48}, .width{480}, .height{108}},
+      .background{.left{80}, .top{54}, .width{464}, .height{96}},
+      .lines{
+        {11, 5, "                The saucers are awake!"},
+        {11, 7, "  You hit one, so none of them is dozing now. They fly,"},
+        {11, 8, "  and send homing KLAs after you. Shoot down every one"},
+        {11, 9, "  that is left, and the presents are safe."},
+      },
+    };
+  }
+  std::array<unsigned int, std::to_underlying(radio_notice::saucers_awake)> constexpr addresses{
     0x0f83, 0x0fdc, 0x102f, 0x1127, 0x1249, 0x129f, 0x12ed, 0x14ae, 0x15f8, 0x174d, 0x189d,
   };
   auto const source{engine_data_asset()};

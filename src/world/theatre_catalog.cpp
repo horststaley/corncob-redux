@@ -129,6 +129,10 @@ std::span<uint8_t const> theatre_briefing(std::string_view const name) {
   if(name == "wasteland") return resources::wasteland_briefing_asset();
   return resources::white_sands_briefing_asset();
 }
+saucer_posts saucers_of(std::string_view const name) noexcept {
+  /// The mall's doze over its car parks, so that it can be explored in peace; every other world keeps the original's
+  return name == "other_worlds/snowmall" ? saucer_posts::asleep : saucer_posts::none;
+}
 theatre load_theatre(std::string_view const name) {
   /// The same checked decoder accepts both original CCT XOR records and the expansion's plain DEF records.
   auto const &definition{find_theatre(name)};
@@ -172,6 +176,7 @@ theatre load_theatre(std::string_view const name) {
     }
     result.models = models;
     result.forcefields = fork->forcefields;
+    result.set_saucers(saucers_of(name));
   }
   return result;
 }

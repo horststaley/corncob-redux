@@ -1,16 +1,18 @@
 # The steps of simulator-run.sh that a slow simulator can stall, each with a time of its own: making a device ready, a
 # step of which is tried again if it isn't answered; a run of the app, from its launch to its end, and its screenshot; a
 # check the simulator doesn't answer in time, asked again, with longer, before it counts as unanswered; and a simulator
-# that never ends the app, rebooted. A run lost to a slow launch, screenshot or simulator is taken again, as is a shaky
-# hand's flight that a pause kept from being measured. Steps that took long are kept for slow_steps, which lists them.
-# Sourced by simulator-run.sh, by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on a simctl that
-# stalls.
+# that never ends the app, rebooted, its hinge put back. A run lost to a slow launch, screenshot or simulator is taken
+# again, as is a shaky hand's flight that a pause kept from being measured. Steps that took long are kept for slow_steps,
+# which lists them. Sourced by simulator-run.sh, by simulator-send.sh, and by simulator-steps-checks.sh, which tries them on
+# a simctl that stalls.
 #
 # They use simulator-run.sh's app, device, bundle, documents, out, display, crashing and failed.
 
 tries=(30 60 120)                                                     # The seconds each try at a check is given.
 launch_limit=240                                                      # The seconds a launch may take to begin the app.
 first_frame_limit=60                                                  # The seconds more for an app begun by then to show itself.
+tap_waits=(3 20 60)                                                   # The seconds from a page's showing to a tap on it, from a tap
+                                                                      # that did nothing to the next, and a page has to show.
 linger_limit=30                                                       # The seconds a launch may go on once its app has ended.
 launched=                                                             # The run's simctl launch, ending with the app.
 ran=                                                                  # The seconds the run took, from its launch to its end.
@@ -19,6 +21,8 @@ late=0                                                                # 1 if the
 lost_to=                                                              # What it was lost to: the slow step, and its time, or the pause.
 slow=                                                                 # The slow steps, a line each.
 rebooted=                                                             # The UDIDs of stuck simulators a reboot was tried on.
+hinged=                                                               # The degrees hinge last put the device's hinge at, if it has.
+unhinged=0                                                            # 1 once a reboot's hinge couldn't be put back, until it moves again.
 out_of_time=0                                                         # 1 once a run failed for want of time for lost takes.
 takes=3                                                               # The times a run may be taken.
 lost_left=1200                                                        # The seconds that takes lost, and taken again, may still cost.
@@ -62,6 +66,8 @@ ready() {
 # Boots the device with this UDID, called NAME, if it is not already, and installs the app on it.
 use() {
   device=$1
+  hinged=
+  unhinged=0
   within 600 xcrun simctl boot "$device" 2> /dev/null
   (( $? != 142 )) || echo "::warning::Booting $2: simctl boot had not answered in 600 s"
   ready "Booting $2" 600 xcrun simctl bootstatus "$device" -b > /dev/null || return 1
@@ -71,6 +77,15 @@ use() {
   mkdir -p "$documents" || { echo "::error::The app's folder on $2 could not be made"; return 1; }
   # Sessions left by an earlier install are no run's here.
   rm -rf "$documents/telemetry"
+}
+
+# The iPhone Duo's hinge swept to DEGREES by devicehubctl, within two minutes, or two more if a slow simulator doesn't do it,
+# and three seconds for the other screen to come on.
+hinge() {
+  within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || within 120 "$DEVICEHUBCTL" "$device" hinge "$1" || return 1
+  hinged=$1
+  unhinged=0
+  sleep 3
 }
 
 # Whether the app is running on the device, for the run NAME: 1 if its launch has ended, or the simulator's launchd
@@ -132,7 +147,8 @@ kill_app() {
 # timed out. A simulator that doesn't end it, each try given longer than the last, is stuck: its launch is stopped, and it
 # is rebooted, once, each step of that timed; a simulator stuck again after that, or one that doesn't shut down or boot
 # again, fails, and its run isn't taken again. The app, and what it has kept, such as the run's session, stay on the
-# simulator through the reboot.
+# simulator through the reboot. An iPhone Duo comes up folded, so its hinge is put back where the runs under way have it.
+# Where that can't be done, it fails, here alone: unhinged says so, and take begins no more of those runs.
 end_app() {
   local name=$1 unbegun=${2:-0} asked=$SECONDS seconds began status spent timed_out=0
   kill -0 "$launched" 2> /dev/null && { (( unbegun )) || app_runs; } || return 1
@@ -185,6 +201,17 @@ end_app() {
     slow+="$name: the simulator stuck, and not booted again"$'\n'
   else
     slow+="$name: the simulator rebooted as stuck, in $(( SECONDS - began )) s"$'\n'
+    [[ -n $hinged ]] || return 0
+    began=$SECONDS
+    if hinge "$hinged"; then
+      echo "$name: the rebooted simulator's hinge put back at $hinged degrees in $(( SECONDS - began )) s"
+      took "$name: the hinge put back after the reboot" $(( SECONDS - began )) 10
+    else
+      echo "::error::The simulator stuck on $name was rebooted, but its hinge could not be put back at $hinged degrees, in two tries of 120 s, so the rest of the runs at that angle are not made"
+      unhinged=1
+      failed=1
+      late=0
+    fi
   fi
   return 0
 }
@@ -292,6 +319,31 @@ def place(x, y):
             (top + (down - top - bottom) * y) / down)
 print(" ".join(f"{part:.4f}" for at in ((160, 0.85), (160, 0.85), (160, 0.4)) for part in place(*at)))
 '
+# Where a finger works flight's controls, x and y of each as those of menu_places are, from the line the app logs of them: a
+# drag of the rudder to the right, from its middle; a touch of the guns; a pull of the throttle down past idle, onto the
+# brakes, from halfway up its track, as it may be dragged from anywhere on it; and a drag of it up six tenths of its way.
+flight_places='
+import re, sys
+number = r"([\d.]+)"
+place = " ".join([number] * 4)
+across, down, *controls = map(float, re.match(rf"flight controls: of {number}x{number} points, throttle {place}, idle at {number}, full {number} above, "
+                                              rf"rudder {place}, guns {place}", sys.argv[1]).groups())
+left, _, width, _, idle, travel, rudder_left, rudder_top, rudder_width, rudder_height, guns_left, guns_top, guns, _ = controls
+thumb = left + width / 2
+middle = rudder_top + rudder_height / 2
+places = [(rudder_left + rudder_width / 2, middle), (rudder_left + rudder_width * 0.85, middle), (guns_left + guns / 2, guns_top + guns / 2),
+          (thumb, idle - travel / 2), (thumb, idle - travel / 2 + 70), (thumb, idle), (thumb, idle - travel * 0.6)]
+print(" ".join(f"{x / across:.4f} {y / down:.4f}" for x, y in places))
+'
+# Where the app says something to tap is, x and y of its middle as those of menu_places are: the line it logs of all there is
+# to tap, with --tell-taps, and the name in it. The program fails if that page has no such thing.
+tapped_place='
+import re, sys
+line, name = sys.argv[1:]
+across, down = map(float, re.match(r"to tap: on \w+ of (\d+)x(\d+) points", line).groups())
+places = {named: (float(x) / across, float(y) / down) for named, x, y in (each.rsplit(" ", 2) for each in line.split("; ")[1:])}
+print("{:.4f} {:.4f}".format(*places[name]) if name in places else sys.exit(1))
+'
 # Such places as devicehubctl is to be given them, to touch them on an iPhone that it has not turned itself: LINE, the
 # screenshot, WIDTH by HEIGHT, and x and y of each. The glass is touched as the iPhone stands in portrait. Held landscape
 # right, as the app says, its left edge is at the bottom, and held landscape left at the top. devicehubctl passes on the
@@ -312,6 +364,74 @@ for x, y in zip(places[::2], places[1::2]):
 # another of its threads says.
 up() {
   grep -q 'presented: ' "$1" 2> /dev/null
+}
+
+# The screenshot that a finger goes by, kept as $name.png as the simulator saved it, not turned; its size as width and height;
+# and as screen, what the app logs of its own.
+look() {
+  within 60 xcrun simctl io "$device" screenshot "$out/$name.png" > /dev/null 2>&1
+  read -r width height < <(sips -g pixelWidth -g pixelHeight "$out/$name.png" | awk '/pixelWidth/ {w = $2} /pixelHeight/ {h = $2} END {print w, h}')
+  screen=$(grep '^screen: ' "$log" | tail -n 1)
+}
+
+# Whether the app whose log is LOG says last that it shows PAGE with TARGET to tap, or PAGE alone where TARGET is empty.
+shows() {
+  local line
+  line=$(grep '^to tap: ' "$1" 2> /dev/null | tail -n 1)
+  [[ $line == "to tap: on $2 of "* ]] && { [[ -z $3 ]] || python3 -I -c "$tapped_place" "$line" "$3" > /dev/null; }
+}
+
+# A finger on the screen of the run NAME that goes from page to page: each STEP is PAGE:TARGET, the page to wait for, as the
+# app names it with --tell-taps, and what to tap on it, or PAGE: for one only to be reached. A radio message that comes
+# meanwhile is gone on from. Each has a minute to show. A tap that a slow simulator held for too long, or lost, leaves its
+# page as it was: it is made again, twice at most, and said here. What it leaves is as finger's.
+finger_through() {
+  local name=$1 log=$out/$1.log screen width height step before='' again=0 waited
+  shift
+  until up "$log" && grep -q '^to tap: ' "$log"; do
+    [[ -f $out/$name.over ]] && return
+    sleep 1
+  done
+  look
+  echo "$name: the screenshot is ${width}x$height, the app $(grep -o 'landscape [a-z]*' <<< "$screen"): $*"
+  while (( $# )); do
+    step=$1 waited=0
+    until shows "$log" "${step%%:*}" "${step#*:}"; do
+      [[ -f $out/$name.over ]] && return
+      if shows "$log" radio NEXT; then
+        tap radio:NEXT || return
+      elif (( waited >= tap_waits[1] )) && [[ -n $before ]] && (( again < 2 )) && shows "$log" "${before%%:*}" "${before#*:}"; then
+        echo "::warning::$name: the tap on $before did nothing, and is made again"
+        (( again += 1 ))
+        waited=0
+        tap "$before" || return
+      elif (( waited >= tap_waits[2] )); then
+        echo "::warning::$name: $step didn't show in ${tap_waits[2]} s: the app last had $(grep '^to tap: ' "$log" | tail -n 1)"
+        return
+      fi
+      sleep 1
+      (( waited += 1 ))
+    done
+    if [[ -n ${step#*:} ]]; then
+      tap "$step" || return
+    fi
+    before=$step again=0
+    shift
+  done
+  [[ -f $out/$name.over ]] || touch "$out/$name.touched"
+}
+
+# Taps what the step PAGE:TARGET names, where the app of finger_through says it is, once the page has shown for longer than
+# the second in which it may take a tap for one meant for the page before.
+tap() {
+  local place
+  sleep "${tap_waits[0]}"
+  [[ -f $out/$name.over ]] && return 1
+  # shellcheck disable=SC2046
+  place=$(python3 -I -c "$touch_places" "$screen" "$width" "$height" $(python3 -I -c "$tapped_place" "$(grep '^to tap: ' "$log" | tail -n 1)" "${1#*:}")) ||
+    { echo "::warning::$name: no telling where to tap $1: the screenshot is ${width:-?}x${height:-?}, and the app says '$screen'"; return 1; }
+  # shellcheck disable=SC2086
+  within 60 "$DEVICEHUBCTL" "$device" touch $place || { echo "::warning::$name: devicehubctl could not tap $1"; return 1; }
 }
 
 # Whether the app whose log is LOG has begun, though it may have ended since: what comes after is its own doing. Its
@@ -522,9 +642,15 @@ take_once() {
 # there is time left for that, which each lost take and each one after it spends, so that they take a bounded time of the
 # job's. The last can go past it, by a take. Once a run has failed for want of that time, no more are begun. Each time is
 # a warning, a slow step, and keeps a log, screenshot error and session of its own; a run whose takes or time have run
-# out, or whose take's files can't be kept, fails.
+# out, or whose take's files can't be kept, fails. None is begun while the hinge isn't where it was to be, which end_app
+# has failed.
 take() {
   local name=$1 time=1 began=$SECONDS
+  if (( unhinged )); then
+    ran=
+    echo "$name is not run: the hinge could not be put back at $hinged degrees"
+    return
+  fi
   if (( out_of_time )); then
     ran=
     echo "::error::$name is not run: lost takes have used up their time"

@@ -1,10 +1,9 @@
 #include "metal_presenter.h"
-#include <algorithm>
-#include <cmath>
 #include <iostream>
 #include <stdexcept>
 #include "graphics/full_colour.h"
 #include "metal/metal_support.h"
+#include "phone_app.h"
 #include "render/frame_timing.h"
 
 namespace corncob::ios {
@@ -19,20 +18,11 @@ struct present_uniforms {
 
 } // anonymous namespace
 
-CGRect frame_placement(CGRect const area, render::video_size const size, bool const fills) {
-  /// The frame is at most 1920 across, which a whole-number scale would leave small on wider screens
-  if(size.width == 0 || size.height == 0) return CGRectNull;
-  if(fills) return area;
-  double const scale{std::min(area.size.width / size.width, area.size.height / size.height)};
-  double const width{size.width * scale};
-  double const height{size.height * scale};
-  return CGRectMake(area.origin.x + std::floor((area.size.width - width) / 2), area.origin.y + std::floor((area.size.height - height) / 2), width, height);
-}
-
-metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer) :
+metal_presenter::metal_presenter(id<MTLDevice> const device, id<MTLCommandQueue> const queue, CAMetalLayer *const layer, metal::chip_watch *const watch) :
   device{device},
   queue{queue},
   layer{layer},
+  watch{watch},
   in_flight{dispatch_semaphore_create(3)} {
   layer.device = device;
   layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
@@ -79,10 +69,11 @@ id<MTLTexture> metal_presenter::upload(std::array<id<MTLTexture>, 3> &textures, 
 }
 
 bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTexture> const texture, render::video_size const texture_size,
-                              render::framebuffer const *const readout, CGRect const area, bool const fills) {
+                              render::framebuffer const *const readout, frame_area const &area, bool const fills) {
   @autoreleasepool {
-    // The textures written now were last shown three frames ago, which the GPU must be done with.
-    dispatch_semaphore_wait(in_flight, DISPATCH_TIME_FOREVER);
+    // The textures written now were last shown three frames ago, which the GPU must be done with: if it isn't in time, they
+    // are left alone and the frame is dropped.
+    if(!metal::wait_for_chip(in_flight, watch, "screen")) return false;
     // The wait for the GPU counts as the swap, which on the desktop waits for it.
     render::mark_frame(render::frame_part::swap);
     id<MTLTexture> shown{texture};
@@ -103,9 +94,17 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
     }
     next = (next + 1) % static_cast<unsigned int>(uploads.size());
     dispatch_semaphore_t const signalled{in_flight};
-    [commands addCompletedHandler:^(id<MTLCommandBuffer>) {
+    std::shared_ptr<metal::chip_watch::counter> const count{watch->expect()};
+    std::shared_ptr<metal::chip_watch::counter> const lost{watch->lost_pictures()};
+    // Whether the commands hold a picture: without one, as when there is no drawable, their end tells of none shown.
+    __block bool pictured{false};
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
+      if(done.status == MTLCommandBufferStatusError) ++*lost;
+      else if(pictured) *lost = 0;
+      ++*count;
       dispatch_semaphore_signal(signalled);
     }];
+    // Waits for one, but for a second at most, as a layer does unless told otherwise (allowsNextDrawableTimeout).
     id<CAMetalDrawable> const drawable{[layer nextDrawable]};
     bool const presenting{drawable && shown && size.width != 0 && size.height != 0};
     if(presenting) {
@@ -122,10 +121,10 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
         [commands commit];
         return false;
       }
-      CGRect const placed{frame_placement(area, size, fills)};
-      double const scale{placed.size.width / size.width};
+      auto const placed{*place_frame(area, size, fills)};
+      double const scale{placed.width / size.width};
       present_uniforms uniforms{
-        .rectangle{static_cast<float>(placed.origin.x), static_cast<float>(placed.origin.y), static_cast<float>(placed.size.width), static_cast<float>(placed.size.height)},
+        .rectangle{static_cast<float>(placed.left), static_cast<float>(placed.top), static_cast<float>(placed.width), static_cast<float>(placed.height)},
         .drawable{static_cast<float>(drawable.texture.width), static_cast<float>(drawable.texture.height), 0, 0},
       };
       [encoder setVertexBytes:&uniforms length:sizeof(uniforms) atIndex:0];
@@ -144,10 +143,11 @@ bool metal_presenter::present(render::framebuffer const *const pixels, id<MTLTex
       }
       [encoder endEncoding];
       [commands presentDrawable:drawable];
+      pictured = true;
     }
     [commands commit];
     render::mark_frame(render::frame_part::swap);
-    return presenting;
+    return presenting && !watch->losing();
   }
 }
 

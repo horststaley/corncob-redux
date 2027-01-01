@@ -14,7 +14,14 @@ if(NOT receiver STREQUAL "" AND (NOT receiver MATCHES "^https://[A-Za-z0-9-]+([.
 endif()
 
 add_executable(corncob_ios MACOSX_BUNDLE
+  include/port_renderer.h
   src/app.mm
+  src/controller.cpp
+  src/controller.h
+  src/flight_controls.cpp
+  src/flight_controls.h
+  src/flight_views.h
+  src/flight_views.mm
   src/hid_keys.cpp
   src/hid_keys.h
   src/launch_options.cpp
@@ -27,6 +34,13 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/metal_presenter.mm
   src/outbox.cpp
   src/outbox.h
+  src/pad.cpp
+  src/pad.h
+  src/pad_words.cpp
+  src/pad_words.h
+  src/phone_app.cpp
+  src/phone_app.h
+  src/round_buttons.h
   src/screen_turn.cpp
   src/screen_turn.h
   src/session_sender.h
@@ -43,13 +57,15 @@ add_executable(corncob_ios MACOSX_BUNDLE
   src/touch_pad.mm
   src/walking_tilt.cpp
   src/walking_tilt.h
+  src/weapon_outline.cpp
+  src/weapon_outline.h
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.cpp"
   "${PROJECT_SOURCE_DIR}/src/platform/audio_output.h"
 )
 configure_first_party(corncob_ios)
-# The tilt's mapping rounds as its spec assumes: no fused multiply-adds.
-set_source_files_properties(src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
-target_include_directories(corncob_ios PRIVATE src)
+# The tilt's mapping and the flight controls round as their spec assumes: no fused multiply-adds.
+set_source_files_properties(src/tilt.c src/flight_controls.cpp src/pad.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+target_include_directories(corncob_ios PRIVATE include src)
 target_compile_options(corncob_ios PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
 target_link_libraries(corncob_ios PRIVATE
   corncob_core

@@ -548,8 +548,11 @@ auto main(int const argc, char const *const argv[])->int {
   glfwSetWindowUserPointer(window.get(), &state);
   glfwSetKeyCallback(window.get(), [](GLFWwindow *const window, int const key, int const /*scancode*/, int const action, int const modifiers){
     // media keys can be unknown; -1 is also our unassigned-binding sentinel
-    if(key == GLFW_KEY_UNKNOWN) return;
     auto &state{*static_cast<window_state*>(glfwGetWindowUserPointer(window))};
+    if(key == GLFW_KEY_UNKNOWN) {
+      state.pressed_key = corncob::platform::key::unbound;                     // It may type a letter all the same.
+      return;
+    }
     act(window, state, [&]{corncob::game::handle_key(state, key, static_cast<corncob::platform::key_action>(action), modifiers);});
     if(state.close_requested) glfwSetWindowShouldClose(window, GLFW_TRUE);
   });
@@ -568,7 +571,7 @@ auto main(int const argc, char const *const argv[])->int {
       if(action == GLFW_PRESS) {
         state.menu.press(place, glfwGetTime());
       } else {
-        state.menu.release(place);
+        state.menu.release(place, glfwGetTime());
       }
       return;
     }
@@ -609,7 +612,7 @@ auto main(int const argc, char const *const argv[])->int {
       state.look_x = state.look_y = 0;
       state.mouse_primed = state.mouse_captured = false;
       glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu();
+      if(state.front.in_flight() && !state.changing_window_mode && !state.scripted) state.front.show_menu(&state.game->world(), state.game->results());
     }
   });
   glfwSetCharCallback(window.get(), [](GLFWwindow *const window, unsigned int const codepoint){
@@ -621,7 +624,7 @@ auto main(int const argc, char const *const argv[])->int {
         if(glfwGetKey(window, key) == GLFW_PRESS) return;
       }
     }
-    state.front.character(codepoint);
+    corncob::game::handle_letter(state, codepoint, state.pressed_key);
   });
   corncob::resources::collection expansion_assets{corncob::resources::other_worlds_asset(), &interface_assets};
   corncob::audio::effects sound{campaign->current_campaign() == corncob::world::campaign_id::earth ? interface_assets : expansion_assets};
@@ -1059,7 +1062,7 @@ auto main(int const argc, char const *const argv[])->int {
         front.begin_ending(renderer->indexed_frame(), renderer->colours());
       }
     }
-    if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position));
+    if(front.in_flight() && !inspect && game->take_tower()) front.show_intelligence(game->world(), corncob::world::nearest_airfield(game->world(), game->camera().position), game->player() == corncob::game::player_mode::in_aircraft);
     if(front.in_flight() && !inspect) {
       if(auto const notice{game->take_radio()}) {
         // The message shows over the last frame, which the processor needs: read back, if it stayed on the card.
