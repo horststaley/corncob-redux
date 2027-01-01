@@ -43,6 +43,8 @@ words = sys.argv[3:]
 line = " ".join(words)
 up = (state / "up").exists()
 log, session, front = state / "log", state / "session", state / "front"
+# How often the record is read before it tells of a picture, where the first ones are slow.
+SLOW = 3
 
 def screen():
     """The game as it looks on a phone: few colours, the ground rising each time, buttons at each side, and the guns' red one. Or Android's Settings."""
@@ -61,6 +63,13 @@ def screen():
     if how not in ("draws black", "draws one colour"):
         horizon = 500 - (0 if how == "stands still" else 20 * (taken % 8))
         draw.rectangle((0, horizon, 2400, 1080), (235, 247, 207))
+    read = len((state / "read").read_text()) if (state / "read").exists() else 0
+    if how == "shows a menu in flight" or how == "is slow with its first pictures" and read < SLOW:
+        # The paused menu, in its own blues.
+        draw.rectangle((0, 0, 2400, 1080), (0, 0, 170))
+        draw.rectangle((270, 120, 2220, 436), (0, 0, 85), "white", 3)
+        draw.rectangle((270, 460, 1232, 740), None, (85, 85, 255), 3)
+        draw.text((430, 200), "Resume", (255, 255, 85), font_size=80)
     if how == "draws no sky or ground":
         # Clouds alone, as an emulator's GPU once drew it.
         draw.rectangle((0, 0, 2400, 1080), "black")
@@ -199,7 +208,7 @@ elif "am start" in line:
                           "0.920 flight speed=100 alt=50 heading=180 pitch=0.0 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0\\n"
                           + ("" if how == "never lands" else down)
                           + ("8.200 event name=liftoff speed=50\\n8.300 event name=touchdown speed=50\\n" if how == "bounces as it lands" else "")
-                          + ("8.400 context scene=white_sands:dead:cockpit:cpu page=none player=dead remote=0\\n" if how == "dies as it lands" else ""))
+                          + ("8.400 context scene=white_sands:dead:cockpit:cpu page=none player=dead remote=0\\n9.000 frames n=60 scene=white_sands:dead:cockpit:cpu\\n" if how == "dies as it lands" else ""))
             if "--simulate-tilt=walk" in line:
                 gone = {"walks the wrong way": 3, "walks but part of the way": 18}.get(how)
                 into.write("".join("walking hand, stretch %d: turned: %s\\n" % (at, "NOT as meant" if at == gone else "as meant") for at in range(1, 19) if gone != 18 or at < 9))
@@ -223,7 +232,9 @@ elif " ls /data/media" in line:
         sys.exit("error: device offline")
     print("session-20261228-000000.log" if session.exists() and session.read_text() else "")
 elif " cat /data/media" in line:
-    print(session.read_text(), end="")
+    (state / "read").open("a").write("x")
+    untold = how == "never tells of a picture" or how == "is slow with its first pictures" and len((state / "read").read_text()) < SLOW
+    print("".join(each for each in session.read_text().splitlines(True) if not (untold and " frames n=" in each)), end="")
 elif "screencap" in line:
     screen().save(sys.stdout.buffer, "PNG", compress_level=1)
 elif "pidof" in line:
@@ -254,6 +265,9 @@ CASES = (
     ("draws black", 1, "the app says that it draws, but its picture is black"),
     ("draws one colour", 1, "its picture is all one colour"),
     ("draws no sky or ground", 1, "not so: flight shows White Sands' sky and ground, not 0% of them"),
+    ("shows a menu in flight", 1, "not so: flight shows White Sands' sky and ground, not 0% of them"),
+    ("is slow with its first pictures", 0, "every part passed"),
+    ("never tells of a picture", 1, "not so: the record tells of three pictures of what the game shows in flight"),
     ("draws a speckled patch", 1, "has no speckled patch that stays"),
     ("draws a speckled patch once", 0, "a speckled patch showed in flight"),
     ("stands still", 1, "its picture stands still"),

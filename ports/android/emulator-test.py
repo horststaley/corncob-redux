@@ -84,9 +84,9 @@ def fault(picture):
 
 
 def outdoors(picture):
-    """How much of a picture is White Sands' blue sky, or its pale ground, in every look; clouds, neither yellow nor so blue, are none of it."""
+    """How much of a picture is White Sands' blue sky, or its pale ground, in every look; clouds, neither yellow nor so blue, are none of it, and nor are the menus, whose blues have as much red as green."""
     colours = picture.resize((picture.width // 4, picture.height // 4), Image.Resampling.NEAREST).getdata()
-    return sum((blue > red + 50 and blue > green + 50) or (min(red, green) > 150 and red >= blue + 8) for red, green, blue in colours) / len(colours)
+    return sum((blue > red + 50 and blue > green + 50 and abs(red - green) > 3) or (min(red, green) > 150 and red >= blue + 8) for red, green, blue in colours) / len(colours)
 
 
 # How many stretches of the made-up hand's walk are measured: all of made_up_tilt.h's but the last, which climbs in.
@@ -442,9 +442,26 @@ class Run:
         found = re.search(r"mCurrentFocus=(.*)", self.phone.look("dumpsys window"))
         return found.group(1) if found else "nothing"
 
+    def pictured(self, seconds=30):
+        """Whether the game has drawn what it shows, by its record: three pictures since its latest scene began, as the two before may still be on their way through the GPU."""
+        until = time.monotonic() + seconds
+        while True:
+            scene, drawn = "", 0
+            for kind, told in re.findall(r"^[0-9.]+ (app|context|frames) (.*)", self.session(), re.MULTILINE):
+                if kind == "frames":
+                    drawn += int(re.search(r"n=(\d+)", told).group(1))
+                elif kind == "app" or told.split()[0] != scene:
+                    drawn = 0
+                if kind == "context":
+                    scene = told.split()[0]
+            if drawn >= 3 or time.monotonic() > until:
+                return drawn >= 3
+            time.sleep(0.5)
+
     def still(self, name, flying=None, whole=True, outside=False):
         """A picture of the whole screen, which must be the game's, with something in it: the middle of it. And with the buttons for what it shows, flight's or a menu's.
         Android itself gives a game that lies on its side only a part of a big screen that is held upright."""
+        pictured = self.pictured()
         front = self.front()
         picture = self.phone.picture()
         if flying is not None:
@@ -459,6 +476,7 @@ class Run:
         # Its points are whole ones here, each some pixels.
         self.check(not whole or abs(picture.width - width * scale) <= scale and abs(picture.height - height * scale) <= scale,
                    f"the app fills the screen in {name}: it says {width:.0f}x{height:.0f} points at {scale}x, and the screen is {picture.width}x{picture.height}")
+        self.check(pictured, f"the record tells of three pictures of what the game shows in {name}")
         seen = middle(picture, clear, scale)
         if wrong := fault(seen):
             if own := self.phone.own_fault(20):
@@ -799,7 +817,6 @@ def away_gpu(phone, out):
         run.wait_scene(r"menu:menu$", "the flight is paused")
         run.key("BACK")
         run.wait_scene(r"white_sands:flying:\S*:gpu", "the flight goes on, and the GPU draws it")
-        time.sleep(1)
         run.still("gpu-flies-on", flying=True)
         waits = [float(took) for took in re.findall(r" wait what=gpu took=([0-9.]+)$", run.session(), re.MULTILINE)]
         run.check(max(waits, default=0) < gone, f"no wait for the GPU is as long as the time away, not {waits}")
@@ -1040,7 +1057,7 @@ def folding(phone, out):
 
 PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, away_gpu, hole, landing, mall, walking, folding, pictures)}
 # What a change is tested with; the rest take longer, and are for the whole test. The pictures are played where they are asked for.
-SHORT = (flight, classic, menus, controls, tilt, away, hole)
+SHORT = (flight, classic, menus, controls, tilt, away, away_gpu, hole)
 
 
 def main():

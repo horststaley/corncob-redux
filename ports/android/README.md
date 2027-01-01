@@ -129,7 +129,7 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `folding` | A phone that folds, in flight: twice folded and opened again, the first time with a finger on the guns, which are let go of. |
 | `pictures` | Five fixed scenes with every look on, the runway, the buildings and a banked horizon among them, drawn by the emulator's GPU and held to the desktop's, square by square. |
 
-It plays the first seven unless `--parts` names others, or says `all`; `--screen`
+It plays the first eight unless `--parts` names others, or says `all`; `--screen`
 gives the phone another screen. The pictures need the program that draws them,
 which build-apk.sh leaves in `build-android/tests`, and the same scenes as the
 desktop build draws them:
@@ -148,9 +148,9 @@ emulated phone of its own, and one whose emulator failed once more:
 ANDROID_HOME=~/Android/Sdk ports/android/emulator-set.py build-android/Corncob.apk played --pictures build-android/tests/gpu_pictures desktop --at-once 2
 ```
 
-Its short set (`--runs short`) is the first seven parts and the pictures, some on
+Its short set (`--runs short`) is the first eight parts and the pictures, some on
 Android 15 and the others on a lower screen with Android 12. The whole set has
-the other three too, one of them on a folding phone's screen, and the first seven
+the other four too, one of them on a folding phone's screen, and the first eight
 again on a small phone with Android 11 and on a tablet.
 
 A phone has Android 15, or for emulator-test.py another with `--android 31`, by
@@ -162,7 +162,9 @@ emulator did, which says nothing of the game; a part that wasn't played is never
 counted as passed. An app that never drew is told from one that says it draws
 while its picture is black, one colour or standing still: the test looks at the
 middle of the picture, where no button is, and at Android's own Settings, which
-tell whether the emulator can draw at all.
+tell whether the emulator can draw at all. A still waits until the session's
+record tells of three pictures of what the game shows, and one of a flight must
+show White Sands' sky or ground, which the menus' blues aren't taken for.
 [emulator-test-checks.py](emulator-test-checks.py) checks that on a stand-in for
 the SDK.
 
