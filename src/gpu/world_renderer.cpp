@@ -1672,7 +1672,8 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
       api.ActiveTexture(gl::texture0);
     }
     // On OpenGL ES each shape's vertices come after an unused one, so that no draw starts at a buffer's first: on Android's
-    // emulator such a draw can start where the last one did, and shows something else, or nothing, in its place.
+    // emulator such a draw can start where the last one from the same vertex array did, and shows something else, or nothing,
+    // in its place. Clouds, smoke, vapour and shadows need none: every draw of theirs starts at the first.
     int const unused{dialect.es ? 1 : 0};
     auto upload{[&](shader_kind const kind, auto const &vertices){
       auto const each{static_cast<GLsizeiptr>(sizeof(vertices[0]))};
