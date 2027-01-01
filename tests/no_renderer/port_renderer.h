@@ -1,6 +1,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -45,6 +46,9 @@ public:
   void *finished_texture() const noexcept {return nullptr;}
   render::video_size finished_size() const noexcept {return {0, 0};}
 };
+inline std::unique_ptr<port_renderer> make_port_renderer(void *const device, void *const queue, metal::chip_watch *const watch) {
+  return std::make_unique<port_renderer>(device, queue, watch);
+}
 inline std::string_view constexpr port_name{"checks"};
 
 } // namespace corncob::ios

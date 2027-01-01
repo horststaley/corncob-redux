@@ -649,6 +649,15 @@ void fail(std::string const &failure) {
 
 void CORNCOB_GL_CALL checked_draw_arrays(gl::GLenum const mode, gl::GLint const first, gl::GLsizei const count) {
   ++draws;
+  gl::GLint major{0};
+  gl::GLint minor{0};
+  loaded.get_integer(gl::gl::major_version, &major);
+  loaded.get_integer(gl::gl::minor_version, &minor);
+  if(major == 3 && minor == 0) {
+    // OpenGL ES 3.0, as the desktop's is 3.3 or newer, can't be asked what a texture holds.
+    loaded.draw_arrays(mode, first, count);
+    return;
+  }
   gl::GLint program{0};
   loaded.get_integer(0x8B8D, &program);  // CURRENT_PROGRAM
   gl::GLint active{0};
@@ -765,6 +774,45 @@ public:
   gl::gl_loader loader() const noexcept override {return &look_up;}
 };
 
+// A context that can be lost, counting the calls of OpenGL made after that.
+gl::gl_api kept_api;
+bool lost{false};
+unsigned long late_calls{0};
+
+template<auto entry, typename result, typename... arguments>
+gl::gl_procedure counted(result (CORNCOB_GL_CALL *)(arguments...)) {
+  return reinterpret_cast<gl::gl_procedure>(+[](arguments... given) -> result {
+    if(!lost) return (kept_api.*entry)(given...);
+    ++late_calls;
+    return result();
+  });
+}
+
+gl::gl_procedure look_up_counted(char const *const name) {
+#define CORNCOB_GL_COUNT(result, entry, ...) if(std::string_view{name} == "gl" #entry) return counted<&gl::gl_api::entry>(kept_api.entry);
+  CORNCOB_GL_FUNCTIONS(CORNCOB_GL_COUNT)
+#undef CORNCOB_GL_COUNT
+  return nullptr;
+}
+
+class losable_context final : public gl::gl_context {
+private:
+  std::unique_ptr<gl::gl_context> context;
+
+public:
+  explicit losable_context(std::unique_ptr<gl::gl_context> losable) :
+    context{std::move(losable)} {
+    context->make_current();
+    kept_api = gl::load_gl(context->loader());
+  }
+  void make_current() override {
+    if(lost) throw std::runtime_error{"the context is lost"};
+    context->make_current();
+  }
+  void release() noexcept override {context->release();}
+  gl::gl_loader loader() const noexcept override {return &look_up_counted;}
+};
+
 // Throws naming every kind of draw that broke them, once each.
 void check(std::string_view const checks) {
   if(std::exchange(draws, 0) == 0) throw std::runtime_error{std::string{checks} + ": no draw was checked"};
@@ -788,7 +836,7 @@ void scene_checks(corncob::gpu::world_renderer &gpu) {
     for(auto eye : {final_approach, graphics::camera{.position{-150'000, -8'000, 80'000}, .attitude{.heading{32'768}, .pitch{2'000}, .roll{3'000}}}}) {
       auto const cpu{render_with(theatre, eye, nullptr, graphics::renderer_kind::cpu, render::video_mode::ega, runway_detail)};
       auto const drawn{render_with(theatre, eye, &gpu, graphics::renderer_kind::gpu, render::video_mode::ega, runway_detail)};
-      require(gpu.failure().empty(), "the gpu renderer failed on White Sands");
+      require(gpu.failure().empty(), ("the gpu renderer failed on White Sands: " + gpu.failure()).c_str());
       unsigned int view_changes{0};
       unsigned int panel_changes{0};
       for(unsigned int y{0}; y != 700; ++y) {
@@ -2229,6 +2277,15 @@ void direct_checks(corncob::gpu::world_renderer &gpu, corncob::gpu::world_render
   }
 }
 
+// A renderer whose context was lost is destroyed without a call of OpenGL, which has no context by then.
+void lost_context_checks() {
+  sampling::losable_context context{corncob::gpu::make_headless_context()};
+  auto gpu{std::make_unique<corncob::gpu::world_renderer>(context)};
+  sampling::lost = true;
+  gpu.reset();
+  if(sampling::late_calls != 0) throw std::runtime_error{std::format("a renderer whose context was lost called OpenGL {} times as it went", sampling::late_calls)};
+}
+
 #endif // CORNCOB_HEADLESS_GPU
 
 } // anonymous namespace
@@ -2258,7 +2315,7 @@ int main(int argc, char const *const argv[]) try {
   try {
     context = std::make_unique<sampling::checked_context>(corncob::gpu::make_headless_context());
   } catch(std::exception const &error) {
-    std::cout << "Skipped: no headless OpenGL 3.3 context: " << error.what() << '\n';
+    std::cout << "Skipped: no headless OpenGL context: " << error.what() << '\n';
     return 77;
   }
   auto const gpu{std::make_unique<corncob::gpu::world_renderer>(*context)};
@@ -2282,7 +2339,8 @@ int main(int argc, char const *const argv[]) try {
   lost_frame_checks(*gpu, *other);
   direct_checks(*gpu, *other);
   sampling::check("GPU renderer deferred, lost frame and direct presentation checks");
-  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback, lost frame and direct presentation checks passed\n";
+  lost_context_checks();
+  std::cout << "GPU renderer scene, look, shadow, lit ball, fringe, replacement model, batch, stroke, ball, unchanged simulation, deferred readback, lost frame, direct presentation and lost context checks passed\n";
   return EXIT_SUCCESS;
 #else
   std::cout << "Skipped: built without EGL\n";

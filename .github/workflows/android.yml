@@ -11,6 +11,7 @@ on:
       - 'CMakeLists.txt'
       - 'assets/**'
       - 'ports/android/**'
+      - 'tests/gpu_pictures.cpp'
       # The phones' app is shared with the iPhone's.
       - 'ports/ios/src/**'
       - 'ports/ios/include/**'
@@ -57,6 +58,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Upload what draws the fixed scenes on the emulator
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-android-tests
+          path: build-android/tests
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload the libraries with their names, for reading a crash
         uses: actions/upload-artifact@v7
         with:
@@ -65,10 +73,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The fixed scenes as the desktop draws them, through Mesa's OpenGL, for the emulator's to be held to.
+  desktop:
+    name: android / desktop's pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          .github/scripts/install-linux-dependencies.sh g++-16 ninja-build \
+            libgl-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libwayland-dev libxkbcommon-dev wayland-protocols libegl-dev libegl-mesa0 libgl1-mesa-dri
+          .github/scripts/mirror-glfw.sh
+      # As build.yml builds it, and from its cache where there is one.
+      - name: Restore Boost
+        id: boost
+        uses: actions/cache@v5
+        with:
+          path: .cache/boost
+          key: boost-1.90.0-linux-x86_64-gcc16-static-v1
+      - name: Build Boost
+        if: steps.boost.outputs.cache-hit != 'true'
+        run: |
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/boost.tar.gz" \
+            https://archives.boost.io/release/1.90.0/source/boost_1_90_0.tar.gz
+          echo "5e93d582aff26868d581a52ae78c7d8edf3f3064742c6e77901a1f18a437eea9  $RUNNER_TEMP/boost.tar.gz" | shasum -a 256 --check
+          tar -xzf "$RUNNER_TEMP/boost.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/boost_1_90_0"
+          ./bootstrap.sh --with-libraries=program_options
+          echo "using gcc : : $CXX ;" > "$RUNNER_TEMP/boost-user-config.jam"
+          ./b2 -j4 --user-config="$RUNNER_TEMP/boost-user-config.jam" toolset=gcc cxxstd=23 variant=release link=static \
+            --prefix="$GITHUB_WORKSPACE/.cache/boost" install
+      - name: Draw
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBoost_USE_STATIC_LIBS=ON -DCMAKE_PREFIX_PATH="$PWD/.cache/boost"
+          cmake --build build --target gpu_pictures
+          LIBGL_ALWAYS_SOFTWARE=true build/gpu_pictures pictures
+      - name: Upload the pictures
+        uses: actions/upload-artifact@v7
+        with:
+          name: corncob-redux-android-desktop-pictures
+          path: pictures
+          if-no-files-found: error
+          retention-days: 7
+
   # Parts that don't depend on each other, each on an emulator of its own.
   emulator:
     name: android / emulator (${{ matrix.name }})
-    needs: app
+    needs: [app, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
@@ -77,12 +132,12 @@ jobs:
         include:
           - name: flight, tilt and hole
             folder: flight-tilt
-            parts: flight,tilt,hole
+            parts: flight,classic,tilt,pictures,hole
             screen: 1080x2400@420
             android: 35
           - name: touches and leaving, Android 12
             folder: touches-leaving
-            parts: menus,controls,away
+            parts: menus,controls,away,away_gpu
             # 800x360 points, a common size that is low enough for the buttons to need the top's edge.
             screen: 1080x2400@480
             # Android 12, which lacks much that the newest has.
@@ -95,6 +150,14 @@ jobs:
         with:
           name: corncob-redux-android
           path: app
+      - uses: actions/download-artifact@v8
+        with:
+          name: corncob-redux-android-tests
+          path: tests-android
+      - uses: actions/download-artifact@v8
+        with:
+          name: corncob-redux-android-desktop-pictures
+          path: desktop
       - name: Install Pillow
         run: |
           .github/scripts/retry.sh sudo apt-get -o Acquire::Retries=3 update -qq
@@ -113,12 +176,14 @@ jobs:
       # A run that the emulator failed says nothing of the game, and is made once more. One that the game failed is not.
       - name: Play
         run: |
+          chmod +x tests-android/gpu_pictures
           status=0
-          ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} --android ${{ matrix.android }} || status=$?
+          play=(ports/android/emulator-test.py app/Corncob.apk --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} --android ${{ matrix.android }} --pictures tests-android/gpu_pictures desktop)
+          "${play[@]}" "played/${{ matrix.folder }}" || status=$?
           if (( status == 3 )); then
             echo "::warning::The emulator failed, so the test is run once more"
             status=0
-            ports/android/emulator-test.py app/Corncob.apk "played/${{ matrix.folder }}-again" --parts ${{ matrix.parts }} --screen ${{ matrix.screen }} --android ${{ matrix.android }} || status=$?
+            "${play[@]}" "played/${{ matrix.folder }}-again" || status=$?
           fi
           exit "$status"
       - name: Upload what was played

@@ -28,7 +28,18 @@ static_assert(graphics::colour_target::elevation_steps == 4096 && graphics::colo
 static_assert(graphics::ground_frame::unit == 1.28 && graphics::ground_frame::block_shift == 17
               && graphics::ground_frame::block_size == 1024 * graphics::ground_frame::unit);
 
-std::string_view constexpr common_source{R"(#version 330 core
+// Whole numbers mixed as the CPU renderer mixes them, by multiplying by odd ones. Those over 0x7fffffff are given as half
+// of them, rounded down: the shader compiler of Android's emulator takes a constant over that for 0x7fffffff.
+std::string_view constexpr mixing_source{R"(
+uint times_odd(uint x, uint half_of_it) {
+  return ((x * half_of_it) << 1u) + x;
+}
+// By 0x8da6b343, 0xd8163841 and 0xcb1ab31f.
+uint place_hash(uvec3 place) {
+  return times_odd(place.x, 0x46d359a1u) ^ times_odd(place.y, 0x6c0b1c20u) ^ times_odd(place.z, 0x658d598fu);
+}
+)"};
+std::string_view constexpr common_source{R"(
 uniform vec2 frame_size;
 uniform vec4 lens;
 uniform float rear;
@@ -42,7 +53,7 @@ vec4 place(vec2 s, float x) {return vec4((2.0 * s.x / frame_size.x - 1.0) * x, (
 float detail_width(float reciprocal, float footprint) {return clamp(50.0 * footprint * lens.z * reciprocal, 1.0, max(1.0, pixel_scale));}
 )"};
 
-std::string_view constexpr fragment_common{R"(#version 330 core
+std::string_view constexpr fragment_common{R"(
 uniform vec4 lens;
 uniform vec4 palette[16];
 uniform uint frame;
@@ -59,18 +70,21 @@ uniform float haze_scale;
 // colour_target blends, with its coverage as alpha. Its glow, out of 255, goes beside it while glow is on.
 uniform bool linear_light;
 uniform usampler2D linear_levels;
-out vec4 result;
-out vec4 glow_result;
-// The pixel's reciprocal depth and palette index, as the CPU renderer's depth buffer and indexed frame keep them: for
-// smooth edges' fringes to be tested against, and for the shadows the scene casts on them.
-out float surface_depth;
-out float surface_colour;
-// While smooth edges are on, the run that drew the pixel, for the pass's fringes to leave out what it drew over.
+// One array, by the renderer's places, rather than an output each: the Android emulator's driver gives separate outputs
+// their places by the order they are first written in, whatever their own layout says.
+layout(location = 0) out vec4 outputs[4];
+#define result outputs[0]
+#define glow_result outputs[1]
+// The pixel's reciprocal depth, and its palette index, as the CPU renderer's depth buffer and indexed frame keep them:
+// for smooth edges' fringes to be tested against, and for the shadows the scene casts on them. While smooth edges are on,
+// which have no use for the index, the run that drew the pixel is there instead, for the pass's fringes to leave out what
+// it drew over.
+#define surface_depth outputs[2].r
+#define surface_mark outputs[3].r
 uniform uint draw_order;
-out uint order_result;
 void surface(float reciprocal, uint colour) {
   surface_depth = reciprocal;
-  surface_colour = float(colour & 15u) / 255.0;
+  surface_mark = linear_light ? float(draw_order) : float(colour & 15u) / 255.0;
 }
 const uint hazed = 1u << 30;
 // A shape's colour is its palette index, 16 more when stippled, with its glow out of 255 above them.
@@ -78,7 +92,7 @@ const uint hazed = 1u << 30;
 bool stippled(uint colour) {
   if((colour & 255u) < 16u) return false;
   uvec2 p = uvec2(gl_FragCoord.xy);
-  uint h = p.x * 0x8da6b343u ^ p.y * 0xd8163841u ^ frame * 0xcb1ab31fu;
+  uint h = place_hash(uvec3(p, frame));
   h ^= h >> 15u;
   h *= 0x2c1b3c6du;
   h ^= h >> 12u;
@@ -118,15 +132,14 @@ void present(vec4 colour, float strength, float coverage) {
     return;
   }
   ivec3 level = ivec3(colour.rgb * 255.0 + 0.5);
-  result = vec4(float(texelFetch(linear_levels, ivec2(level.r, 0), 0).r), float(texelFetch(linear_levels, ivec2(level.g, 0), 0).r),
-                float(texelFetch(linear_levels, ivec2(level.b, 0), 0).r), coverage);
+  result = vec4(vec3(float(texelFetch(linear_levels, ivec2(level.r, 0), 0).r), float(texelFetch(linear_levels, ivec2(level.g, 0), 0).r),
+                     float(texelFetch(linear_levels, ivec2(level.b, 0), 0).r)) / BLENDED_WHOLE, coverage);
 }
 void shade(uint colour, float reciprocal, float bias, uint shading) {
   if(stippled(colour)) discard;
   gl_FragDepth = min(reciprocal * bias, 1.0);
   present(coloured(colour, reciprocal, shading), glow(colour, reciprocal, shading), 1.0);
   surface(reciprocal, colour);
-  order_result = draw_order;
 }
 )"};
 
@@ -269,11 +282,11 @@ uniform vec3 ground_colour;
 // the world's `wrap` points.
 float lattice(ivec2 point, uint wrap, uint seed) {
   uvec2 u = uvec2(point) & uvec2(wrap - 1u);
-  uint h = u.x * 0x8da6b343u ^ u.y * 0xd8163841u ^ seed * 0xcb1ab31fu;
+  uint h = place_hash(uvec3(u, seed));
   h ^= h >> 16u;
   h *= 0x7feb352du;
   h ^= h >> 15u;
-  h *= 0x846ca68bu;
+  h = times_odd(h, 0x42365345u);
   h ^= h >> 16u;
   return float(h >> 8u) / 8388607.5 - 1.0;
 }
@@ -672,7 +685,6 @@ void main() {
   }
   present(colour, 0.0, 1.0);
   surface(0.0, star_colour);
-  order_result = draw_order;
 }
 )",
     {"pixel", "colour"},
@@ -705,7 +717,7 @@ void main() {
 )",
     R"(
 uniform sampler2D surface_depths;
-uniform usampler2D draw_orders;
+uniform sampler2D draw_orders;
 flat in float fringe_depth;
 flat in float fringe_nearest;
 flat in float fringe_weight;
@@ -713,7 +725,7 @@ flat in uint fringe_colour;
 flat in uint fringe_shading;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  if(texelFetch(draw_orders, at, 0).r > draw_order || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
+  if(texelFetch(draw_orders, at, 0).r > float(draw_order) || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
   present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
 }
 )",
@@ -757,13 +769,13 @@ uint scramble(uint h) {
   h ^= h >> 16u;
   h *= 0x7feb352du;
   h ^= h >> 15u;
-  h *= 0x846ca68bu;
+  h = times_odd(h, 0x42365345u);
   h ^= h >> 16u;
   return h;
 }
 float lattice(vec3 p) {
   uvec3 q = uvec3(ivec3(p) + 4096);
-  return float(scramble(q.x * 0x8da6b343u ^ q.y * 0xd8163841u ^ q.z * 0xcb1ab31fu) & 0xffffu) / 65535.0;
+  return float(scramble(place_hash(q)) & 0xffffu) / 65535.0;
 }
 float value_noise(vec3 p) {
   vec3 i = floor(p);
@@ -932,13 +944,13 @@ uint scramble(uint h) {
   h ^= h >> 16u;
   h *= 0x7feb352du;
   h ^= h >> 15u;
-  h *= 0x846ca68bu;
+  h = times_odd(h, 0x42365345u);
   h ^= h >> 16u;
   return h;
 }
 float lattice(vec3 p) {
   uvec3 q = uvec3(ivec3(p) + 4096);
-  return float(scramble(q.x * 0x8da6b343u ^ q.y * 0xd8163841u ^ q.z * 0xcb1ab31fu) & 0xffffu) / 65535.0;
+  return float(scramble(place_hash(q)) & 0xffffu) / 65535.0;
 }
 float value_noise(vec3 p) {
   vec3 i = floor(p);
@@ -1029,7 +1041,7 @@ void main() {
 uniform sampler2D work_colour;
 uniform usampler2D srgb_levels;
 float srgb(float linear) {
-  int level = clamp(int(linear), 0, 65535);
+  int level = int(clamp(linear * BLENDED_WHOLE + BLENDED_HALF, 0.0, 65535.0));
   return float(texelFetch(srgb_levels, ivec2(level & 255, level >> 8), 0).r);
 }
 void main() {
@@ -1041,11 +1053,11 @@ void main() {
   },
 }};
 
-GLuint compile(gl_api const &api, GLenum const kind, std::string_view const prelude, std::string_view const body, std::string_view const shared = "") {
+GLuint compile(gl_api const &api, std::string_view const start, GLenum const kind, std::string_view const prelude, std::string_view const body, std::string_view const shared = "") {
   GLuint const shader{api.CreateShader(kind)};
-  std::array<GLchar const *, 3> const parts{prelude.data(), shared.data(), body.data()};
-  std::array<GLint, 3> const lengths{static_cast<GLint>(prelude.size()), static_cast<GLint>(shared.size()), static_cast<GLint>(body.size())};
-  api.ShaderSource(shader, 3, parts.data(), lengths.data());
+  std::array<GLchar const *, 4> const parts{start.data(), prelude.data(), shared.data(), body.data()};
+  std::array<GLint, 4> const lengths{static_cast<GLint>(start.size()), static_cast<GLint>(prelude.size()), static_cast<GLint>(shared.size()), static_cast<GLint>(body.size())};
+  api.ShaderSource(shader, 4, parts.data(), lengths.data());
   api.CompileShader(shader);
   GLint status{0};
   api.GetShaderiv(shader, gl::compile_status, &status);
@@ -1079,37 +1091,35 @@ struct current {
   current &operator=(current const &) = delete;
 };
 
+// An output's place among the targets, which is the same whatever else is chosen.
+unsigned int place_of(output_kind const kind) {
+  return output_places(1u << kind).value()[kind];
+}
+GLenum attachment_of(output_kind const kind) {
+  return gl::colour_attachment0 + place_of(kind);
+}
+
 } // anonymous namespace
 
 world_renderer::world_renderer(gl_context &context) :
   context{context} {
   current const made_current{context};
   api = load_gl(context.loader());
-  GLint major{0};
-  GLint minor{0};
-  api.GetIntegerv(gl::major_version, &major);
-  api.GetIntegerv(gl::minor_version, &minor);
-  auto text{[this](GLenum const name){
-    auto const *const value{reinterpret_cast<char const *>(api.GetString(name))};
-    return std::string{value ? value : "unknown"};
-  }};
-  description = text(gl::renderer) + ", OpenGL " + text(gl::version);
-  if(major < 3 || (major == 3 && minor < 3)) throw std::runtime_error{"the GPU renderer needs OpenGL 3.3, but " + description + " is older"};
+  description = describe_context(api);
+  dialect = dialect_of(api);
+  // Linear light is blended in levels, exactly as colour_target blends it, or, where 32-bit numbers can't be blended, in
+  // shares of the brightest, which 16-bit ones keep to within a small part of an sRGB level.
+  auto const start{shader_start(dialect) + (dialect.blends_floats ? "#define BLENDED_WHOLE 1.0\n#define BLENDED_HALF 0.0\n" : "#define BLENDED_WHOLE 65535.0\n#define BLENDED_HALF 0.5\n") + std::string{mixing_source}};
   try {
     for(unsigned int kind{0}; kind != shader_count; ++kind) {
       auto const &source{sources[kind]};
-      GLuint const vertex{compile(api, gl::vertex_shader, common_source, source.vertex)};
-      GLuint const fragment{compile(api, gl::fragment_shader, fragment_common, source.fragment, source.sky ? sky_source : std::string_view{""})};
+      GLuint const vertex{compile(api, start, gl::vertex_shader, common_source, source.vertex)};
+      GLuint const fragment{compile(api, start, gl::fragment_shader, fragment_common, source.fragment, source.sky ? sky_source : std::string_view{""})};
       GLuint const id{api.CreateProgram()};
       programs[kind].id = id;
       api.AttachShader(id, vertex);
       api.AttachShader(id, fragment);
       for(unsigned int index{0}; index != source.attributes.size() && source.attributes[index]; ++index) api.BindAttribLocation(id, index, source.attributes[index]);
-      api.BindFragDataLocation(id, 0, "result");
-      api.BindFragDataLocation(id, 1, "glow_result");
-      api.BindFragDataLocation(id, 2, "surface_depth");
-      api.BindFragDataLocation(id, 3, "surface_colour");
-      api.BindFragDataLocation(id, 4, "order_result");
       api.LinkProgram(id);
       api.DeleteShader(vertex);
       api.DeleteShader(fragment);
@@ -1300,15 +1310,15 @@ world_renderer::world_renderer(gl_context &context) :
     api.ActiveTexture(gl::texture0);
     check_gl(api, "preparing the GPU renderer");
     // Where frames can't be finished on the card, they are read back for the processor to finish, as before.
-    if(frame_finisher::possible(major)) {
+    if(frame_finisher::possible(dialect)) {
       try {
-        finisher = std::make_unique<frame_finisher>(api, major);
+        finisher = std::make_unique<frame_finisher>(api, dialect);
       } catch(std::exception const &error) {
         finishing_problem = error.what();
         static_cast<void>(api.GetError());
       }
     } else {
-      finishing_problem = "finishing frames on the GPU needs OpenGL 4.0 here, but " + description + " is older";
+      finishing_problem = std::format("finishing frames on the GPU needs OpenGL {} here, but {} is older", dialect.es ? "ES 3.2" : "4.0", description);
     }
   } catch(...) {
     release();
@@ -1321,6 +1331,7 @@ world_renderer::~world_renderer() {
   try {
     context.make_current();
   } catch(...) {
+    if(finisher) finisher->abandon();
     return;
   }
   release();
@@ -1343,6 +1354,7 @@ void world_renderer::release() noexcept {
     api.DeleteFramebuffers(1, &fringe_framebuffer);
     api.DeleteFramebuffers(1, &cloud_framebuffer);
     api.DeleteFramebuffers(1, &smoke_framebuffer);
+    api.DeleteFramebuffers(1, &reading_framebuffer);
   }
   finisher.reset();
   kept = {};
@@ -1359,7 +1371,7 @@ void world_renderer::release() noexcept {
   outputs = {};
   work_framebuffer = fringe_framebuffer = work_colour = 0;
   work_size = {0, 0};
-  cloud_framebuffer = 0;
+  cloud_framebuffer = reading_framebuffer = 0;
   smoke_framebuffer = smoke_layer = 0;
   smoke_size = {0, 0};
   for(auto &slot : readbacks) forget(slot);
@@ -1411,8 +1423,8 @@ void world_renderer::prepare_output(output_kind const kind) {
   api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
-  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths ? gl::r32f : orders ? gl::r32ui : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
-                 orders ? gl::red_integer : gl::red, depths ? gl::float_type : orders ? gl::unsigned_int_type : gl::unsigned_byte_type, nullptr);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(depths || orders ? gl::r32f : gl::r8), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0, gl::red,
+                 depths || orders ? gl::float_type : gl::unsigned_byte_type, nullptr);
   if(!orders) api.BindTexture(gl::texture_2d, outputs[depth_output]);
   api.ActiveTexture(gl::texture0);
   attach_output(kind);
@@ -1421,12 +1433,12 @@ void world_renderer::prepare_output(output_kind const kind) {
 
 void world_renderer::attach_output(output_kind const kind) {
   /// Beside the colour of the target and the blending target, and glow beside the fringe and cloud targets' too; the
-  /// order output beside the blending target's alone
+  /// order output beside the blending target's alone, and the palette index, in the same place, beside the target's
   for(GLuint const drawn : {framebuffer, work_framebuffer, fringe_framebuffer, cloud_framebuffer}) {
     if(drawn == 0 || ((drawn == fringe_framebuffer || drawn == cloud_framebuffer) && kind != glow_output)) continue;
-    if(kind == order_output && drawn != work_framebuffer) continue;
+    if((kind == order_output && drawn != work_framebuffer) || (kind == index_output && drawn == work_framebuffer)) continue;
     api.BindFramebuffer(gl::framebuffer, drawn);
-    api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0 + kind, gl::texture_2d, outputs[kind], 0);
+    api.FramebufferTexture2D(gl::framebuffer, attachment_of(kind), gl::texture_2d, outputs[kind], 0);
     if(api.CheckFramebufferStatus(gl::framebuffer) != gl::framebuffer_complete) throw std::runtime_error{"the GPU renderer's extra outputs are incomplete on " + description};
   }
 }
@@ -1447,7 +1459,7 @@ void world_renderer::prepare_work() {
   api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
-  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba32f), width, height, 0, gl::rgba, gl::float_type, nullptr);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(dialect.blends_floats ? gl::rgba32f : gl::rgba16f), width, height, 0, gl::rgba, gl::float_type, nullptr);
   api.BindTexture(gl::texture_2d, 0);
   api.ActiveTexture(gl::texture0);
   api.BindFramebuffer(gl::framebuffer, work_framebuffer);
@@ -1476,8 +1488,8 @@ void world_renderer::prepare_smoke() {
   api.TexParameteri(gl::texture_2d, gl::texture_min_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_mag_filter, static_cast<GLint>(gl::nearest));
   api.TexParameteri(gl::texture_2d, gl::texture_max_level, 0);
-  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::rgba32f), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0, gl::rgba,
-                 gl::float_type, nullptr);
+  api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(dialect.blends_floats ? gl::rgba32f : gl::rgba16f), static_cast<GLsizei>(target.width), static_cast<GLsizei>(target.height), 0,
+                 gl::rgba, gl::float_type, nullptr);
   api.BindTexture(gl::texture_2d, 0);
   api.ActiveTexture(gl::texture0);
   api.BindFramebuffer(gl::framebuffer, smoke_framebuffer);
@@ -1553,13 +1565,17 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
   // the views' colours alone are then brought back into the target. What draws no depth, a star, draws no depth output
   // either.
   auto draw_outputs{[&](bool const drawn, bool const surface_depth){
-    std::array<GLenum, output_count> const attachments{
-      gl::colour_attachment0,
-      drawn && frame.glow ? gl::colour_attachment1 : gl::none,
-      drawn && depths && surface_depth ? gl::colour_attachment0 + depth_output : gl::none,
-      drawn && indices ? gl::colour_attachment0 + index_output : gl::none,
-      drawn && smooth ? gl::colour_attachment0 + order_output : gl::none,
-    };
+    unsigned int chosen{1u << colour_output};
+    if(drawn && frame.glow) chosen |= 1u << glow_output;
+    if(drawn && depths && surface_depth) chosen |= 1u << depth_output;
+    if(drawn && indices) chosen |= 1u << index_output;
+    if(drawn && smooth) chosen |= 1u << order_output;
+    auto const places{output_places(chosen)};
+    if(!places) throw std::runtime_error{"smooth edges are drawn in full colour, which keeps no palette indices"};
+    std::array<GLenum, place_count> attachments{};
+    for(unsigned int kind{0}; kind != output_count; ++kind) {
+      if((chosen & 1u << kind) != 0) attachments[(*places)[kind]] = gl::colour_attachment0 + (*places)[kind];
+    }
     api.DrawBuffers(static_cast<GLsizei>(attachments.size()), attachments.data());
   }};
   api.BindFramebuffer(gl::framebuffer, framebuffer);
@@ -1576,7 +1592,6 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
   api.Viewport(0, 0, static_cast<GLsizei>(frame.size.width), static_cast<GLsizei>(frame.size.height));
   api.Disable(gl::dither);
   api.Enable(gl::scissor_test);
-  api.ClearDepth(0.0);
   api.DepthFunc(gl::gequal);
   std::array<GLfloat, 64> palette{};
   for(unsigned int i{0}; i != frame.colours.size(); ++i) {
@@ -1656,9 +1671,20 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
       api.TexImage2D(gl::texture_2d, 0, static_cast<GLint>(gl::r32i), 1024, static_cast<GLsizei>(splits.size() / 1024), 0, gl::red_integer, gl::int_type, splits.data());
       api.ActiveTexture(gl::texture0);
     }
+    // On OpenGL ES each shape's vertices come after an unused one, so that no draw starts at a buffer's first: on Android's
+    // emulator such a draw can start where the last one from the same vertex array did, and shows something else, or nothing,
+    // in its place. Clouds, smoke, vapour and shadows need none: every draw of theirs starts at the first.
+    int const unused{dialect.es ? 1 : 0};
     auto upload{[&](shader_kind const kind, auto const &vertices){
+      auto const each{static_cast<GLsizeiptr>(sizeof(vertices[0]))};
+      auto const bytes{static_cast<GLsizeiptr>(vertices.size()) * each};
       api.BindBuffer(gl::array_buffer, buffers[kind]);
-      api.BufferData(gl::array_buffer, static_cast<GLsizeiptr>(vertices.size() * sizeof(vertices[0])), vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);
+      if(unused == 0 || vertices.empty()) {
+        api.BufferData(gl::array_buffer, bytes, vertices.empty() ? nullptr : vertices.data(), gl::stream_draw);
+      } else {
+        api.BufferData(gl::array_buffer, unused * each + bytes, nullptr, gl::stream_draw);
+        api.BufferSubData(gl::array_buffer, unused * each, bytes, vertices.data());
+      }
     }};
     upload(polygon_shader, geometry.polygons);
     upload(line_shader, geometry.lines);
@@ -1706,15 +1732,15 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
     api.BindVertexArray(arrays[background_shader]);
     api.DrawArrays(gl::triangles, 0, 3);
     for(unsigned int pass{0}; pass != geometry.passes; ++pass) {
-      api.Clear(gl::depth_buffer_bit);
+      GLfloat constexpr farthest{0};
+      api.ClearBufferfv(gl::depth, 0, &farthest);
       // The depth output is cleared with depth, as the CPU renderer clears its depth buffer, and the order output with it.
       if(depths) {
         draw_outputs(true, true);
         std::array<GLfloat, 4> constexpr none{};
-        api.ClearBufferfv(gl::colour, static_cast<GLint>(depth_output), none.data());
+        api.ClearBufferfv(gl::colour, static_cast<GLint>(place_of(depth_output)), none.data());
         if(smooth) {
-          std::array<GLuint, 4> constexpr first{};
-          api.ClearBufferuiv(gl::colour, static_cast<GLint>(order_output), first.data());
+          api.ClearBufferfv(gl::colour, static_cast<GLint>(place_of(order_output)), none.data());
         }
       }
       fringed.clear();
@@ -1738,7 +1764,7 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
         api.UseProgram(programs[kind].id);
         if(smooth) api.Uniform1ui(programs[kind].order, index);
         api.BindVertexArray(arrays[kind]);
-        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, run.first, run.count);
+        api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, unused + run.first, run.count);
       }
       // The pass's fringes, each blended over what is there, tested against the depth output in its shader, in order.
       if(!fringed.empty()) {
@@ -1750,7 +1776,7 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
         for(auto const index : fringed) {
           auto const &run{geometry.runs[index]};
           api.Uniform1ui(programs[fringe_shader].order, index);
-          api.DrawArrays(gl::points, run.first, run.count);
+          api.DrawArrays(gl::points, unused + run.first, run.count);
         }
         api.Disable(gl::blend);
         api.BindFramebuffer(gl::framebuffer, work_framebuffer);
@@ -1896,19 +1922,19 @@ world_renderer::frame_reads world_renderer::plan_reads(graphics::world_frame con
   plan.output = &output;
   auto const pixels{static_cast<std::size_t>(frame.size.width) * frame.size.height};
   if(output.pixels.size() != pixels) throw std::runtime_error{"the output does not match the frame"};
-  auto add{[&](unsigned int const buffer, GLenum const format, GLenum const type, unsigned int const bytes, std::byte *const destination,
+  auto add{[&](output_kind const buffer, GLenum const format, GLenum const type, unsigned int const bytes, std::byte *const destination,
                graphics::clip_rectangle const &bounds){
     auto const offset{(static_cast<std::size_t>(bounds.top) * frame.size.width + static_cast<unsigned int>(bounds.left)) * bytes};
-    plan.reads.push_back({buffer, gl::colour_attachment0 + buffer, format, type, bytes, bounds, destination, offset});
+    plan.reads.push_back({buffer, attachment_of(buffer), format, type, bytes, bounds, destination, offset});
   }};
-  auto each_view{[&](unsigned int const buffer, GLenum const format, GLenum const type, unsigned int const bytes, void *const destination){
+  auto each_view{[&](output_kind const buffer, GLenum const format, GLenum const type, unsigned int const bytes, void *const destination){
     for(auto const &view : frame.views) {
       auto const &bounds{view.bounds};
       if(bounds.right <= bounds.left || bounds.bottom <= bounds.top) continue;
       add(buffer, format, type, bytes, static_cast<std::byte *>(destination), bounds);
     }
   }};
-  each_view(0, gl::rgba, gl::unsigned_byte_type, 4, output.pixels.data());
+  each_view(colour_output, gl::rgba, gl::unsigned_byte_type, 4, output.pixels.data());
   for(auto const &view : frame.views) plan.views.push_back(view.bounds);
   // How much of each pixel shows through its clouds, propeller discs, vapour, dust and smoke comes from the views' alpha,
   // which shows whole again.
@@ -1950,15 +1976,43 @@ void world_renderer::read_pixels(frame_reads const &plan, readback *const slot) 
     auto const pixels{static_cast<std::size_t>(plan.size.width) * plan.size.height};
     for(auto const &read : plan.reads) slot->copies[read.buffer].resize(pixels * read.bytes);
   }
+  context.wait_until_drawn();
   api.PixelStorei(gl::pack_row_length, static_cast<GLint>(plan.size.width));
-  api.BindFramebuffer(gl::framebuffer, framebuffer);
+  if(dialect.es && reading_framebuffer == 0) api.GenFramebuffers(1, &reading_framebuffer);
   for(auto const &read : plan.reads) {
-    api.ReadBuffer(read.attachment);
+    if(dialect.es && read.buffer != colour_output) {
+      api.BindFramebuffer(gl::framebuffer, reading_framebuffer);
+      api.FramebufferTexture2D(gl::framebuffer, gl::colour_attachment0, gl::texture_2d, outputs[read.buffer], 0);
+    } else {
+      api.BindFramebuffer(gl::framebuffer, framebuffer);
+      api.ReadBuffer(read.attachment);
+    }
     api.PixelStorei(gl::pack_alignment, read.bytes == 4 ? 4 : 1);
     auto const &bounds{read.bounds};
-    auto *const first{(slot ? slot->copies[read.buffer].data() : read.destination) + read.offset};
-    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, read.format, read.type, first);
+    auto *const whole_frame{slot ? slot->copies[read.buffer].data() : read.destination};
+    auto *const first{whole_frame + read.offset};
+    GLint format{static_cast<GLint>(read.format)};
+    GLint type{static_cast<GLint>(read.type)};
+    if(dialect.es && read.format != gl::rgba) {
+      api.GetIntegerv(gl::readable_format, &format);
+      api.GetIntegerv(gl::readable_type, &type);
+    }
+    if(static_cast<GLenum>(format) == read.format && static_cast<GLenum>(type) == read.type) {
+      api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, read.format, read.type, first);
+      continue;
+    }
+    // OpenGL ES promises to hand back every channel, and one alone only where it says so.
+    auto const across{static_cast<std::size_t>(bounds.right - bounds.left)};
+    auto const down{static_cast<std::size_t>(bounds.bottom - bounds.top)};
+    std::vector<std::byte> pixels(across * down * 4 * read.bytes);
+    api.PixelStorei(gl::pack_row_length, 0);
+    api.ReadPixels(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top, gl::rgba, read.type, pixels.data());
+    api.PixelStorei(gl::pack_row_length, static_cast<GLint>(plan.size.width));
+    pixel_rectangle const part{static_cast<std::size_t>(bounds.left), static_cast<std::size_t>(bounds.top), across, down};
+    std::span const frame{whole_frame, static_cast<std::size_t>(plan.size.width) * plan.size.height * read.bytes};
+    if(!take_first_channel(pixels, read.bytes, part, frame, plan.size.width)) throw std::runtime_error{"a view read back does not fit its frame"};
   }
+  api.BindFramebuffer(gl::framebuffer, framebuffer);
   api.ReadBuffer(gl::colour_attachment0);
   api.PixelStorei(gl::pack_row_length, 0);
   api.BindFramebuffer(gl::framebuffer, 0);
@@ -2116,6 +2170,7 @@ void world_renderer::complete(graphics::frame_finish const &finish) {
 void world_renderer::hand_back(render::framebuffer &output) {
   current const made_current{context};
   if(!finisher) throw std::runtime_error{"the GPU renderer has finished no frame"};
+  context.wait_until_drawn();
   finisher->read(output);
 }
 

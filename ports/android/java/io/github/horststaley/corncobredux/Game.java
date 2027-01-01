@@ -31,8 +31,8 @@ final class Game {
   /** Where the back gesture is kept off, in pixels: a left, top, right and bottom for each place. As of the last redrawPad, like the buttons. */
   static native int[] exclusions();
 
-  /** A refresh of the display, at System.nanoTime's time, for which the game draws a frame if it can: whether it runs on. */
-  static native boolean frame(long nanoseconds);
+  /** A refresh of the display, at System.nanoTime's time, for which the game draws a frame if it can. */
+  static native void frame(long nanoseconds);
   /** Draws the buttons, by the view's own methods. */
   static native void draw(PadView view);
   /** The drawing of the buttons that was asked for by this number is on its way to the screen. */
