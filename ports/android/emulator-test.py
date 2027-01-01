@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -1027,7 +1028,8 @@ def folding(phone, out):
         run.still("folding-open", flying=True, whole=False)
         guns = re.findall(r"^flight controls: .* guns ([\d.]+) ([\d.]+) ([\d.]+) [\d.]+", run.log(), re.MULTILINE)[-1]
         middle_of_it = [str(round((float(part) + float(guns[2]) / 2) * run.screen()[2])) for part in guns[:2]]
-        finger = subprocess.Popen(phone.command("shell", "input", "touchscreen", "swipe", *middle_of_it, *middle_of_it, "8000"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # Told beside the rest, as the phone folds meanwhile.
+        finger = ThreadPoolExecutor(1).submit(phone.tell, "shell", "input", "touchscreen", "swipe", *middle_of_it, *middle_of_it, "8000", timeout=40)
         time.sleep(2)
         for name in ("folding-folded", "folding-opened", "folding-folded-again", "folding-opened-again"):
             folded = "folded" in name
@@ -1046,7 +1048,7 @@ def folding(phone, out):
             run.check(run.pid() == before and run.log().count("screen drawn with ") == drawn, f"the same game goes on in {name}")
             run.still(name, flying=True, whole=False)
             if finger:
-                finger.wait(30)
+                finger.result()
                 held = float(run.recorded(r"touch control=gun held=([0-9.]+)", "that the guns were let go of").group(1))
                 run.check(held < 7, f"the guns are let go of as the phone folds, not held for {held} s")
                 finger = None

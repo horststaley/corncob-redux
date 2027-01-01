@@ -130,6 +130,9 @@ elif ".ppm" in line:
         sys.stdout.buffer.write(whole.getvalue()[:len(whole.getvalue()) // 2])
     else:
         scene.save(sys.stdout.buffer, "PPM")
+elif "swipe" in words:
+    if how == "hangs with a finger down":
+        time.sleep(300)
 elif words[0] == "install":
     if how == "hangs as the app is installed":
         time.sleep(300)
@@ -308,6 +311,7 @@ CASES = (
     ("stays wide as it folds", 1, "not so: the game has the narrow screen outside in folding-folded, not 914x411 points", "folding"),
     ("starts again as it folds", 1, "not so: the same game goes on in folding-folded", "folding"),
     ("holds the guns as it folds", 1, "not so: the guns are let go of as the phone folds, not held for 8.0 s", "folding"),
+    ("hangs with a finger down", 3, "adb shell input took over", "folding"),
     ("doesn't install", 1, "NO_MATCHING_ABIS"),
     ("never starts", 3, "the emulator ended as it started"),
     ("has no graphics", 3, "SurfaceFlinger names no OpenGL ES"),
@@ -340,9 +344,9 @@ def begin(within, how, part):
     for scene in ("runway", "approach", "buildings", "departure", "horizon"):
         Image.new("RGB", (240, 120), (90, 90, 90)).save(folder / "desktops" / f"{scene}.ppm")
     # Waits that are to run out do so twenty times as fast, but not those for adb, which a busy computer may well need: subprocess has its clock by then.
-    # The wait for the app to be installed is a shorter one, as a stand-in's takes no time.
+    # The waits for the app to be installed and for a finger are shorter ones, as a stand-in's take no time.
     fast = ("import runpy, subprocess, sys, time; real = time.monotonic; began = real(); time.monotonic = lambda: began + (real() - began) * 20; "
-            "run = subprocess.run; subprocess.run = lambda told, timeout=None, **how: run(told, timeout=20 if 'install' in told else timeout, **how); "
+            "run = subprocess.run; subprocess.run = lambda told, timeout=None, **how: run(told, timeout=20 if 'install' in told or 'swipe' in told else timeout, **how); "
             "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')")
     return folder, subprocess.Popen([sys.executable, "-c", fast, str(TESTER), str(folder / "app.apk"), str(folder / "out"), "--parts", part,
                                      "--pictures", str(folder / "gpu_pictures"), str(folder / "desktops")],
