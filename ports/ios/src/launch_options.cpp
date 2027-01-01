@@ -167,6 +167,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       needs_value();
       options.crash_at = number(name, value);
       if(options.crash_at < 0) throw std::invalid_argument{"--crash-at must not be negative"};
+    } else if(name == "stall-in-one") {
+      options.stall_in_one = true;
     } else if(name == "stall-chip") {
       needs_value();
       auto const at{value.find('@')};

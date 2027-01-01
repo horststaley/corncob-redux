@@ -167,7 +167,8 @@ bool write_png(corncob::render::framebuffer const &frame, NSURL *const url) {
 - (void)updateSending;
 - (void)describe:(telemetry::recorder &)session;
 - (void)describeState:(telemetry::recorder &)session;
-- (void)stallChip:(double)seconds;
+- (void)stallChip:(double)seconds inOne:(bool)inOne;
+- (void *)renewGraphics;
 - (void)stoppedFor:(std::string const &)reason;
 - (void)exitWith:(int)status;
 @end
@@ -238,7 +239,8 @@ public:
   bool write_still(corncob::render::framebuffer const &frame, std::filesystem::path const &file) override {
     return write_png(frame, [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]]);
   }
-  void stall_gpu(double const seconds) override {[controller stallChip:seconds];}
+  void stall_gpu(double const seconds, bool const in_one) override {[controller stallChip:seconds inOne:in_one];}
+  void *renew_graphics() override {return [controller renewGraphics];}
   void stopped(std::string const &reason) override {[controller stoppedFor:reason];}
   void leave(int const status) override {[controller exitWith:status];}
 };
@@ -274,6 +276,8 @@ public:
   corncob::ios::launch_options options;
   id<MTLDevice> device;
   id<MTLCommandQueue> queue;
+  CAMetalLayer *layer;                                                         // The view's own, or a later one over it.
+  id<MTLTexture> given;                                                        // The last frame's, which the app may give again.
   CADisplayLink *link;
   CorncobTouchPad *pad;
   // The game's app, which uses the pad and the system and so goes before them.
@@ -314,7 +318,7 @@ public:
     if(!device) throw std::runtime_error{"this device has no Metal GPU"};
     queue = [device newCommandQueue];
     if(!queue) throw std::runtime_error{"the Metal GPU gave no command queue"};
-    auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
+    layer = static_cast<CAMetalLayer *>(self.view.layer);
     presenter = std::make_unique<corncob::ios::metal_presenter>(device, queue, layer, &chip);
     system = std::make_unique<uikit_system>(self);
     app = std::make_unique<corncob::ios::phone_app>(*system, [pad model], options, std::filesystem::path{documents.path.UTF8String}, (__bridge void *)device,
@@ -524,19 +528,57 @@ public:
   [sender tryNow];
 }
 
-// Work the graphics chip can't finish until these seconds are up, nor any of the app's after it.
-- (void)stallChip:(double)seconds {
-  id<MTLSharedEvent> const event{[device newSharedEvent]};
-  id<MTLCommandBuffer> const commands{[queue commandBuffer]};
-  if(!event || !commands) {
-    std::cout << "Could not stall the graphics chip" << std::endl;
-    return;
+// A queue, a layer and a presenter in place of those the graphics chip is stuck with: the new queue, or null if there is
+// none to be had, and the old stay. The old presenter is never freed, and keeps its queue and layer, all of whose pictures
+// the chip may hold.
+- (void *)renewGraphics {
+  id<MTLCommandQueue> const fresh{[device newCommandQueue]};
+  if(!fresh) return nullptr;
+  auto *const over{[CAMetalLayer layer]};
+  try {
+    auto made{std::make_unique<corncob::ios::metal_presenter>(device, fresh, over, &chip)};
+    static_cast<void>(presenter.release());
+    presenter = std::move(made);
+  } catch(std::exception const &error) {
+    std::cerr << "WARNING: the graphics could not be set up again: " << error.what() << std::endl;
+    return nullptr;
   }
-  [commands encodeWaitForEvent:event value:1];
-  [commands commit];
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(seconds * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    event.signaledValue = 1;
-  });
+  [self fit:over];
+  // Under the pad and over the last one, whose picture stays in sight until this one has its first.
+  if(layer == self.view.layer) {
+    [self.view.layer insertSublayer:over atIndex:0];
+  } else {
+    [self.view.layer insertSublayer:over above:layer];
+  }
+  layer = over;
+  queue = fresh;
+  return (__bridge void *)queue;
+}
+
+// Work the graphics chip can't finish until these seconds are up, nor any of the app's after it. Metal ends a wait after 5
+// seconds, with a time-out error, on GitHub's Macs, so it is a row of short ones, or in one to see that happen.
+- (void)stallChip:(double)seconds inOne:(bool)inOne {
+  id<MTLSharedEvent> const event{[device newSharedEvent]};
+  auto const pieces{inOne ? 1u : static_cast<unsigned int>(std::ceil(seconds / 2))};
+  auto const began{std::chrono::steady_clock::now()};
+  for(unsigned int number{1}; number <= pieces; ++number) {
+    id<MTLCommandBuffer> const commands{event ? [queue commandBuffer] : nil};
+    if(!commands) {
+      std::cout << "Could not stall the graphics chip" << std::endl;
+      return;
+    }
+    [commands encodeWaitForEvent:event value:number];
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> const done) {
+      if(number != pieces && done.status != MTLCommandBufferStatusError) return;
+      double const after{std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count()};
+      std::string const how{done.status == MTLCommandBufferStatusError ? std::format("by the system, error {}", done.error.code) : std::string{"as asked"}};
+      std::cout << std::format("The graphics chip's stall ended {} after {:.1f} s\n", how, after) << std::flush;
+    }];
+    [commands commit];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<std::int64_t>(seconds * number / pieces * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      event.signaledValue = number;
+    });
+  }
   std::cout << "Stalling the graphics chip, as --stall-chip asks" << std::endl;
 }
 
@@ -623,13 +665,26 @@ public:
   return self.view.window.screen.nativeScale > 0 ? self.view.window.screen.nativeScale : UIScreen.mainScreen.nativeScale;
 }
 
+// Sizes a layer the game is shown in to the view, at once rather than gradually.
+- (void)fit:(CAMetalLayer *)shown {
+  CGFloat const scale{[self scale]};
+  CGSize const size{self.view.bounds.size};
+  [CATransaction begin];
+  CATransaction.disableActions = YES;
+  if(shown != self.view.layer) shown.frame = self.view.bounds;
+  // Those beneath too: the last picture stays in sight there until the newest layer has its first.
+  for(CALayer *each in self.view.layer.sublayers) {
+    if([each isKindOfClass:CAMetalLayer.class]) each.frame = self.view.bounds;
+  }
+  shown.contentsScale = scale;
+  shown.drawableSize = CGSizeMake(size.width * scale, size.height * scale);
+  [CATransaction commit];
+}
+
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   [self noteLayout];
-  CGFloat const scale{[self scale]};
-  auto *const layer{static_cast<CAMetalLayer *>(self.view.layer)};
-  layer.contentsScale = scale;
-  layer.drawableSize = CGSizeMake(self.view.bounds.size.width * scale, self.view.bounds.size.height * scale);
+  [self fit:layer];
   if(app) app->resized();
   [self reportScreen];
 }
@@ -771,7 +826,8 @@ public:
 }
 
 - (bool)present:(corncob::ios::shown_frame const &)shown in:(corncob::ios::frame_area const &)area {
-  return presenter->present(shown.pixels, (__bridge id<MTLTexture>)shown.texture, shown.texture_size, shown.readout, area, shown.fills);
+  given = (__bridge id<MTLTexture>)shown.texture;
+  return presenter->present(shown.pixels, given, shown.texture_size, shown.readout, area, shown.fills);
 }
 
 - (void)tick:(CADisplayLink *)sender {

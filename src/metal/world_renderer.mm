@@ -976,7 +976,7 @@ void world_renderer::render(graphics::world_frame const &frame, graphics::view_d
       s.dropped = true;
       return;
     }
-    if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{"the Metal renderer failed drawing the 3D views: " + describe(commands.error)};
+    if(commands.status == MTLCommandBufferStatusError) throw std::runtime_error{failed("drawing the 3D views", commands.error)};
     render::mark_frame(render::frame_part::readback);
     if(readback) {
       auto const *const staging{static_cast<std::byte const *>(readback.contents)};
@@ -1079,7 +1079,7 @@ void world_renderer::hand_back(render::framebuffer &output) {
     // be to run.
     for(auto const &[sent, doing] : {std::pair{s.kept_drawing, "drawing the 3D views"}, std::pair{s.finishing, "finishing the frame"}}) {
       [sent waitUntilCompleted];
-      if(sent.status == MTLCommandBufferStatusError) throw std::runtime_error{std::string{"the Metal renderer failed "} + doing + ": " + describe(sent.error)};
+      if(sent.status == MTLCommandBufferStatusError) throw std::runtime_error{failed(doing, sent.error)};
     }
     s.failures.check();
   }

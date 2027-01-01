@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -24,6 +25,7 @@
 #include "metal/chip_watch.h"
 #include "platform/audio_output.h"
 #include "platform/key_codes.h"
+#include "port_renderer.h"
 #include "ports/android/src/fingers.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
@@ -80,8 +82,15 @@ public:
   bool shows{true};                                                            // Whether a frame can be shown,
   bool breaks{false};                                                          // or showing it fails the game.
   corncob::metal::chip_watch *stuck{nullptr};                                  // Of a graphics chip that a frame waits for in vain.
+  corncob::metal::chip_watch *losing{nullptr};                                 // Of one whose pictures all end in an error,
+  bool mends{false};                                                           // or do so no more.
   unsigned int asked{0};                                                       // How many frames were given to show.
-  std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time.
+  std::vector<double> stalls;                                                  // The seconds the chip was to be stalled for, each time,
+  double stalled_until{0};                                                     // when the last of them ends,
+  bool in_one_stall{false};                                                    // and whether it was asked for in one wait.
+  std::vector<int> queues;                                                     // The graphics set up again, a queue each,
+  bool renews{true};                                                           // where they can be,
+  double renewing{0};                                                          // which takes so many seconds.
   std::map<std::string, double, std::less<>> settings;
   std::map<std::string, bool, std::less<>> flags;
   std::vector<std::string> announced;
@@ -106,6 +115,16 @@ public:
     if(stuck) {
       stuck->ran_out("screen", 3, long_time());
       return false;
+    }
+    if(losing) {
+      auto const count{losing->expect()};
+      bool const told{!losing->losing()};
+      if(mends) *losing->lost_pictures() = 0;
+      else ++*losing->lost_pictures();
+      ++*count;
+      frame = shown;
+      area = where;
+      return told;
     }
     if(breaks) throw std::runtime_error{"the picture could not be made: a test"};
     frame = shown;
@@ -133,7 +152,16 @@ public:
     std::ofstream{file} << still.width << 'x' << still.height;
     return true;
   }
-  void stall_gpu(double const seconds) override {stalls.push_back(seconds);}
+  void stall_gpu(double const seconds, bool const in_one) override {
+    in_one_stall = in_one;
+    stalls.push_back(seconds);
+    stalled_until = now + seconds;
+  }
+  void *renew_graphics() override {
+    queues.push_back(0);
+    now += renewing;
+    return renews ? static_cast<void *>(this) : nullptr;
+  }
   void stopped(std::string const &reason) override {stopped_for = reason;}
   void leave(int const status) override {left = status;}
 };
@@ -151,7 +179,8 @@ struct running {
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder / "saves");
     if(classic) std::ofstream{folder / "saves" / "redux.cfg"} << "classic_menus 1\n";
-    arguments.insert(arguments.end(), {ios::made_up_gpu ? "--renderer=gpu" : "--renderer=cpu", "--save-dir=" + (folder / "saves").string()});
+    if(std::ranges::find(arguments, std::string{"--renderer=gpu"}) == arguments.end()) arguments.emplace_back("--renderer=cpu");
+    arguments.emplace_back("--save-dir=" + (folder / "saves").string());
     if(!sound) arguments.insert(arguments.end(), {"--no-sound", "--no-music"});
     if(quick) arguments.emplace_back("--resolution=320x200");                  // Rather than as sharp as the screen.
     given = std::move(arguments);
@@ -219,6 +248,13 @@ struct running {
       if(so()) return true;
     }
     return false;
+  }
+  // How often the sessions' lines so far have this.
+  unsigned int count(std::string_view const what) {
+    std::string const text{session_text()};
+    unsigned int found{0};
+    for(auto at{text.find(what)}; at != std::string::npos; at = text.find(what, at + 1)) ++found;
+    return found;
   }
   // The sessions' lines so far.
   std::string session_text() {
@@ -1023,8 +1059,11 @@ void check_hint_words(std::filesystem::path const &within) {
 
 void check_dropped_frames(std::filesystem::path const &within) {
   /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint, and the hold settles
-  ios::made_up_gpu = true;
-  running run{within, "dropped", parked};
+  using ios::port_renderer;
+  port_renderer::there = true;
+  std::vector<std::string> arguments{parked};
+  arguments.emplace_back("--renderer=gpu");
+  running run{within, "dropped-on-foot", arguments};
   auto step{[&]{
     run.phone.held = held_at(0, 40, run.phone.now);
     run.step();
@@ -1036,16 +1075,16 @@ void check_dropped_frames(std::filesystem::path const &within) {
   // FAST, under a finger as the pilot steps out, is let go of before the first frame on foot, dropped as it is.
   run.down(2, {pad_button::control, control_id::fast_forward});
   std::vector<bool> fast;
-  ios::gpu_draws = [&]{fast.push_back(run.pad.held_controls().test(static_cast<std::size_t>(control_id::fast_forward)));};
-  ios::gpu_drops = 4;                                                          // The one the pilot steps out in among them.
+  port_renderer::draws = [&]{fast.push_back(run.pad.held_controls().test(static_cast<std::size_t>(control_id::fast_forward)));};
+  port_renderer::drops = 4;                                                          // The one the pilot steps out in among them.
   run.tap({pad_button::control, control_id::eject});
-  ios::gpu_draws = nullptr;
-  check(ios::gpu_drops == 2 && !run.walking(), "the frames as the pilot steps out are shown");
+  port_renderer::draws = nullptr;
+  check(port_renderer::drops == 2 && !run.walking(), "the frames as the pilot steps out are shown");
   check(fast == std::vector{true, false}, "FAST goes on into the first frame on foot, or ends before it");
   for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
   check(run.walking() && !run.pad.hinted().empty(), "a walk that begins in a dropped frame has no hint");
   for(int frame{0}; frame != 60 * 12; ++frame) {
-    if(frame % 60 == 0) ios::gpu_drops = 1;
+    if(frame % 60 == 0) port_renderer::drops = 1;
     step();
   }
   check(run.walking() && run.phone.settings["walkingHints"] == 1, "nor does it count");
@@ -1053,9 +1092,9 @@ void check_dropped_frames(std::filesystem::path const &within) {
   run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
   run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
   run.pad.move(1, 506, 180, run.phone.now, run.phone.now);
-  ios::gpu_drops = 1;
+  port_renderer::drops = 1;
   step();
-  check(ios::gpu_drops == 0 && run.phone.settings["walkingHints"] == 5 && run.pad.hinted().empty(), "a drag in a dropped frame doesn't end the hint");
+  check(port_renderer::drops == 0 && run.phone.settings["walkingHints"] == 5 && run.pad.hinted().empty(), "a drag in a dropped frame doesn't end the hint");
   run.pad.cancel(1, run.phone.now, run.phone.now);
   check(run.session_text().contains("event=middle"), "with a frame a second dropped the hold never settles");
   run.launch();
@@ -1064,7 +1103,7 @@ void check_dropped_frames(std::filesystem::path const &within) {
   run.tap({pad_button::control, control_id::eject});
   for(int frame{0}; frame != 60 && !run.walking(); ++frame) step();
   check(run.walking() && run.pad.hinted().empty(), "the next run shows a hint that was learnt");
-  ios::made_up_gpu = false;
+  port_renderer::there = false;
 }
 
 void check_settings(std::filesystem::path const &within) {
@@ -1281,17 +1320,12 @@ void check_frames(std::filesystem::path const &within) {
 void check_chip(std::filesystem::path const &within) {
   /// While the graphics chip is behind, the game's time stands still, and the session says so at once
   std::vector<std::string> arguments{aloft};
-  arguments.emplace_back("--stall-chip=6@2");
+  arguments.insert(arguments.end(), {"--stall-chip=6@2", "--stall-in-one"});
   running run{within, "chip", arguments};
-  auto const count{[&](std::string_view const what){
-    std::string const text{run.session_text()};
-    unsigned int found{0};
-    for(auto at{text.find(what)}; at != std::string::npos; at = text.find(what, at + 1)) ++found;
-    return found;
-  }};
+  auto const count{[&](std::string_view const what){return run.count(what);}};
   check(run.until([&]{return run.flying();}), "a flight starts");
   run.steps(130);
-  check(run.phone.stalls == std::vector{6.0}, "the chip is stalled as asked, once");
+  check(run.phone.stalls == std::vector{6.0} && run.phone.in_one_stall, "the chip is stalled as asked, once");
   auto const finished{run.chip.expect()};
   run.phone.stuck = &run.chip;
   run.step();
@@ -1321,6 +1355,239 @@ void check_chip(std::filesystem::path const &within) {
   check(!run.flying() && run.phone.frame.fills, "so the menu is still there once the chip is back");
   run.steps(70);
   check(run.tap_until([&]{return run.flying();}), "and a tap goes on with the flight, a second after");
+}
+
+void check_stuck_chip(std::filesystem::path const &within) {
+  /// A graphics chip that stays stuck has the graphics set up again, twice at most, the second time without the GPU renderer
+  using ios::port_renderer;
+  port_renderer::there = true;
+  port_renderer::made = port_renderer::freed = 0;
+  std::vector<std::string> arguments{aloft};
+  arguments.insert(arguments.end(), {"--renderer=gpu", "--stall-chip=60@2"});
+  {
+    running run{within, "stuck", arguments};
+    check(run.until([&]{return run.flying();}) && port_renderer::made == 1, "a flight starts, drawn by the GPU");
+    check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
+    check(!run.phone.in_one_stall, "by short waits, unless told otherwise");
+    // Each queue the chip is given gets stuck, with work on it that never completes.
+    auto const stick{[&]{
+      static_cast<void>(run.chip.expect());
+      run.phone.stuck = &run.chip;
+      run.step();
+      run.phone.stuck = nullptr;
+    }};
+    stick();
+    run.step();
+    run.phone.now += 600;
+    run.steps(285);
+    check(run.phone.queues.empty(), "time away counts for no more than a frame, and nothing is set up again before 5 seconds");
+    auto const asked{run.phone.asked};
+    auto const flown{run.count(" flight ")};
+    run.steps(15);
+    check(run.phone.queues.size() == 1 && run.count(" chip state=renewed times=1 processor=0\n") == 1, "after 5 seconds the graphics are set up again");
+    check(port_renderer::made == 2 && port_renderer::last_queue == &run.phone && port_renderer::freed == 0, "with a GPU renderer on the new queue, the old one never freed");
+    check(run.phone.asked > asked && run.phone.announced.empty(), "and the flight is shown again, with nothing to say");
+    run.steps(130);
+    check(run.count(" flight ") > flown, "and goes on");
+    stick();
+    run.steps(310);
+    check(run.phone.queues.size() == 2 && run.count(" chip state=renewed times=2 processor=1\n") == 1, "stuck again, they are set up again");
+    check(port_renderer::made == 2 && port_renderer::freed == 0, "without a GPU renderer, the old one never freed");
+    check(run.phone.announced.size() == 1, "which the screen says once");
+    run.steps(130);
+    check(run.count(" drawing=cpu") == 1 && run.count(" renderer=cpu ") == 0, "the processor draws, the setting being as it was");
+    auto const before{run.phone.asked};
+    stick();
+    run.steps(1200);
+    check(run.app->runs() && run.phone.queues.size() == 2 && run.phone.asked == before + 1, "stuck a third time, the game waits, and sets nothing up");
+    check(run.phone.announced.size() == 2, "which the screen says once more");
+  }
+  check(port_renderer::freed == 0, "nor are the old ones freed as the game goes");
+  {
+    port_renderer::made = 0;
+    running run{within, "unrenewed", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    run.phone.renews = false;
+    auto const finished{run.chip.expect()};
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(1200);
+    check(run.phone.queues.size() == 2 && run.count(" chip state=not_renewed ") == 2, "graphics that can't be set up again are tried twice");
+    auto const asked{run.phone.asked};
+    ++*finished;
+    run.steps(130);
+    check(run.phone.asked == asked + 130 && port_renderer::made == 1 && port_renderer::freed == 0, "and the old ones go on once the chip is back");
+    check(run.count(" drawing=cpu") == 0 && run.phone.announced.size() == 1, "the GPU drawing as before, the screen having said once that there was still no picture");
+  }
+  {
+    port_renderer::made = port_renderer::freed = 0;
+    running run{within, "unmade", arguments};
+    check(run.until([&]{return run.flying();}) && port_renderer::made == 1, "a flight starts");
+    port_renderer::there = false;
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    port_renderer::there = true;
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && run.phone.announced.size() == 1, "with no new GPU renderer to be made, the session and the screen say that the processor draws");
+    run.steps(130);
+    check(run.count(" drawing=cpu") == 1 && port_renderer::made == 1 && port_renderer::freed == 0, "which it does");
+  }
+  {
+    port_renderer::there = false;
+    running run{within, "without", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts without a GPU renderer");
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    port_renderer::there = true;
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && run.phone.announced.empty(), "set up again, the processor draws on, which is nothing new to the screen");
+  }
+  {
+    running run{within, "stalled", arguments};
+    // It begins late, after a slow frame.
+    run.step();
+    run.phone.now += 10;
+    check(run.until([&]{return !run.phone.stalls.empty();}), "the chip is stalled");
+    double const until{run.phone.stalled_until};
+    run.phone.renewing = 2;
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    run.steps(310);
+    check(run.phone.queues.size() == 1 && run.phone.stalls.size() == 2, "a stall not yet over goes on on the new queue");
+    check(std::abs(run.phone.stalled_until - until) < 0.1, "to end when it was to, however long setting up took");
+  }
+  {
+    // The chip goes on, but the system ends every picture for the screen in an error.
+    port_renderer::made = port_renderer::freed = 0;
+    running run{within, "lost", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    run.phone.losing = &run.chip;
+    run.steps(4);
+    check(run.count(" chip state=late wait=screen lost=3\n") == 1, "pictures that end in an error are noticed");
+    auto const asked{run.phone.asked};
+    auto const flown{run.count(" flight ")};
+    auto const size{run.phone.frame.size};
+    run.phone.frame = {};
+    run.steps(180);
+    check(run.phone.asked - asked >= 2 && run.phone.asked - asked <= 3, "a picture a second is tried");
+    check(size.width > 0 && run.phone.frame.size.width == size.width && run.phone.frame.size.height == size.height, "the last again");
+    check(run.count(" flight ") == flown, "while nothing flies");
+    run.steps(130);
+    check(run.phone.queues.size() == 1 && run.count(" chip state=renewed times=1 processor=0\n") == 1, "after 5 seconds the graphics are set up again");
+    run.steps(700);
+    check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2, "and again, and then the screen says that it was in vain");
+    run.steps(1200);
+    check(run.phone.queues.size() == 2 && run.phone.announced.size() == 2 && port_renderer::freed == 0, "once, and nothing more is set up, nor freed");
+    check(run.count(" flight ") <= flown + 2, "nor has the flight gone on but for the frames after each");
+    run.phone.mends = true;
+    check(run.until([&]{return run.count(" chip state=back ") == 1;}, 2), "a picture tried that is shown brings the chip back");
+    auto const later{run.phone.asked};
+    auto const before{run.count(" flight ")};
+    run.steps(130);
+    check(run.phone.asked == later + 130 && run.count(" flight ") > before, "and the flight goes on");
+  }
+  {
+    // The last picture is lost while a frame of another kind, which is dropped, is made.
+    running run{within, "dropped", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    run.app->press(keys::escape);
+    run.steps(60);
+    auto const page{run.phone.area};
+    check(!run.flying() && run.phone.frame.fills && page.width > run.phone.part.clear.width * run.phone.part.scale, "the paused menu has the whole screen");
+    auto const asked{run.phone.asked};
+    port_renderer::drops = 1;
+    run.app->press(keys::escape);
+    run.step();
+    check(port_renderer::drops == 0 && run.phone.asked == asked, "the flight's next frame is dropped");
+    run.phone.losing = &run.chip;
+    run.phone.area = {};
+    *run.chip.lost_pictures() = 3;
+    run.step();
+    check(run.phone.asked == asked + 1 && run.phone.frame.fills && run.phone.area.width == page.width && run.phone.area.left == page.left, "the menu is tried again where it was");
+  }
+  {
+    // The system ends the renderer's work in an error.
+    running run{within, "failed", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    check(run.count(" chip ") == 0 && run.phone.announced.empty(), "with nothing to say");
+    port_renderer::fails = true;
+    run.steps(130);
+    port_renderer::fails = false;
+    check(run.app->runs() && run.count(" chip state=failed reason=") == 1 && run.phone.announced.size() == 1, "a renderer that fails is told of once, in the session and on the screen");
+    check(run.count(" drawing=cpu") == 1, "and the processor draws");
+  }
+  {
+    // It does so in the last frame before the chip gets stuck.
+    port_renderer::made = 0;
+    running run{within, "failed-stuck", arguments};
+    check(run.until([&]{return run.flying();}), "a flight starts");
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    port_renderer::fails = true;
+    run.step();
+    port_renderer::fails = false;
+    run.phone.stuck = nullptr;
+    check(run.count(" chip state=failed reason=") == 1, "a renderer that fails is told of in that frame");
+    run.steps(310);
+    check(run.count(" chip state=renewed times=1 processor=1\n") == 1 && port_renderer::made == 1, "and stays gone when the graphics are set up again");
+    run.steps(130);
+    check(run.count(" drawing=cpu") == 1 && run.count(" chip state=failed ") == 1 && run.phone.announced.size() == 1, "the processor drawing, which is told of once");
+  }
+  port_renderer::there = false;
+}
+
+void check_stuck_on_foot(std::filesystem::path const &within) {
+  /// The graphics are set up again under a pilot on foot too, who stands still until then and goes on as the fingers have it
+  using ios::port_renderer;
+  port_renderer::there = true;
+  std::vector<std::string> arguments{parked};
+  arguments.emplace_back("--renderer=gpu");
+  running run{within, "stuck-on-foot", arguments};
+  run.phone.settings["tiltSensitivityChosen"] = 0;
+  run.launch();
+  check(run.until([&]{
+    if(!run.flying()) run.app->press(keys::enter);
+    return run.flying() && run.phone.now > 5;
+  }), "a parked flight starts");
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  check(run.until([&]{return run.walking();}, 2), "EJECT steps out of it");
+  auto const &ring{run.pad.walking()->stick};
+  run.pad.touch(1, ring.left + ring.width / 2, ring.top + ring.height / 2, run.phone.now, run.phone.now);
+  run.pad.move(1, ring.left + ring.width / 2, ring.top + 5, run.phone.now, run.phone.now);
+  for(std::size_t time{1}; time != 3; ++time) {
+    std::string const which{std::format(", time {}", time)};
+    run.steps(130);
+    static_cast<void>(run.chip.expect());
+    run.phone.stuck = &run.chip;
+    run.step();
+    run.phone.stuck = nullptr;
+    auto const asked{run.phone.asked};
+    auto const told{run.count(" pilot ")};
+    run.steps(280);
+    check(run.phone.asked == asked && run.count(" pilot ") == told && run.phone.queues.size() == time - 1, "the pilot walks unseen as the chip is stuck" + which);
+    run.steps(30);
+    check(run.phone.queues.size() == time && run.phone.asked > asked, "stuck for 5 seconds on foot, the graphics aren't set up again" + which);
+    check(run.walking() && run.pad.stick_shown() && run.pad.walked_by().push().forward, "the pilot doesn't walk on under the same finger" + which);
+    run.pad.touch(2, 400, 180, run.phone.now, run.phone.now);
+    run.pad.move(2, 406, 180, run.phone.now, run.phone.now);
+    run.step();
+    run.pad.move(2, 506, 180, run.phone.now, run.phone.now);
+    run.step();
+    check(run.phone.frame.dragged > 20, "nor does a drag turn the view" + which);
+    run.pad.cancel(2, run.phone.now, run.phone.now);
+    run.steps(130);
+    check(run.count(" pilot ") > told, "nor does the session go on" + which);
+  }
+  check(run.count(" drawing=cpu") == 1, "the processor doesn't draw the walk after the second time");
+  port_renderer::there = false;
 }
 
 void check_sound(std::filesystem::path const &within) {
@@ -1627,6 +1894,8 @@ int main(int const argc, char *const argv[]) {
     check_unfolding(within);
     check_frames(within);
     check_chip(within);
+    check_stuck_chip(within);
+    check_stuck_on_foot(within);
     check_sound(within);
     check_captures(within);
     for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);
