@@ -315,6 +315,33 @@ void pass_checks() {
   require(count(true) > 20 && count(true) % 2 == 0, "a wall hides fringes of another pass");
 }
 
+void slit_checks() {
+  /// Outlines that go straight back along themselves at a corner, which polygon_fringe_checks' own rarely do, though they
+  /// turn one way at every other: an edge within them is nearest to some pixel, which takes its coverage and depth
+  struct slit {
+    std::vector<graphics::projected_point> outline;
+    int x;
+    int y;
+    double coverage;
+    double depth;
+  };
+  std::array const slits{
+    slit{{{44, 41, 0.32}, {46, 41, 0.46}, {43, 43, 0.08}, {43, 40, 0.49}, {46, 41, 0.55}}, 45, 41, 0.86132495094369266, 0.38692307692307693},
+    slit{{{21, 1.75, 0.34}, {18.75, 0.25, 0.85}, {21, 2.5, 0.62}, {22, 2.25, 0.34}, {18.75, 0.25, 0.79}}, 19, 1, 0.64644660940672627, 0.74777777777777776},
+    slit{{{42, 64, 0.28}, {48, 64, 0.72}, {52, 47, 0.67}, {45, 47, 0.4}, {33, 65, 0.37}, {49, 64, 0.38}}, 48, 63, 0.62781108269598573, 0.71827868852459009},
+  };
+  auto const view{view_of({0, 0, 96, 80}, false)};
+  for(auto const &[outline, x, y, coverage, depth] : slits) {
+    unsigned int found{0};
+    graphics::polygon_fringe(view, outline, [&](int const at_x, int const at_y, double const at_depth, double const at_coverage){
+      if(at_x != x || at_y != y) return;
+      ++found;
+      require(std::abs(at_coverage - coverage) < 1e-9 && std::abs(at_depth - depth) < 1e-9, "a pixel beside a slit took another edge's fringe");
+    });
+    require(found == 1, "a slit's fringe lost a pixel");
+  }
+}
+
 } // anonymous namespace
 
 int main() try {
@@ -324,6 +351,7 @@ int main() try {
   raised_checks(total);
   order_checks();
   pass_checks();
+  slit_checks();
   require(total.kept < total.whole * 3 / 4, "few hidden fringes were left out");
   std::cout << "Of " << total.whole << " fringe pixels, " << total.kept << " kept\n";
   return EXIT_SUCCESS;

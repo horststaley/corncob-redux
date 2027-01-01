@@ -94,8 +94,11 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
     plain = triangle_area(a, b, c) * winding > 1e-9 * (ax * ax + ay * ay + bx * bx + by * by);
     if((ay > 0 || (ay == 0 && ax > 0)) != (by > 0 || (by == 0 && bx > 0))) ++reversals;
   }
+  // Only such an outline surely has one edge on each side of it: one that doubles straight back along itself may pass the
+  // sum below, as its half turn there may count either way, but has an edge inside it.
+  bool const simple{plain && reversals == 2};
   if(plain) {
-    convex = reversals == 2;
+    convex = simple;
   } else {
     double turning{0};
     for(std::size_t i{0}; i != corners.size(); ++i) {
@@ -174,28 +177,16 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
     double const coverage{1.0 - std::sqrt(nearest.squared)};
     if(coverage > 0) fringe(column, line, nearest.depth, coverage);
   }};
-  // The pixels [x, end) of a row, each of which one edge alone decides, worked out several at a time.
+  // The pixels [x, end) of a row, each of which one edge alone decides. One at a time, as measure() takes them: a compiler
+  // that took several together might fuse other multiplications and additions, and so round some differently.
   auto measure_along{[&](run const &edge, int x, int const end, int const line){
-    int constexpr batch{16};
-    std::array<double, batch> coverage;
-    std::array<double, batch> depth;
     run const decides{edge};
     double const y{line + 0.5};
-    while(x < end) {
-      if(!seen(x, line)) {
-        ++x;
-        continue;
-      }
-      int const size{std::min(batch, end - x)};
-      for(int i{0}; i < size; ++i) {
-        auto const found{nearest_on(decides, x + i + 0.5, y)};
-        coverage[static_cast<std::size_t>(i)] = 1.0 - std::sqrt(found.squared);
-        depth[static_cast<std::size_t>(i)] = found.depth;
-      }
-      for(int i{0}; i < size; ++i) {
-        if(coverage[static_cast<std::size_t>(i)] > 0) fringe(x + i, line, depth[static_cast<std::size_t>(i)], coverage[static_cast<std::size_t>(i)]);
-      }
-      x += size;
+    for(; x < end; ++x) {
+      if(!seen(x, line)) continue;
+      auto const found{nearest_on(decides, x + 0.5, y)};
+      double const coverage{1.0 - std::sqrt(found.squared)};
+      if(coverage > 0) fringe(x, line, found.depth, coverage);
     }
   }};
   double top{std::numeric_limits<double>::infinity()};
@@ -206,7 +197,7 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
   }
   int const first_row{std::max(view.bounds.top, static_cast<int>(std::floor(top - 1.5)))};
   int const last_row{std::min(view.bounds.bottom, static_cast<int>(std::ceil(bottom + 1.0)))};
-  // Most rows of a convex polygon lie far from any corner, where one edge bounds them on the left and one on the right:
+  // Most rows of a simple convex polygon lie far from any corner, where one edge bounds them on the left and one on the right:
   // each then decides the pixels beside it alone, so that nothing else need be measured, nor the fill be worked out. A
   // row where anything comes within rounding of a pixel's centre, or the two edges come close, is left to the walk below.
   double constexpr rounding{1e-6};
@@ -278,7 +269,7 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
   // edge lies a little way in from both its ends, that edge alone decides it. That needs a polygon whose fan's triangles all
   // turn one way, each well away from flat, so that no other edge comes within rounding of being as near.
   double constexpr inset{0.25};                                                // How far in from its ends, in pixels.
-  bool stretches{convex && count <= room};
+  bool stretches{simple && count <= room};
   for(std::size_t i{1}; stretches && i + 1 < count; ++i) {
     auto const &a{points[i]};
     auto const &b{points[i + 1]};
@@ -407,7 +398,7 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
     return true;
   }};
   for(int y{first_row}; y < last_row; ++y) {
-    if(convex) {
+    if(simple) {
       if(y >= plain_until && y >= corners_until) find_sides(y);
       if(y < plain_until && between_sides(y)) continue;
       if(stretches && along_edges(y)) continue;

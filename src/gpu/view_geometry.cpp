@@ -180,6 +180,7 @@ private:
   uint32_t frame;
   view_geometry &result;
   covered_tiles covered;
+  bool started{false};                                                         // Whether the pass has anything yet; until then `covered` isn't ready.
   std::vector<fringed_shape> shapes;
   std::vector<graphics::projected_point> corners;
   std::vector<uint64_t> lit;                                                   // The pixels a stroke's own walk lit, which its fringe leaves alone.
@@ -187,6 +188,11 @@ private:
   static uint64_t key(int const x, int const y) {return static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32 | static_cast<uint32_t>(x);}
   bool inside(int const x, int const y) const {
     return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
+  }
+  // Readies `covered` for a pass's first shape, so that a view without fringes never pays for it.
+  void start() {
+    if(!started) covered.clear(view.bounds);
+    started = true;
   }
   void add(std::variant<polygon_shape, stroke_shape, disc_shape> const &shape, look const &drawn, std::span<graphics::projected_point const> const around, double const reach) {
     /// A shape whose fringe lies within `reach` of the points it is `around`, and no nearer than the nearest of them
@@ -198,6 +204,7 @@ private:
     if(pixels.left >= pixels.right || pixels.top >= pixels.bottom) return;
     // Further than the depth test lets a fringe reach past its own depth, by more than single precision's rounding.
     double const nearest{std::ranges::max(around, {}, &graphics::projected_point::depth).depth * 1.00002};
+    start();
     shapes.push_back({shape, drawn, pixels, static_cast<float>(nearest)});
   }
   // Takes the pixels of a fringe within the view. Each passes the depth test as the CPU renderer's does, up to a part in
@@ -241,9 +248,7 @@ private:
   }
 
 public:
-  fringe_list(graphics::perspective_view const &drawn_view, uint32_t const drawn_frame, view_geometry &geometry) : view{drawn_view}, frame{drawn_frame}, result{geometry} {
-    covered.clear(view.bounds);
-  }
+  fringe_list(graphics::perspective_view const &drawn_view, uint32_t const drawn_frame, view_geometry &geometry) : view{drawn_view}, frame{drawn_frame}, result{geometry} {}
   std::size_t size() const noexcept {return shapes.size();}
   void polygon(std::span<graphics::projected_point const> const outline, look const &drawn) {
     add(polygon_shape{corners.size(), outline.size()}, drawn, outline, 1.0);
@@ -257,6 +262,7 @@ public:
   }
   // A face drawn solidly, as covered_tiles takes it.
   void cover(std::span<graphics::projected_point const> const outline, std::span<std::array<float, 3> const> const planes, float const anchor) {
+    start();
     covered.cover(view, outline, planes, anchor);
   }
   // Gathers the pass's fringes, and starts the next.
@@ -267,7 +273,7 @@ public:
       std::visit([&](auto const &shape){find(shape, item);}, item.shape);
       result.extend(drawn_shape::fringe, pass, before, item.drawn.order);
     }
-    if(!shapes.empty()) covered.clear(view.bounds);
+    started = false;
     shapes.clear();
     corners.clear();
   }
