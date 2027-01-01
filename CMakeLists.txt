@@ -390,6 +390,8 @@ embed_resource(snowmall_scenery worlds/snowmall/snowmall.scenery)
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
 add_library(corncob_gpu STATIC
+  src/gpu/covered_tiles.cpp
+  src/gpu/covered_tiles.h
   src/gpu/gl_api.cpp
   src/gpu/gl_api.h
   src/gpu/view_geometry.cpp
@@ -559,6 +561,8 @@ if(BUILD_TESTING)
   corncob_check(sun_lighting_checks sun_lighting "${PROJECT_BINARY_DIR}/sun-lighting-checks")
   corncob_check(smooth_edges_checks smooth_edges "${PROJECT_BINARY_DIR}/smooth-edges-checks")
   corncob_check(polygon_fringe_checks polygon_fringe)
+  corncob_check(hidden_fringe_checks hidden_fringes)
+  target_link_libraries(hidden_fringe_checks PRIVATE corncob_gpu)
   corncob_check(glow_checks glow settings "${PROJECT_BINARY_DIR}/glow-checks")
   add_test(NAME glow_rendering COMMAND glow_checks rendering)
   add_test(NAME glow_simulation_even COMMAND glow_checks simulation even)

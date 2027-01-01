@@ -89,7 +89,13 @@ void line_fringe(perspective_view const &view, projected_point from, projected_p
 // model point, and the ring fades in as the disc grows to a pixel's radius.
 void disc_fringe(perspective_view const &view, projected_point const &centre, double radius, fringe_visit fringe);
 // A fringe pixel's blend out of 256 for its coverage: a stippled colour covers half its pixels.
-unsigned int fringe_weight(colour_index colour, double coverage);
+inline unsigned int fringe_weight(colour_index const colour, double coverage) {
+  if(colour > 15) coverage *= 0.5;
+  // Rounded as std::lround rounds it, without a call for each pixel, nor a branch, which would go either way at random.
+  double const scaled{std::clamp(coverage, 0.0, 1.0) * 256};
+  auto const whole{static_cast<unsigned int>(scaled)};
+  return whole + static_cast<unsigned int>(scaled - whole >= 0.5);
+}
 
 // Reciprocal depth keeps precision at the horizon without imposing a far plane.
 class depth_raster {

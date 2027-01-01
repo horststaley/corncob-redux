@@ -14,6 +14,19 @@
 // the CPU renderer's own clipping and pixel rules. The OpenGL and Metal renderers share it.
 namespace corncob::gpu {
 
+// Each step of paint order raises depth this much, so that later artwork in the same plane wins, as the CPU
+// renderer's depth test lets it, whether it is the same object's or the next one's. A face's depth comes from its
+// plane, so faces in one plane agree closely and a small step suffices; strokes, interpolated by the hardware, need
+// it too. The raise also stays with the pixel, letting later artwork win up to 0.4% behind earlier, at the cap; the
+// scene draws objects far to near, so later artwork is mostly nearer anyway.
+inline double constexpr order_step{1e-6};
+inline uint32_t constexpr maximum_order{4096};
+
+// While smooth edges are on, a shape's colour carries above its palette index and glow the low 16 bits of its place in
+// its pass's paint order, which the order output takes, so that one draw can hold many shapes, and their fringes, each
+// left out where something later drew over it. The rest of its place is its run's.
+inline unsigned int constexpr order_shift{16};
+
 struct solid_vertex {
   float position[3];
   float plane[3];                                                              // Reciprocal depth across the screen; all 0 for none.
@@ -104,13 +117,15 @@ enum class drawn_shape : uint8_t {
 };
 
 // What one view draws, in paint order: each run is a range of one shape's vertices, in one pass of the recording, each
-// of which starts with a cleared depth buffer.
+// of which starts with a cleared depth buffer. A pass's fringes, which are drawn over it, come last, but for those that
+// its faces surely hide.
 struct view_geometry {
   struct run {
     drawn_shape shape;
     unsigned int pass;
     int first;
     int count;
+    uint32_t order;                                                            // What its vertices' places in paint order count from.
   };
   std::vector<solid_vertex> polygons;
   std::vector<line_vertex> lines;
@@ -149,13 +164,14 @@ struct view_geometry {
       return stars.size();
     }
   }
-  void extend(drawn_shape const shape, unsigned int const pass, std::size_t const before) {
+  void extend(drawn_shape const shape, unsigned int const pass, std::size_t const before, uint32_t const place) {
     auto const added{static_cast<int>(size(shape) - before)};
     if(added == 0) return;
-    if(!runs.empty() && runs.back().shape == shape && runs.back().pass == pass) {
+    uint32_t const order{place & ~0xffffu};
+    if(!runs.empty() && runs.back().shape == shape && runs.back().pass == pass && runs.back().order == order) {
       runs.back().count += added;
     } else {
-      runs.push_back({shape, pass, static_cast<int>(before), added});
+      runs.push_back({shape, pass, static_cast<int>(before), added, order});
     }
   }
 };

@@ -29,7 +29,7 @@ private:
   // the target: while glow is on, its glow out of 255; while smooth edges or aircraft shadows are on, its reciprocal
   // depth as the CPU renderer's depth buffer keeps it, which fringes are tested against and the shadows the scene casts
   // on the CPU read from the last pass; and while shadows are on in the palette's colours, its palette index as the
-  // indexed frame keeps it; and while smooth edges are on, in the blending target alone, the run that last drew the
+  // indexed frame keeps it; and while smooth edges are on, in the blending target alone, the shape that last drew the
   // pixel in the pass, which the pass's fringes, drawn after it, are tested against.
   enum output_kind : unsigned int {
     glow_output = 1,
@@ -45,7 +45,7 @@ private:
   // Fringes are drawn into the blending target's colour and glow alone, through the fringe target, since they read the
   // depth and order outputs. They are drawn at the end of each pass, all together, rather than each where it comes:
   // switching targets is costly on some GPUs, as on Apple's, where each switch stores and reloads every target. A
-  // fringe leaves out each pixel a later run drew over, by the order output, so that it shows as if drawn where it came.
+  // fringe leaves out each pixel a later shape drew over, by the order output, so that it shows as if drawn where it came.
   GLuint work_framebuffer{0};
   GLuint fringe_framebuffer{0};
   GLuint work_colour{0};

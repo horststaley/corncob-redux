@@ -196,9 +196,9 @@ be far faster than:
 
 | Renderer | Long walk, without | with | Overview, without | with |
 | --- | --- | --- | --- | --- |
-| CPU | 3.1 ms | 4.1 ms | 2.5 ms | 4.0 ms |
-| GPU | 11 ms | 14 ms | 11 ms | 16 ms |
-| GPU with haze, sun lighting, smooth edges and glow | 90 ms | 117 ms | 65 ms | 95 ms |
+| CPU | 3.0 ms | 3.8 ms | 2.1 ms | 3.8 ms |
+| GPU | 11 ms | 15 ms | 10 ms | 13 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 71 ms | 77 ms | 41 ms | 53 ms |
 
 Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
@@ -220,8 +220,10 @@ Three things keep that down:
 
 With the GPU renderer's looks on, most of the work outside the graphics card is
 finding the pixels along every edge, for smooth edges. Over the scripted flight at
-1920x1080 the mall has about 300,000 a frame, falling snow and all, and COBWORKS
-about 345,000.
+1920x1080 the mall has about 298,000 a frame, falling snow and all, and COBWORKS
+about 340,000 over [its own](../cobworks/README.md#the-scripted-flight). More than half of
+them lie behind a nearer wall, shelf or roof, and are
+[left out](../gpu-renderer/README.md): about 131,000 and 163,000 are drawn.
 
 ## The scripted flight
 
