@@ -4,7 +4,7 @@ name: Android
 # played on an emulated phone by its own touches, keys and sensors: see ports/android/README.md. It needs no Mac.
 on:
   push:
-    branches: [master]
+    branches: [master, horststaley/gen-266-android-trial]
     paths: &build_paths
       - 'src/**'
       - 'cmake/**'
@@ -79,7 +79,7 @@ jobs:
           retention-days: 7
       - name: Choose the tests
         id: runs
-        run: echo "runs=$(ports/android/emulator-set.py --list ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'whole' || 'short' }})" >> "$GITHUB_OUTPUT"
+        run: echo "runs=$(ports/android/emulator-set.py --list ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'whole' || 'whole' }})" >> "$GITHUB_OUTPUT"
 
   # The fixed scenes as the desktop draws them, through Mesa's OpenGL, for the emulator's to be held to.
   desktop:
