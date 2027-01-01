@@ -143,6 +143,16 @@ check() {
     problems=1
   fi
 }
+# The app, running for SECONDS, once it is there to be found by its name: its process has the name of this script at first.
+begin_app() {
+  local polled=0
+  bash -c 'exec -a "$0" sleep "$1"' "/$device/data/Corncob.app/Corncob" "$1" &
+  app=$!
+  until pgrep -f "^/$device/data/Corncob\.app/Corncob $1" > /dev/null || ! kill -0 "$app" 2> /dev/null || (( polled >= 200 )); do
+    command sleep 0.05
+    (( polled += 1 ))
+  done
+}
 # A fresh case: the app running, and its launch, as run's is, a shell with simctl's stand-in in it; nothing stalling,
 # and nothing failed. The simulators rebooted are kept from case to case.
 fresh() {
@@ -151,8 +161,7 @@ fresh() {
   rm -f "$stand_in"/*-stalls "$stand_in"/*-failures "$stand_in/unlisted" "$stand_in/calls" "$stand_in/commands" "$stand_in/limits" \
     "$stand_in/late" "$stand_in/durations" "$stand_in/run-options" "$stand_in/launch-ends" "$stand_in/named"
   touch "$stand_in/calls"
-  bash -c 'exec -a "$0" sleep 600' "/$device/data/Corncob.app/Corncob" &
-  app=$!
+  begin_app 600
   bash -c 'sleep 600; exit' > /dev/null 2>&1 &
   launched=$!
   echo "$app" > "$stand_in/app"
@@ -165,8 +174,7 @@ fresh() {
 briefly() {
   pkill -P "$launched" 2> /dev/null
   kill "$app" "$launched" 2> /dev/null
-  bash -c 'exec -a "$0" sleep "$1"' "/$device/data/Corncob.app/Corncob" "$1" &
-  app=$!
+  begin_app "$1"
   sleep "$1" &
   launched=$!
   echo "$app" > "$stand_in/app"

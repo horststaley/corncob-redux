@@ -207,7 +207,7 @@ end_app() {
       echo "$name: the rebooted simulator's hinge put back at $hinged degrees in $(( SECONDS - began )) s"
       took "$name: the hinge put back after the reboot" $(( SECONDS - began )) 10
     else
-      echo "::error::The simulator stuck on $name was rebooted, but its hinge could not be put back at $hinged degrees, in two tries of 120 s, so the runs left there are not made"
+      echo "::error::The simulator stuck on $name was rebooted, but its hinge could not be put back at $hinged degrees, in two tries of 120 s, so the rest of the runs at that angle are not made"
       unhinged=1
       failed=1
       late=0
