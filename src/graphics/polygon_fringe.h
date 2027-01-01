@@ -180,11 +180,10 @@ void walk_polygon_fringe(perspective_view const &view, std::span<projected_point
   // The pixels [x, end) of a row, each of which one edge alone decides. One at a time, as measure() takes them: a compiler
   // that took several together might fuse other multiplications and additions, and so round some differently.
   auto measure_along{[&](run const &edge, int x, int const end, int const line){
-    run const decides{edge};
     double const y{line + 0.5};
     for(; x < end; ++x) {
       if(!seen(x, line)) continue;
-      auto const found{nearest_on(decides, x + 0.5, y)};
+      auto const found{nearest_on(edge, x + 0.5, y)};
       double const coverage{1.0 - std::sqrt(found.squared)};
       if(coverage > 0) fringe(x, line, found.depth, coverage);
     }

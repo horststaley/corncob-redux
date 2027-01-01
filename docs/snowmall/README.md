@@ -196,9 +196,9 @@ be far faster than:
 
 | Renderer | Long walk, without | with | Overview, without | with |
 | --- | --- | --- | --- | --- |
-| CPU | 3.0 ms | 3.8 ms | 2.1 ms | 3.8 ms |
-| GPU | 11 ms | 15 ms | 10 ms | 13 ms |
-| GPU with haze, sun lighting, smooth edges and glow | 71 ms | 77 ms | 41 ms | 53 ms |
+| CPU | 2.9 ms | 3.7 ms | 2.0 ms | 3.3 ms |
+| GPU | 9 ms | 10 ms | 9 ms | 12 ms |
+| GPU with haze, sun lighting, smooth edges and glow | 73 ms | 88 ms | 37 ms | 48 ms |
 
 Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
