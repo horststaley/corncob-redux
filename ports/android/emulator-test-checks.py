@@ -58,11 +58,13 @@ def screen():
         return picture
     taken = len((state / "taken").read_text()) if (state / "taken").exists() else 0
     (state / "taken").open("a").write("x")
-    picture = Image.new("RGB", (2400, 1080), {"draws black": "black", "draws one colour": "blue"}.get(how, (56, 28, 243)))
+    # The shopping center has the snow's colours, and none of White Sands'.
+    snowy = (state / "scripted").exists() and "snowmall" in (state / "scripted").read_text()
+    picture = Image.new("RGB", (2400, 1080), {"draws black": "black", "draws one colour": "blue"}.get(how, (90, 100, 115) if snowy else (56, 28, 243)))
     draw = ImageDraw.Draw(picture)
     if how not in ("draws black", "draws one colour"):
         horizon = 500 - (0 if how == "stands still" else 20 * (taken % 8))
-        draw.rectangle((0, horizon, 2400, 1080), (235, 247, 207))
+        draw.rectangle((0, horizon, 2400, 1080), (225, 230, 240) if snowy else (235, 247, 207))
     read = len((state / "read").read_text()) if (state / "read").exists() else 0
     if how == "shows a menu in flight" or how == "is slow with its first pictures" and read < SLOW:
         # The paused menu, in its own blues.
@@ -160,7 +162,7 @@ elif "dumpsys window" in line:
 elif "am start" in line:
     front.write_text("game")
     if "--scene=" in line:
-        (state / "scripted").touch()
+        (state / "scripted").write_text(line)
     (state / "played").touch()
     with log.open("a") as into:
         if how == "plays as another app crashes":

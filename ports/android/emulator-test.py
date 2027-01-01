@@ -491,7 +491,7 @@ class Run:
             print(f"::warning::{self.name}: a speckled patch showed in {name} for a moment, in {speckles} squares of it", flush=True)
         self.check(flying is None or right, f"{name} has {'the' if flying else 'no'} buttons to fly by")
         if flying or outside:
-            # All of the test's flights are there: 0.76 of the middle and more in every right picture so far, and the rest scenery and clouds.
+            # All of the test's flights are there: 0.62 of the middle and more in every right picture so far, and the rest scenery and clouds.
             self.check((shown := outdoors(seen)) > 0.5, f"{name} shows White Sands' sky and ground, not {shown:.0%} of them")
         self.checks += 1
         return seen
