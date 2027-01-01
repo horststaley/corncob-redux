@@ -303,7 +303,7 @@ def missed():
     """The edges of a screen along which the test would miss a speckled band, one of its squares deep."""
     tester = runpy.run_path(str(TESTER), run_name="tester")
     wrong = []
-    for width, height in ((2400, 1080), (1080, 2400), (2208, 1840), (1280, 800)):
+    for width, height in ((2400, 1080), (2400, 1090), (1080, 2400), (2208, 1840), (1280, 800)):
         side = round(width / 60)
         for edge, box in (("top", (0, 0, width, side)), ("foot", (0, height - side, width, height)), ("left", (0, 0, side, height)), ("right", (width - side, 0, width, height))):
             picture = Image.new("RGB", (width, height), (90, 90, 90))
