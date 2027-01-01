@@ -373,7 +373,8 @@ duo_controls() {
 
 # The Duo's buttons folded, on its outer screen, then unfolded, on its inner one: devicehubctl folds it first, in case
 # an earlier run left it open, sweeps its hinge open for the unfolded runs, and folds it again after them. Runs not made, as
-# a reboot's hinge could not be put back, have failed already, so nothing more is asked of them.
+# a reboot's hinge could not be put back, have failed already, so nothing more is asked of them, nor is it an error of its
+# own that the hinge doesn't move after that either; if it does, the unfolded runs are made.
 duo() {
   if [[ -z ${DEVICEHUBCTL:-} ]]; then
     echo "::warning::No DEVICEHUBCTL to unfold the iPhone Duo with: its stills are folded only"
@@ -384,7 +385,7 @@ duo() {
   duo_controls controls-duo 'mounted as the body'
   [[ -n ${DEVICEHUBCTL:-} ]] || return
   if ! hinge 180; then
-    echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
+    (( unhinged )) || echo "::error::devicehubctl could not unfold the iPhone Duo in two tries of 120 s, so it has no unfolded stills"
     failed=1
     hinge 0
     return

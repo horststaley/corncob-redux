@@ -12,7 +12,7 @@
 #   ports/ios/simulator-steps-checks.sh [GROUP]
 set -uo pipefail
 
-groups=(setup answers ending stuck hinges unfolded unhinged launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches walks views)
+groups=(setup answers ending stuck hinges unfolded unhinged refolded reopened launches losses crashes endings unshown belated wrongs leftovers pictures statuses takes pauses unmeasured unanswered touches walks views)
 if (( $# == 0 )); then
   logs=$(mktemp -d) || exit 1
   running=()
@@ -484,8 +484,8 @@ bootstatus $device -b"
   check "end_app: and says so" "$(cat "$stand_in/out")" has "could not be booted again"
 }
 
-# A stand-in for devicehubctl that keeps the hinge's degrees in STAND_IN/hinge and fails as xcrun's does; where STAND_IN/sticks
-# is, the simulator is stuck on the run after it is unfolded. The steps' own waits are cut short: the stand-ins' stalls, and the
+# A stand-in for devicehubctl that keeps the hinge's degrees in STAND_IN/hinge and fails as xcrun's does; the simulator is stuck
+# on the run after the hinge is first put at the degrees in STAND_IN/sticks. The steps' own waits are cut short: the stand-ins' stalls, and the
 # limits on them, are as long as they say.
 hinged_device() {
   DEVICEHUBCTL=devicehubctl
@@ -496,7 +496,7 @@ echo "$*" >> "$STAND_IN/commands"
 failing=$(sed -n "$(grep -cx hinge "$STAND_IN/calls")p" "$STAND_IN/hinge-failures" 2> /dev/null)
 [[ -n $failing ]] && exit "$failing"
 echo "$3" > "$STAND_IN/hinge"
-if [[ $3 == 180 && -f $STAND_IN/sticks ]]; then
+if [[ $3 == $(cat "$STAND_IN/sticks" 2> /dev/null) ]]; then
   rm "$STAND_IN/sticks"
   { sed -n 's/^terminate$//p' "$STAND_IN/calls"; printf '%s\n' 9 9 9; } > "$STAND_IN/terminate-stalls"
 fi
@@ -539,8 +539,8 @@ $device hinge 180"
 }
 
 # All of simulator-run.sh's runs on the Duo, but for what their sessions say, on an app that says which screen it is on; one
-# with a still goes on until it is ended. The simulator is stuck on the first unfolded one, and devicehubctl fails with each
-# STATUS in turn.
+# with a still goes on until it is ended. The simulator is stuck on the first one with the hinge at DEGREES, and devicehubctl
+# fails with each STATUS in turn.
 duo_stuck() {
   local name i
   hinged_device
@@ -555,14 +555,14 @@ duo_stuck() {
     tail -n 1 "$STAND_IN/commands" | grep -q -e --seconds=1200 && exec -a "$0" sleep 600; exit'
   launching ""
   for i in {1..40}; do echo "${app_script//$'\n'/;}"; done > "$stand_in/app-scripts"
-  printf '%s\n' "$@" > "$stand_in/hinge-failures"
-  touch "$stand_in/sticks"
+  echo "$1" > "$stand_in/sticks"
+  printf '%s\n' "${@:2}" > "$stand_in/hinge-failures"
   trying "5 5 5" duo > "$stand_in/out" 2>&1
 }
 
 # The Duo's runs where its hinge is put back after the reboot.
 unfolded() {
-  duo_stuck
+  duo_stuck 180
   check "duo: with its hinge put back after a reboot, every run is on the screen it is for, and none fails" \
     "$failed $(grep '^::error::' "$stand_in/out")" is "0 "
   check "duo: with as many stills unfolded as folded" "$(calls shutdown) $(ls "$out" | grep -c '^controls-duo-unfolded-.*png$')" is \
@@ -572,12 +572,30 @@ unfolded() {
 
 # And where it can't be, nor folded after that.
 unhinged() {
-  duo_stuck "" "" 1 1 1 1
+  duo_stuck 180 "" "" 1 1 1 1
   check "duo: with its hinge not put back, that is the one error" "$failed $(grep '^::error::' "$stand_in/out")" matches \
     "^1 ::error::The simulator stuck on controls-duo-unfolded-menu was rebooted, but its hinge could not be put back at 180 degrees[^:]*$"
   check "duo: the still taken before stays, no more runs are made, and it is asked to fold again" \
     "$(ls "$out" | grep '^controls-duo-unfolded-') $(commands | sed -n 's/.* hinge //p' | tr '\n' ' ')" is "controls-duo-unfolded-menu.log
 controls-duo-unfolded-menu.png 0 180 180 180 0 0 "
+}
+
+# And where it can't be for the folded runs, nor moved at all after that.
+refolded() {
+  duo_stuck 0 "" 1 1 1 1 1 1
+  check "duo: with its hinge not put back folded, nor unfolded after, that is the one error" "$failed $(grep '^::error::' "$stand_in/out")" matches \
+    "^1 ::error::The simulator stuck on controls-duo-menu was rebooted, but its hinge could not be put back at 0 degrees[^:]*$"
+  check "duo: and no more runs are made" "$(ls "$out" | grep '^controls-duo-') $(commands | sed -n 's/.* hinge //p' | tr '\n' ' ')" is "controls-duo-menu.log
+controls-duo-menu.png 0 0 0 180 180 0 0 "
+}
+
+# But where it can be unfolded again.
+reopened() {
+  duo_stuck 0 "" 1 1
+  check "duo: with its hinge not put back folded, but unfolded after, that is the one error" "$failed $(grep -c '^::error::' "$stand_in/out")" is "1 1"
+  check "duo: and every unfolded run is made, on the screen it is for" \
+    "$(ls "$out" | grep -c '^controls-duo-unfolded-.*png$') $(ls "$out" | grep -c '^rolling-.*log$')" is \
+    "$(grep -c '^::group::controls-duo-unfolded-' "$stand_in/out") 2"
 }
 
 # Runs on a slow simulator, kept or taken again.

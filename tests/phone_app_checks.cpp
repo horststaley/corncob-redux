@@ -1572,21 +1572,21 @@ void check_stuck_on_foot(std::filesystem::path const &within) {
     auto const asked{run.phone.asked};
     auto const told{run.count(" pilot ")};
     run.steps(280);
-    check(run.phone.asked == asked && run.count(" pilot ") == told && run.phone.queues.size() == time - 1, "the pilot walks unseen as the chip is stuck" + which);
+    check(run.phone.asked == asked && run.count(" pilot ") == told && run.phone.queues.size() == time - 1, "nobody walks unseen while the chip is stuck" + which);
     run.steps(30);
-    check(run.phone.queues.size() == time && run.phone.asked > asked, "stuck for 5 seconds on foot, the graphics aren't set up again" + which);
-    check(run.walking() && run.pad.stick_shown() && run.pad.walked_by().push().forward, "the pilot doesn't walk on under the same finger" + which);
+    check(run.phone.queues.size() == time && run.phone.asked > asked, "after 5 seconds on foot the graphics are set up again" + which);
+    check(run.walking() && run.pad.stick_shown() && run.pad.walked_by().push().forward, "and the pilot walks on under the same finger" + which);
     run.pad.touch(2, 400, 180, run.phone.now, run.phone.now);
     run.pad.move(2, 406, 180, run.phone.now, run.phone.now);
     run.step();
     run.pad.move(2, 506, 180, run.phone.now, run.phone.now);
     run.step();
-    check(run.phone.frame.dragged > 20, "nor does a drag turn the view" + which);
+    check(run.phone.frame.dragged > 20, "a drag turns the view" + which);
     run.pad.cancel(2, run.phone.now, run.phone.now);
     run.steps(130);
-    check(run.count(" pilot ") > told, "nor does the session go on" + which);
+    check(run.count(" pilot ") > told, "and the walk goes on" + which);
   }
-  check(run.count(" drawing=cpu") == 1, "the processor doesn't draw the walk after the second time");
+  check(run.count(" drawing=cpu") == 1, "the processor draws the walk after the second time");
   port_renderer::there = false;
 }
 
