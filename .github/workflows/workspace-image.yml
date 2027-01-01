@@ -8,6 +8,8 @@ on:
     branches: [master]
     paths: &image_paths
       - 'loop/**'
+      # workspace-sources.yml's alone.
+      - '!loop/check-sources.sh'
       - '.github/scripts/install-linux-dependencies.sh'
       - '.github/scripts/retry.sh'
       - '.github/keys/**'
