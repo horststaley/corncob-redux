@@ -233,7 +233,9 @@ elif "wm size" in line and front.exists() and front.read_text() == "game":
 elif " ls /data/media" in line:
     if how == "loses the emulator in flight":
         sys.exit("error: device offline")
-    print("session-20261228-000000.log" if session.exists() and session.read_text() else "")
+    print(("session-20261228-000000-2.log\\n" if how == "starts again within a second" else "") + "session-20261228-000000.log" if session.exists() and session.read_text() else "")
+elif " cat /data/media" in line and how == "starts again within a second" and "-2.log" not in line:
+    print("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.100 context scene=menu:menu page=none\\n0.200 app state=background\\n0.300 end")
 elif " cat /data/media" in line:
     (state / "read").open("a").write("x")
     untold = how == "never tells of a picture" or how == "is slow with its first pictures" and len((state / "read").read_text()) < SLOW
@@ -253,6 +255,7 @@ CASES = (
     ("plays as another app crashes", 0, "every part passed"),
     ("starts at the second try", 0, "tried once more"),
     ("keeps an earlier run's log", 0, "every part passed"),
+    ("starts again within a second", 0, "every part passed"),
     ("is slow with the buttons", 0, "the emulator kept the app waiting: what=buttons late=2.00"),
     ("keeps the menu's buttons", 1, "not so: flight has the buttons to fly by"),
     ("never has the buttons", 1, "not so: flight has the buttons to fly by"),
@@ -404,7 +407,7 @@ def sets(within):
         ports = {name: given[-1] for name, given in played.items() if not name.endswith("-again")}
         yield what, status == wanted and len(played) == tries and set(ports) == set(runs) and len(set(ports.values())) == len(runs) \
             and all(("--pictures" in given) == ("pictures" in given[given.index("--parts") + 1].split(",")) for given in played.values()) \
-            and all(given[given.index("--android") + 1] == str(runs[name.removesuffix("-again")][2]) for name, given in played.items()), wanted
+            and all(tuple(given[given.index(option) + 1] for option in ("--parts", "--screen", "--android")) == tuple(map(str, runs[name.removesuffix("-again")])) for name, given in played.items()), wanted
 
 
 def main():
@@ -439,9 +442,11 @@ def main():
             good = done.returncode == 2 and words in done.stderr
             print(f"{'ok' if good else '::error::not so'}: {what} ends with 2" + ("" if good else f", not {done.returncode}: {done.stderr}"))
             failures += not good
-        status = subprocess.run([sys.executable, TESTER.with_name("emulator-set.py"), folder / "app.apk", folder / "new", "--runs", "short"], capture_output=True).returncode
-        print(f"{'ok' if status == 2 else '::error::not so'}: a set with no pictures to hold the emulator's to ends with 2")
-        failures += status != 2
+        for what, names in (("with no pictures to hold the emulator's to", "short"), ("that names a run twice", "folding,folding"), ("with no such run", "folding,none")):
+            done = subprocess.run([sys.executable, TESTER.with_name("emulator-set.py"), app, new, "--runs", names], capture_output=True, text=True)
+            good = done.returncode == 2 and not done.stdout
+            print(f"{'ok' if good else '::error::not so'}: a set {what} ends with 2, and plays nothing")
+            failures += not good
     print("Every check passed." if not failures else f"{failures} checks failed.")
     return 1 if failures else 0
 

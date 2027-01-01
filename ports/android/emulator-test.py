@@ -371,7 +371,9 @@ class Run:
     def session(self):
         """The session's record so far, as it was last written out."""
         names = self.phone.look(f"{shlex.join(ROOT)} ls {FILES}/telemetry").split()
-        sessions = sorted(name for name in names if re.fullmatch(r"session-.*\.log", name))
+        # Of two that began in the same second, the app gives the later one a -2.
+        sessions = [found for name in names if (found := re.fullmatch(r"session-(\d+-\d+)(?:-(\d+))?\.log", name))]
+        sessions = [found.group() for found in sorted(sessions, key=lambda found: (found.group(1), int(found.group(2) or 1)))]
         if not sessions:
             return ""
         text = "".join(self.phone.adb("shell", *ROOT, "cat", f"{FILES}/telemetry/{name}") for name in sessions)
@@ -1005,7 +1007,8 @@ def walking(phone, out):
         wrong = [each for each in said if not each.endswith(": as meant")]
         run.check(not wrong, f"the pilot did as was meant: {'; '.join(wrong)}")
         run.check(len(said) == STRETCHES, f"{STRETCHES} stretches of the walk were measured, not {len(said)}")
-        run.recorded(r"walk source=made_up .* swing=[12][0-9]\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$", "that turning round with the phone turned nobody")
+        # A line tells of the swing since the one before, which is less where the app draws but a few frames a second.
+        run.recorded(r"walk source=made_up .* swing=(?:[5-9]|[12][0-9])\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$", "that turning round with the phone turned nobody")
         run.recorded(r"walk source=made_up .* lean_turn=0\.0 swing_turn=[1-9][0-9.]* by=tilt$", "that a side pushed away, held nearly upright, turned the pilot")
         run.recorded(r"walk source=made_up .* by=key$", "that a key turned the pilot")
         run.recorded(r"tilt event=centre cause=stepped_out ", "that the tilt was centred on stepping out")

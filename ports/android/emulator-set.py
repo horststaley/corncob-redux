@@ -75,7 +75,7 @@ def main():
         print(json.dumps([{"name": name, "android": android} for name, (_, _, android) in SETS[given.list].items()]))
         return PASSED
     runs = list(SETS[given.runs]) if given.runs in SETS else given.runs.split(",")
-    if not given.apk or not given.out or set(runs) - set(WHOLE) or given.at_once < 1 or (not given.pictures and any("pictures" in WHOLE[name][0].split(",") for name in runs)):
+    if not given.apk or not given.out or set(runs) - set(WHOLE) or len(set(runs)) < len(runs) or given.at_once < 1 or (not given.pictures and any("pictures" in WHOLE[name][0].split(",") for name in runs)):
         parser.print_usage(sys.stderr)
         return UNUSABLE
     # Emulators that start together would each take the same free port, so they are told theirs.
