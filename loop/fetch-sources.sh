@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts the sources that CMakeLists.txt downloads into FOLDER, for offline.cmake to hand to the build, each beside
-# NAME.version: the words by which CMakeLists.txt names the version it wants. A change of a version there is made here too.
+# NAME.version: the words, a line each, by which CMakeLists.txt names what it wants. A change there is made here too.
 #
 #   loop/fetch-sources.sh FOLDER
 set -euo pipefail
@@ -16,7 +16,7 @@ mkdir -p "$folder/glfw"
 git init --quiet "$work/glfw"
 git -C "$work/glfw" fetch --quiet --depth 1 https://github.com/glfw/glfw.git "$GLFW_COMMIT"
 git -C "$work/glfw" archive FETCH_HEAD | tar -x -C "$folder/glfw"
-echo 'GIT_TAG master' > "$folder/glfw.version"
+printf '%s\n' 'GIT_REPOSITORY https://github.com/glfw/glfw.git' 'GIT_TAG master' > "$folder/glfw.version"
 
 # NAME REPOSITORY COMMIT SHA256
 archive() {
