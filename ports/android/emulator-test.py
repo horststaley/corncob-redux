@@ -967,8 +967,8 @@ def landing(phone, out):
     try:
         run.recorded(r"flight speed=[1-9].* flaps=1 ground=0 ", "that the aircraft comes in")
         run.moves("landing", 20, flying=False)
+        # No still of it on the runway: the app ends two seconds later, and a slow emulator may take longer over one.
         run.recorded(r"event name=touchdown speed=[1-9]", "that the aircraft touched down", 150)
-        run.still("landing-down")
         run.ended(90)
         run.answered()
         session = run.session()
