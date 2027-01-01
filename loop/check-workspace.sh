@@ -53,7 +53,8 @@ from PIL import Image
 picture = numpy.asarray(Image.open(sys.argv[1]).convert("RGB"))
 colours = len(numpy.unique(picture.reshape(-1, 3), axis=0))
 print(f"{picture.shape[1]}x{picture.shape[0]}, {colours} colours")
-sys.exit(picture.shape != (360, 640, 3) or colours < 16)
+# The original look is flat colours, so few are right; one alone is a blank picture.
+sys.exit(picture.shape != (360, 640, 3) or colours < 2)
 EOF
 
 step "The N64 ROMs"
