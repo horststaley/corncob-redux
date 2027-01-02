@@ -1,0 +1,33 @@
+0.001 session format=1 began=2027-01-02T08:52:36Z
+0.001 play first=session-20270102-085236 part=1
+0.003 app version=0.1.0 build=650 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.004 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.005 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.006 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,level,flaps,autopilot,fast_forward,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.006 setting tilt=1.00 tilt_available=0
+0.006 storage backed_up=0
+0.006 thermal state=nominal
+0.006 power low=0
+0.046 app state=foreground
+0.096 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.219 controller state=connected category=MFi extended=1
+0.322 app state=active
+0.382 context scene=menu:story page=story kind=- world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+0.478 slow ms=54.1 work=22.3 scene=menu:story
+0.510 slow ms=54.8 work=27.4 scene=menu:story
+1.255 slow ms=51.0 work=4.3 scene=menu:story
+1.493 frames n=60 min=15.7 mean=18.5 max=54.8 dropped=6 work=12.2 work_max=31.9 ms=16:1,17:56,51:1,54:1,55:1 scene=menu:story
+1.573 slow ms=50.0 work=5.8 scene=menu:story
+1.938 slow ms=66.7 work=21.7 scene=menu:story
+2.045 slow ms=50.9 work=11.1 scene=menu:story
+2.509 frames n=43 min=15.7 mean=23.6 max=66.7 dropped=18 work=16.8 work_max=42.2 ms=16:3,17:26,21:1,23:1,26:1,33:3,34:2,40:1,44:1,46:1,50:1,51:1,67:1 scene=menu:story
+3.222 slow ms=50.0 work=6.0 scene=menu:story
+3.406 slow ms=50.0 work=6.4 scene=menu:story
+3.539 frames n=54 min=16.7 mean=18.5 max=50.0 dropped=6 work=11.5 work_max=29.7 ms=17:50,24:1,43:1,50:2 scene=menu:story
+4.553 frames n=54 min=16.6 mean=19.1 max=46.1 dropped=8 work=15.6 work_max=29.6 ms=17:46,21:1,24:1,27:1,33:2,40:1,42:1,46:1 scene=menu:story
+5.199 slow ms=50.0 work=15.2 scene=menu:story
+5.572 frames n=55 min=16.7 mean=18.5 max=50.0 dropped=6 work=15.1 work_max=34.8 ms=17:51,33:2,50:2 scene=menu:story
+6.581 frames n=57 min=16.7 mean=17.8 max=42.5 dropped=4 work=13.4 work_max=36.0 ms=17:53,24:1,33:2,43:1 scene=menu:story
+7.589 frames n=59 min=16.7 mean=17.2 max=40.3 dropped=2 work=12.9 work_max=29.1 ms=17:57,26:1,40:1 scene=menu:story
+8.388 frames n=44 min=16.7 mean=17.8 max=50.0 dropped=3 work=10.8 work_max=23.4 ms=17:42,33:1,50:1 scene=menu:story
+8.388 end

@@ -1,0 +1,20 @@
+com.corncobredux.game: 67583
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+objc[67583]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe0c68310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffec1bb398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+to tap: on flight of 874x402 points; LEVEL 111.4 30.0; FLAPS 202.1 30.0; AUTO 292.9 30.0; FAST 391.6 30.0; MORE 482.4 30.0; VIEW 671.9 30.0; MENU 762.6 30.0;  758.0 227.5;  671.8 227.5;  697.0 166.5;  758.0 141.2
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 478.6 320.2
+to tap: on bindings of 874x402 points; item escape 113.2 26.0; item f 190.4 78.1; item w 436.1 78.1; item k 681.8 78.1
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 478.6 320.2
+to tap: on flight of 874x402 points; LEVEL 111.4 30.0; FLAPS 202.1 30.0; AUTO 292.9 30.0; FAST 391.6 30.0; MORE 482.4 30.0; VIEW 671.9 30.0; MENU 762.6 30.0;  758.0 227.5;  671.8 227.5;  697.0 166.5;  758.0 141.2
+to tap: on flight of 874x402 points; ROCKET 194.4 96.2; EJECT 258.4 96.2; CHUTE 322.4 96.2; LOOK 386.4 96.2; REAR 450.4 96.2; PANEL 514.4 96.2; MAP 578.4 96.2; RADIO 194.4 160.2; GROUND 258.4 160.2; REMOTE 322.4 160.2; SOUND 386.4 160.2; MISSION 450.4 160.2; SCORE 514.4 160.2; HELP 578.4 160.2; LEVEL 111.4 30.0; FLAPS 202.1 30.0; AUTO 292.9 30.0; FAST 391.6 30.0; MORE 482.4 30.0; VIEW 671.9 30.0; MENU 762.6 30.0;  758.0 227.5;  671.8 227.5;  697.0 166.5;  758.0 141.2
+to tap: on current_score of 874x402 points; item enter 437.0 355.9
+to tap: on flight of 874x402 points; ROCKET 194.4 96.2; EJECT 258.4 96.2; CHUTE 322.4 96.2; LOOK 386.4 96.2; REAR 450.4 96.2; PANEL 514.4 96.2; MAP 578.4 96.2; RADIO 194.4 160.2; GROUND 258.4 160.2; REMOTE 322.4 160.2; SOUND 386.4 160.2; MISSION 450.4 160.2; SCORE 514.4 160.2; HELP 578.4 160.2; LEVEL 111.4 30.0; FLAPS 202.1 30.0; AUTO 292.9 30.0; FAST 391.6 30.0; MORE 482.4 30.0; VIEW 671.9 30.0; MENU 762.6 30.0;  758.0 227.5;  671.8 227.5;  697.0 166.5;  758.0 141.2
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 478.6 320.2
+to tap: on quit_confirmation of 874x402 points; item 0 436.5 121.1; item 1 437.0 270.9
+to tap: on outcome of 874x402 points; NEXT 767.4 337.4
+to tap: on sortie_summary of 874x402 points; item enter 437.0 355.9
+to tap: on post_mission_report of 874x402 points; item enter 437.0 355.9
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 315.5 320.2; item 4 641.6 320.2

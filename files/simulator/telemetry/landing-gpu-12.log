@@ -1,0 +1,93 @@
+0.001 session format=1 began=2027-01-02T09:00:13Z
+0.005 play first=session-20270102-090013 part=1
+0.007 app version=0.1.0 build=650 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.009 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.010 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.011 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,level,flaps,autopilot,fast_forward,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.011 setting tilt=1.00 tilt_available=0
+0.011 storage backed_up=0
+0.011 thermal state=nominal
+0.011 power low=0
+0.071 app state=foreground
+0.126 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.232 controller state=connected category=MFi extended=1
+0.282 app state=active
+0.520 context scene=white_sands:flying:cockpit:gpu page=flight kind=scene world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+0.521 stick source=controller x=0.000 y=0.000 rudder=0.000
+0.521 flight speed=133 alt=492 heading=180 pitch=-2.9 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+0.709 slow ms=347.2 work=75.6 scene=white_sands:flying:cockpit:gpu
+0.816 slow ms=95.5 work=68.6 scene=white_sands:flying:cockpit:gpu
+0.895 slow ms=135.7 work=23.3 scene=white_sands:flying:cockpit:gpu
+1.305 stick source=controller x=0.000 y=-0.000 rudder=0.000
+1.305 flight speed=133 alt=482 heading=180 pitch=-2.8 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+1.646 slow ms=50.0 work=24.7 scene=white_sands:flying:cockpit:gpu
+1.716 frames n=39 min=15.9 mean=36.0 max=347.2 dropped=45 work=23.2 work_max=75.6 ms=16:4,17:21,24:1,33:3,34:4,50:3,95:1,100:2 scene=white_sands:flying:cockpit:gpu
+2.334 stick source=controller x=0.000 y=-0.000 rudder=0.000
+2.337 flight speed=133 alt=466 heading=180 pitch=-2.7 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+2.337 slow ms=50.0 work=32.1 scene=white_sands:flying:cockpit:gpu
+2.479 slow ms=59.1 work=40.1 scene=white_sands:flying:cockpit:gpu
+2.736 frames n=29 min=16.7 mean=34.7 max=59.1 dropped=31 work=29.3 work_max=41.9 ms=17:7,25:2,27:1,29:1,33:1,38:1,40:3,41:3,42:3,43:1,44:1,49:2,50:2,59:1 scene=white_sands:flying:cockpit:gpu
+2.847 slow ms=66.7 work=25.3 scene=white_sands:flying:cockpit:gpu
+3.055 slow ms=62.1 work=66.9 scene=white_sands:flying:cockpit:gpu
+3.122 slow ms=83.3 work=48.6 scene=white_sands:flying:cockpit:gpu
+3.176 slow ms=66.7 work=37.7 scene=white_sands:flying:cockpit:gpu
+3.280 slow ms=51.7 work=41.2 scene=white_sands:flying:cockpit:gpu
+3.316 slow ms=51.8 work=27.7 scene=white_sands:flying:cockpit:gpu
+3.343 stick source=controller x=0.000 y=-0.000 rudder=0.000
+3.343 flight speed=133 alt=450 heading=180 pitch=-2.7 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+3.647 slow ms=55.4 work=42.3 scene=white_sands:flying:cockpit:gpu
+3.684 slow ms=50.5 work=29.1 scene=white_sands:flying:cockpit:gpu
+3.745 frames n=23 min=16.7 mean=44.1 max=83.3 dropped=37 work=35.1 work_max=66.9 ms=17:2,22:1,23:1,24:1,38:1,39:2,42:1,44:5,46:1,50:1,52:2,55:1,62:1,67:2,83:1 scene=white_sands:flying:cockpit:gpu
+3.975 slow ms=50.0 work=19.5 scene=white_sands:flying:cockpit:gpu
+4.126 slow ms=57.7 work=37.2 scene=white_sands:flying:cockpit:gpu
+4.227 slow ms=61.2 work=38.4 scene=white_sands:flying:cockpit:gpu
+4.343 stick source=controller x=0.000 y=-0.000 rudder=0.000
+4.343 flight speed=133 alt=433 heading=180 pitch=-2.6 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+4.578 slow ms=50.0 work=23.1 scene=white_sands:flying:cockpit:gpu
+4.757 frames n=34 min=16.4 mean=29.8 max=61.2 dropped=27 work=24.6 work_max=38.4 ms=16:2,17:12,27:3,28:2,29:1,34:2,39:4,40:2,42:1,50:3,58:1,61:1 scene=white_sands:flying:cockpit:gpu
+4.793 slow ms=50.0 work=21.5 scene=white_sands:flying:cockpit:gpu
+5.348 stick source=controller x=0.000 y=-0.000 rudder=0.000
+5.348 flight speed=134 alt=416 heading=180 pitch=-2.6 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+5.549 slow ms=50.0 work=26.9 scene=white_sands:flying:cockpit:gpu
+5.611 slow ms=50.0 work=22.3 scene=white_sands:flying:cockpit:gpu
+5.781 frames n=39 min=16.7 mean=26.5 max=50.0 dropped=23 work=22.9 work_max=29.8 ms=17:20,26:1,27:1,28:1,29:1,33:6,34:1,38:2,39:1,41:1,50:4 scene=white_sands:flying:cockpit:gpu
+6.182 slow ms=50.0 work=26.9 scene=white_sands:flying:cockpit:gpu
+6.384 stick source=controller x=0.000 y=-0.000 rudder=0.000
+6.384 flight speed=134 alt=399 heading=180 pitch=-2.5 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+6.513 slow ms=66.7 work=40.7 scene=white_sands:flying:cockpit:gpu
+6.782 frames n=30 min=15.9 mean=32.8 max=66.7 dropped=30 work=27.8 work_max=40.7 ms=16:2,17:6,20:1,26:1,27:1,28:2,29:1,33:2,38:2,39:1,40:2,41:1,42:2,43:1,47:1,50:3,67:1 scene=white_sands:flying:cockpit:gpu
+6.864 slow ms=55.3 work=25.4 scene=white_sands:flying:cockpit:gpu
+7.114 slow ms=50.0 work=25.9 scene=white_sands:flying:cockpit:gpu
+7.399 stick source=controller x=0.000 y=-0.000 rudder=0.000
+7.399 flight speed=134 alt=382 heading=180 pitch=-2.5 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+7.799 frames n=39 min=16.1 mean=26.5 max=55.3 dropped=23 work=23.3 work_max=33.1 ms=16:3,17:18,22:2,33:6,34:3,44:2,45:1,50:3,55:1 scene=white_sands:flying:cockpit:gpu
+8.403 stick source=controller x=0.000 y=-0.000 rudder=0.000
+8.403 flight speed=134 alt=365 heading=180 pitch=-2.5 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+8.724 slow ms=53.3 work=35.9 scene=white_sands:flying:cockpit:gpu
+8.780 slow ms=50.0 work=41.0 scene=white_sands:flying:cockpit:gpu
+8.813 frames n=42 min=16.7 mean=24.0 max=53.3 dropped=19 work=22.1 work_max=45.7 ms=17:28,33:8,39:1,42:1,44:1,47:1,50:1,53:1 scene=white_sands:flying:cockpit:gpu
+8.894 slow ms=50.0 work=22.2 scene=white_sands:flying:cockpit:gpu
+9.330 slow ms=50.0 work=25.0 scene=white_sands:flying:cockpit:gpu
+9.425 stick source=controller x=0.000 y=-0.000 rudder=0.000
+9.425 flight speed=134 alt=347 heading=180 pitch=-2.4 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+9.696 slow ms=50.0 work=24.4 scene=white_sands:flying:cockpit:gpu
+9.828 frames n=35 min=15.9 mean=28.8 max=50.0 dropped=25 work=25.0 work_max=42.1 ms=16:2,17:11,24:2,26:1,28:2,29:2,33:3,34:2,38:3,39:1,41:1,43:1,50:4 scene=white_sands:flying:cockpit:gpu
+10.398 slow ms=50.0 work=25.9 scene=white_sands:flying:cockpit:gpu
+10.423 stick source=controller x=0.000 y=-0.000 rudder=0.000
+10.423 flight speed=134 alt=330 heading=180 pitch=-2.4 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+10.465 slow ms=50.0 work=26.5 scene=white_sands:flying:cockpit:gpu
+10.654 slow ms=50.0 work=32.4 scene=white_sands:flying:cockpit:gpu
+10.697 slow ms=50.0 work=24.9 scene=white_sands:flying:cockpit:gpu
+10.832 slow ms=50.0 work=26.5 scene=white_sands:flying:cockpit:gpu
+10.832 frames n=30 min=16.7 mean=33.9 max=50.0 dropped=31 work=27.0 work_max=34.7 ms=17:5,25:1,26:4,27:1,28:1,29:1,33:2,34:1,38:1,39:1,40:4,41:2,50:6 scene=white_sands:flying:cockpit:gpu
+11.429 stick source=controller x=0.000 y=-0.000 rudder=0.000
+11.429 flight speed=135 alt=312 heading=180 pitch=-2.4 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+11.429 slow ms=50.0 work=24.0 scene=white_sands:flying:cockpit:gpu
+11.510 slow ms=50.0 work=21.7 scene=white_sands:flying:cockpit:gpu
+11.842 frames n=36 min=15.8 mean=27.8 max=50.0 dropped=24 work=24.8 work_max=33.5 ms=16:1,17:17,25:1,28:1,32:1,33:4,34:1,38:1,39:1,40:1,41:1,44:1,45:1,50:4 scene=white_sands:flying:cockpit:gpu
+12.397 slow ms=50.0 work=25.1 scene=white_sands:flying:cockpit:gpu
+12.447 stick source=controller x=0.000 y=-0.000 rudder=0.000
+12.447 flight speed=135 alt=294 heading=180 pitch=-2.4 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+12.513 slow ms=50.0 work=24.7 scene=white_sands:flying:cockpit:gpu
+12.760 frames n=26 min=15.6 mean=28.8 max=50.0 dropped=19 work=24.8 work_max=30.3 ms=16:3,17:7,27:1,28:2,29:1,33:2,34:3,38:3,39:1,50:3 scene=white_sands:flying:cockpit:gpu
+12.760 end

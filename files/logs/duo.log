@@ -1,0 +1,444 @@
+/sim/data/var/device-a64-run-duo
+made run-duo from corncob-duo in 4.5 s
+run-duo: GPU NVIDIA GeForce RTX 5070 Ti · discrete
+iPhone Duo: started after 6 s
+{"bright":0.13,"dark":0.007,"sat":25.484,"seq":21}
+duo	device-a64-run-duo	iPhone Duo
+::group::duo: iPhone Duo
+Booting iPhone Duo: 0 s
+Installing the app on iPhone Duo: 12 s
+Finding the app's folder on iPhone Duo: 1 s
+::endgroup::
+::group::warm-up-duo: --seconds=8 --no-sound --no-music
+warm-up-duo: seen up 6 s after its launch
+com.corncobredux.game: 31763
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[31763]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd1c23310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd1b5b398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::controls-duo-menu: --skip-intro --seconds=1200 --no-sound --no-music
+controls-duo-menu: seen up 5 s after its launch
+controls-duo-menu: screenshot taken in 0 s
+controls-duo-menu: shot from 10 s to 11 s after its launch
+com.corncobredux.game: 33448
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[33448]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd1c77310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd1b98398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::controls-duo-paused: --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 --no-sound --no-music
+controls-duo-paused: seen up 12 s after its launch
+controls-duo-paused: screenshot taken in 1 s
+controls-duo-paused: shot from 25 s to 26 s after its launch
+com.corncobredux.game: 34801
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[34801]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fff8d5d8310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fff0dfcd398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+presented: the first frame
+tilt at 5 s: stick -14751  +3962 of 32767, to the engine -105   +7 of 512, a controller connected, aircraft pitch   -0.0 (positive nose down) roll   -0.7 degrees
+tilt at 6 s: stick  +2413 +12730 of 32767, to the engine   +2  +78 of 512, a controller connected, aircraft pitch   -2.7 (positive nose down) roll   -4.3 degrees
+tilt at 7 s: stick +21172 +11150 of 32767, to the engine +217  +59 of 512, a controller connected, aircraft pitch  -13.0 (positive nose down) roll  +19.9 degrees
+::endgroup::
+::group::controls-duo-flight: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music
+controls-duo-flight: seen up 3 s after its launch
+controls-duo-flight: screenshot taken in 0 s
+controls-duo-flight: shot from 16 s to 17 s after its launch
+com.corncobredux.game: 37218
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[37218]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd2e50310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd236d398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick +12780 -10437 of 32767, to the engine  +78  -52 of 512, a controller connected, aircraft pitch   -1.0 (positive nose down) roll   +5.6 degrees
+tilt at 2 s: stick +11281 -16068 of 32767, to the engine  +61 -125 of 512, a controller connected, aircraft pitch   -1.2 (positive nose down) roll  +21.8 degrees
+tilt at 3 s: stick     +0 -11970 of 32767, to the engine   +0  -69 of 512, a controller connected, aircraft pitch   +2.6 (positive nose down) roll  +30.4 degrees
+tilt at 4 s: stick -14763  -5476 of 32767, to the engine -105  -14 of 512, a controller connected, aircraft pitch   +0.4 (positive nose down) roll  +23.7 degrees
+tilt at 5 s: stick -16626  +2002 of 32767, to the engine -134   +1 of 512, a controller connected, aircraft pitch   -4.9 (positive nose down) roll  -17.3 degrees
+tilt at 6 s: stick   +290 +12386 of 32767, to the engine   +0  +74 of 512, a controller connected, aircraft pitch   -3.8 (positive nose down) roll  -37.2 degrees
+tilt at 7 s: stick +20251 +11761 of 32767, to the engine +198  +66 of 512, a controller connected, aircraft pitch   -6.7 (positive nose down) roll  -20.8 degrees
+tilt at 8 s: stick +15960  +5481 of 32767, to the engine +123  +14 of 512, a controller connected, aircraft pitch   -8.4 (positive nose down) roll  +40.1 degrees
+tilt at 9 s: stick  -1917    -56 of 32767, to the engine   -1   +0 of 512, a controller connected, aircraft pitch   -0.6 (positive nose down) roll  +56.7 degrees
+tilt at 10 s: stick -13761 -12677 of 32767, to the engine  -91  -78 of 512, a controller connected, aircraft pitch   +2.3 (positive nose down) roll  +46.1 degrees
+tilt at 11 s: stick  -9321 -15865 of 32767, to the engine  -42 -122 of 512, a controller connected, aircraft pitch   +4.2 (positive nose down) roll  +22.4 degrees
+tilt at 12 s: stick  +2370 -10619 of 32767, to the engine   +2  -54 of 512, a controller connected, aircraft pitch   +3.5 (positive nose down) roll  +17.3 degrees
+tilt at 13 s: stick +16953  -3537 of 32767, to the engine +139   -5 of 512, a controller connected, aircraft pitch   -0.2 (positive nose down) roll  +30.2 degrees
+tilt at 14 s: stick +13688  +4901 of 32767, to the engine  +90  +11 of 512, a controller connected, aircraft pitch   +0.4 (positive nose down) roll  +73.5 degrees
+::endgroup::
+::group::controls-duo-walking: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music
+controls-duo-walking: seen up 4 s after its launch
+controls-duo-walking: screenshot taken in 0 s
+controls-duo-walking: shot from 15 s to 16 s after its launch
+com.corncobredux.game: 38450
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[38450]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fff8d5d7310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fff0ebce398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+::endgroup::
+::group::controls-duo-flight-more: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music --show-more
+controls-duo-flight-more: seen up 3 s after its launch
+controls-duo-flight-more: screenshot taken in 0 s
+controls-duo-flight-more: shot from 16 s to 17 s after its launch
+com.corncobredux.game: 39543
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[39543]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fff8da60310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fff8d8b8398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick +12983 -10812 of 32767, to the engine  +81  -56 of 512, a controller connected, aircraft pitch   +0.2 (positive nose down) roll   +2.9 degrees
+tilt at 2 s: stick +10986 -16055 of 32767, to the engine  +58 -125 of 512, a controller connected, aircraft pitch   +0.4 (positive nose down) roll  +27.0 degrees
+tilt at 3 s: stick     +0 -11874 of 32767, to the engine   +0  -68 of 512, a controller connected, aircraft pitch   +3.7 (positive nose down) roll  +34.8 degrees
+tilt at 4 s: stick -14958  -5338 of 32767, to the engine -108  -13 of 512, a controller connected, aircraft pitch   +1.2 (positive nose down) roll  +27.4 degrees
+tilt at 5 s: stick -16626  +2002 of 32767, to the engine -134   +1 of 512, a controller connected, aircraft pitch   -4.7 (positive nose down) roll  -13.1 degrees
+tilt at 6 s: stick     +0 +12226 of 32767, to the engine   +0  +72 of 512, a controller connected, aircraft pitch   -4.4 (positive nose down) roll  -33.3 degrees
+tilt at 7 s: stick +19923 +11925 of 32767, to the engine +192  +69 of 512, a controller connected, aircraft pitch   -7.3 (positive nose down) roll  -19.5 degrees
+tilt at 8 s: stick +17049  +5928 of 32767, to the engine +141  +16 of 512, a controller connected, aircraft pitch   -9.0 (positive nose down) roll  +40.4 degrees
+tilt at 9 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   -1.0 (positive nose down) roll  +60.3 degrees
+tilt at 10 s: stick -13407 -11704 of 32767, to the engine  -86  -66 of 512, a controller connected, aircraft pitch   +2.6 (positive nose down) roll  +52.2 degrees
+tilt at 11 s: stick -10192 -15997 of 32767, to the engine  -50 -124 of 512, a controller connected, aircraft pitch   +4.5 (positive nose down) roll  +27.7 degrees
+tilt at 12 s: stick   +296 -11297 of 32767, to the engine   +0  -61 of 512, a controller connected, aircraft pitch   +4.2 (positive nose down) roll  +21.0 degrees
+tilt at 13 s: stick +16041  -4475 of 32767, to the engine +125   -9 of 512, a controller connected, aircraft pitch   +0.5 (positive nose down) roll  +30.4 degrees
+tilt at 14 s: stick +15180  +3585 of 32767, to the engine +111   +6 of 512, a controller connected, aircraft pitch   +0.4 (positive nose down) roll  +73.1 degrees
+::endgroup::
+::group::controls-duo-walking-more: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music --show-more
+controls-duo-walking-more: seen up 3 s after its launch
+controls-duo-walking-more: screenshot taken in 0 s
+controls-duo-walking-more: shot from 14 s to 15 s after its launch
+com.corncobredux.game: 40625
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[40625]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd3a98310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd399b398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+::endgroup::
+::group::controls-duo-walking-slides: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
+controls-duo-walking-slides: seen up 4 s after its launch
+controls-duo-walking-slides: screenshot taken in 0 s
+controls-duo-walking-slides: shot from 15 s to 16 s after its launch
+com.corncobredux.game: 41868
+screen: 678x466 points at 3x, safe area insets top 0 left 84 bottom 34 right 0, landscape right, size classes compact wide and compact high, the screen 678x466, 1398x2034 pixels as mounted, mounted as the body, the device iPhone
+objc[41868]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd1435310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd1356398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 678x466 points, throttle 92.0 64.0 60.0 360.0, idle at 360.0, full 276.0 above, rudder 168.0 272.0 180.0 52.0, guns 578.0 232.0 92.0 92.0
+::endgroup::
+::group::controls-duo-unfolded-menu: --skip-intro --seconds=1200 --no-sound --no-music
+controls-duo-unfolded-menu: seen up 2 s after its launch
+controls-duo-unfolded-menu: screenshot taken in 0 s
+controls-duo-unfolded-menu: shot from 7 s to 8 s after its launch
+com.corncobredux.game: 43335
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[43335]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd102e310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd0f66398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::controls-duo-unfolded-paused: --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 --no-sound --no-music
+controls-duo-unfolded-paused: seen up 2 s after its launch
+controls-duo-unfolded-paused: screenshot taken in 1 s
+controls-duo-unfolded-paused: shot from 15 s to 16 s after its launch
+com.corncobredux.game: 43841
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[43841]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd3184310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd3087398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick +12780 -10437 of 32767, to the engine  +78  -52 of 512, a controller connected, aircraft pitch   -1.2 (positive nose down) roll   +5.4 degrees
+tilt at 2 s: stick +11281 -16068 of 32767, to the engine  +61 -125 of 512, a controller connected, aircraft pitch   -0.6 (positive nose down) roll  +30.0 degrees
+tilt at 3 s: stick     +0 -11970 of 32767, to the engine   +0  -69 of 512, a controller connected, aircraft pitch   +4.2 (positive nose down) roll  +38.6 degrees
+tilt at 4 s: stick -14763  -5476 of 32767, to the engine -105  -14 of 512, a controller connected, aircraft pitch   +2.2 (positive nose down) roll  +31.7 degrees
+tilt at 5 s: stick -16808  +1774 of 32767, to the engine -137   +1 of 512, a controller connected, aircraft pitch   -4.1 (positive nose down) roll   -8.2 degrees
+tilt at 6 s: stick     +0 +12141 of 32767, to the engine   +0  +71 of 512, a controller connected, aircraft pitch   -4.9 (positive nose down) roll  -29.4 degrees
+tilt at 7 s: stick +19748 +12006 of 32767, to the engine +188  +69 of 512, a controller connected, aircraft pitch   -8.2 (positive nose down) roll  -15.9 degrees
+::endgroup::
+::group::controls-duo-unfolded-flight: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music
+controls-duo-unfolded-flight: seen up 3 s after its launch
+controls-duo-unfolded-flight: screenshot taken in 1 s
+controls-duo-unfolded-flight: shot from 16 s to 17 s after its launch
+com.corncobredux.game: 44512
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[44512]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd0847310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd0768398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick +12670 -10246 of 32767, to the engine  +77  -50 of 512, a controller connected, aircraft pitch   +0.1 (positive nose down) roll   +2.9 degrees
+tilt at 2 s: stick +11424 -16070 of 32767, to the engine  +63 -125 of 512, a controller connected, aircraft pitch   +0.1 (positive nose down) roll  +27.0 degrees
+tilt at 3 s: stick     +0 -12066 of 32767, to the engine   +0  -70 of 512, a controller connected, aircraft pitch   +3.9 (positive nose down) roll  +35.9 degrees
+tilt at 4 s: stick -14359  -5745 of 32767, to the engine  -99  -15 of 512, a controller connected, aircraft pitch   +1.7 (positive nose down) roll  +29.7 degrees
+tilt at 5 s: stick -16983  +1545 of 32767, to the engine -139   +1 of 512, a controller connected, aircraft pitch   -4.4 (positive nose down) roll  -10.3 degrees
+tilt at 6 s: stick     +0 +12141 of 32767, to the engine   +0  +71 of 512, a controller connected, aircraft pitch   -4.6 (positive nose down) roll  -31.9 degrees
+tilt at 7 s: stick +19923 +11925 of 32767, to the engine +192  +69 of 512, a controller connected, aircraft pitch   -7.7 (positive nose down) roll  -18.0 degrees
+tilt at 8 s: stick +17049  +5928 of 32767, to the engine +141  +16 of 512, a controller connected, aircraft pitch   -9.0 (positive nose down) roll  +41.8 degrees
+tilt at 9 s: stick   -212     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   -0.8 (positive nose down) roll  +61.6 degrees
+tilt at 10 s: stick -13478 -11874 of 32767, to the engine  -87  -68 of 512, a controller connected, aircraft pitch   +2.7 (positive nose down) roll  +53.2 degrees
+tilt at 11 s: stick -10192 -15997 of 32767, to the engine  -50 -124 of 512, a controller connected, aircraft pitch   +4.7 (positive nose down) roll  +28.9 degrees
+tilt at 12 s: stick     +1 -11393 of 32767, to the engine   +0  -62 of 512, a controller connected, aircraft pitch   +4.4 (positive nose down) roll  +22.1 degrees
+tilt at 13 s: stick +15698  -4771 of 32767, to the engine +119  -10 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +30.7 degrees
+tilt at 14 s: stick +15625  +3137 of 32767, to the engine +118   +4 of 512, a controller connected, aircraft pitch   +0.5 (positive nose down) roll  +73.2 degrees
+::endgroup::
+::group::controls-duo-unfolded-walking: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music
+controls-duo-unfolded-walking: seen up 3 s after its launch
+controls-duo-unfolded-walking: screenshot taken in 1 s
+controls-duo-unfolded-walking: shot from 14 s to 15 s after its launch
+com.corncobredux.game: 45263
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[45263]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd3a82310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd39a3398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+::endgroup::
+::group::controls-duo-unfolded-flight-more: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music --show-more
+controls-duo-unfolded-flight-more: seen up 2 s after its launch
+controls-duo-unfolded-flight-more: screenshot taken in 0 s
+controls-duo-unfolded-flight-more: shot from 15 s to 16 s after its launch
+com.corncobredux.game: 45890
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[45890]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd3ba2310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd3ac3398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick +12780 -10437 of 32767, to the engine  +78  -52 of 512, a controller connected, aircraft pitch   -1.6 (positive nose down) roll   +5.7 degrees
+tilt at 2 s: stick +11424 -16070 of 32767, to the engine  +63 -125 of 512, a controller connected, aircraft pitch   -0.8 (positive nose down) roll  +30.2 degrees
+tilt at 3 s: stick     +0 -12161 of 32767, to the engine   +0  -71 of 512, a controller connected, aircraft pitch   +4.2 (positive nose down) roll  +39.1 degrees
+tilt at 4 s: stick -14359  -5745 of 32767, to the engine  -99  -15 of 512, a controller connected, aircraft pitch   +2.5 (positive nose down) roll  +33.1 degrees
+tilt at 5 s: stick -17151  +1316 of 32767, to the engine -142   +0 of 512, a controller connected, aircraft pitch   -3.9 (positive nose down) roll   -6.4 degrees
+tilt at 6 s: stick     +0 +11961 of 32767, to the engine   +0  +69 of 512, a controller connected, aircraft pitch   -4.9 (positive nose down) roll  -28.6 degrees
+tilt at 7 s: stick +19378 +12162 of 32767, to the engine +181  +71 of 512, a controller connected, aircraft pitch   -8.1 (positive nose down) roll  -17.1 degrees
+tilt at 8 s: stick +17808  +6258 of 32767, to the engine +153  +18 of 512, a controller connected, aircraft pitch   -9.3 (positive nose down) roll  +42.3 degrees
+tilt at 9 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   -1.2 (positive nose down) roll  +64.9 degrees
+tilt at 10 s: stick -13167 -11177 of 32767, to the engine  -83  -60 of 512, a controller connected, aircraft pitch   +2.8 (positive nose down) roll  +58.1 degrees
+tilt at 11 s: stick -10833 -16047 of 32767, to the engine  -56 -125 of 512, a controller connected, aircraft pitch   +5.0 (positive nose down) roll  +33.4 degrees
+tilt at 12 s: stick     +0 -11778 of 32767, to the engine   +0  -66 of 512, a controller connected, aircraft pitch   +5.0 (positive nose down) roll  +25.3 degrees
+tilt at 13 s: stick +14958  -5338 of 32767, to the engine +108  -13 of 512, a controller connected, aircraft pitch   +1.4 (positive nose down) roll  +32.2 degrees
+tilt at 14 s: stick +16439  +2230 of 32767, to the engine +131   +2 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +73.4 degrees
+::endgroup::
+::group::controls-duo-unfolded-walking-more: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music --show-more
+controls-duo-unfolded-walking-more: seen up 2 s after its launch
+controls-duo-unfolded-walking-more: screenshot taken in 0 s
+controls-duo-unfolded-walking-more: shot from 13 s to 14 s after its launch
+com.corncobredux.game: 46802
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[46802]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd123d310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd1120398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+::endgroup::
+::group::controls-duo-unfolded-walking-slides: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
+controls-duo-unfolded-walking-slides: seen up 3 s after its launch
+controls-duo-unfolded-walking-slides: screenshot taken in 0 s
+controls-duo-unfolded-walking-slides: shot from 14 s to 15 s after its launch
+com.corncobredux.game: 47493
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[47493]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd0976310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd0879398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+::endgroup::
+::group::walking-tilt-duo-unfolded: --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=140 --no-sound --no-music
+walking-tilt-duo-unfolded: seen up 2 s after its launch
+com.corncobredux.game: 48292
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[48292]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd143e310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd135f398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick  -4368     +0 of 32767, to the engine   -9   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+on foot at 1 s, 0.0 s walking (level): tilt roll  +0.0 pitch  +0.0 degrees, turning  +0.0 degrees a second (positive right); heading  43.9, turned    +0.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 3 s, 1.0 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  31.0, turned   -13.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 4 s, 2.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  31.0, turned   -13.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 5 s, 3.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  31.0, turned   -13.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 6 s, 4.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  31.0, turned   -13.0 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, level: turned +0.0 degrees in 4.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 7 s, 5.1 s walking (turn left): tilt roll  -7.6 pitch  +0.1 degrees, turning -21.7 degrees a second (positive right); heading  28.5, turned   -15.4 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 8 s, 6.1 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading   4.6, turned   -39.3 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 9 s, 7.2 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 339.8, turned   -64.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 10 s, 8.2 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 314.6, turned   -89.3 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 11 s, 9.3 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 290.2, turned  -113.7 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 12 s, 10.3 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 266.0, turned  -137.9 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, turn left: turned -119.2 degrees in 5.0 s, -24.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 13 s, 11.3 s walking (resting to the left): tilt roll  -3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 249.1, turned  -154.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 14 s, 12.3 s walking (resting to the left): tilt roll  -3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 249.1, turned  -154.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 15 s, 13.3 s walking (resting to the left): tilt roll  -3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 249.1, turned  -154.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 16 s, 14.3 s walking (resting to the left): tilt roll  -3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 249.1, turned  -154.9 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, resting to the left: turned +0.0 degrees in 3.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 17 s, 15.3 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading 265.0, turned  -138.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 18 s, 16.3 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading 317.2, turned   -86.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 19 s, 17.3 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading   8.3, turned   -35.6 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 20 s, 18.3 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading  60.0, turned   +16.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 21 s, 19.3 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading 111.8, turned   +67.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 22 s, 20.4 s walking (turn right): tilt roll +11.8 pitch  -0.1 degrees, turning +50.9 degrees a second (positive right); heading 163.5, turned  +119.6 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, turn right: turned +252.7 degrees in 5.0 s, +50.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 23 s, 21.4 s walking (resting to the right): tilt roll  +3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 24 s, 22.4 s walking (resting to the right): tilt roll  +3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 25 s, 23.5 s walking (resting to the right): tilt roll  +3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 26 s, 24.5 s walking (resting to the right): tilt roll  +3.9 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, resting to the right: turned +0.0 degrees in 3.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 27 s, 25.5 s walking (look up): tilt roll  +0.0 pitch +10.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch +10.0 degrees (positive up)
+on foot at 28 s, 26.5 s walking (look up): tilt roll  +0.0 pitch +10.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch +10.0 degrees (positive up)
+on foot at 29 s, 27.6 s walking (look up): tilt roll  +0.0 pitch +10.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch +10.0 degrees (positive up)
+on foot at 30 s, 28.6 s walking (look up): tilt roll  +0.0 pitch +10.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch +10.0 degrees (positive up)
+on foot at 31 s, 29.5 s walking (look up): tilt roll  +0.0 pitch +10.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch +10.0 degrees (positive up)
+walking hand, look up: turned +0.0 degrees in 3.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +10.00 to +10.00 degrees (positive up): as meant
+on foot at 32 s, 30.2 s walking (level after looking up): tilt roll  +0.0 pitch  +0.2 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 34 s, 31.1 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 35 s, 31.9 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 36 s, 32.7 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 37 s, 33.6 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 38 s, 34.5 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 39 s, 35.3 s walking (level after looking up): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, level after looking up: turned +0.0 degrees in 4.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 40 s, 36.1 s walking (look down): tilt roll  +0.0 pitch -14.5 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -19.2 degrees (positive up)
+on foot at 41 s, 37.0 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+on foot at 42 s, 37.8 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+on foot at 43 s, 38.7 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+on foot at 44 s, 39.5 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+on foot at 45 s, 40.3 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+walking hand, look down: turned +0.0 degrees in 3.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch -20.00 to -20.00 degrees (positive up): as meant
+on foot at 47 s, 41.0 s walking (look down): tilt roll  +0.0 pitch -14.9 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch -20.0 degrees (positive up)
+on foot at 48 s, 41.6 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 49 s, 42.4 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 50 s, 43.2 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 51 s, 43.9 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 52 s, 44.6 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 53 s, 45.4 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 54 s, 46.2 s walking (level after looking down): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, level after looking down: turned +0.0 degrees in 5.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 55 s, 47.1 s walking (turn round to the right): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 56 s, 48.1 s walking (turn round to the right): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 57 s, 49.1 s walking (turn round to the right): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 58 s, 50.0 s walking (turn round to the right): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 60 s, 50.9 s walking (turn round to the right): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, turn round to the right: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 61 s, 51.9 s walking (turn round to the left): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 62 s, 52.8 s walking (turn round to the left): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 63 s, 53.8 s walking (turn round to the left): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 64 s, 54.6 s walking (turn round to the left): tilt roll  +0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 193.8, turned  +149.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, turn round to the left: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 65 s, 55.7 s walking (right side pushed away): tilt roll  +4.2 pitch  +1.0 degrees, turning +57.5 degrees a second (positive right); heading 211.4, turned  +167.4 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 66 s, 56.7 s walking (right side pushed away): tilt roll  +4.2 pitch  +1.0 degrees, turning +58.6 degrees a second (positive right); heading 270.1, turned  +226.2 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 67 s, 57.8 s walking (right side pushed away): tilt roll  +4.2 pitch  +1.0 degrees, turning +58.6 degrees a second (positive right); heading 331.4, turned  +287.4 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 68 s, 58.8 s walking (right side pushed away): tilt roll  +4.2 pitch  +1.0 degrees, turning +58.6 degrees a second (positive right); heading  31.9, turned  +347.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 69 s, 59.8 s walking (right side pushed away): tilt roll  +2.2 pitch  +0.5 degrees, turning  +4.8 degrees a second (positive right); heading  84.7, turned  +400.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, right side pushed away: turned +216.8 degrees in 3.9 s, +54.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 70 s, 60.8 s walking (left side pushed away): tilt roll  -4.2 pitch  +1.0 degrees, turning -58.2 degrees a second (positive right); heading  57.3, turned  +373.4 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 71 s, 61.9 s walking (left side pushed away): tilt roll  -4.2 pitch  +1.0 degrees, turning -58.6 degrees a second (positive right); heading 358.7, turned  +314.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 72 s, 62.9 s walking (left side pushed away): tilt roll  -4.2 pitch  +1.0 degrees, turning -58.6 degrees a second (positive right); heading 299.4, turned  +255.5 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 73 s, 63.9 s walking (left side pushed away): tilt roll  -4.2 pitch  +1.0 degrees, turning -58.6 degrees a second (positive right); heading 238.7, turned  +194.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 74 s, 64.9 s walking (left side pushed away): tilt roll  -1.1 pitch  +0.3 degrees, turning  +0.0 degrees a second (positive right); heading 194.7, turned  +150.8 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, left side pushed away: turned -217.7 degrees in 4.0 s, -54.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 75 s, 66.0 s walking (right by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 279.6, turned  +235.7 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 76 s, 67.0 s walking (right by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  11.4, turned  +327.5 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, right by key: turned +175.4 degrees in 1.9 s, +89.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 77 s, 68.0 s walking (right by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 102.9, turned  +418.9 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 78 s, 69.0 s walking (left by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  11.4, turned  +327.5 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 79 s, 70.0 s walking (left by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 280.9, turned  +237.0 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, left by key: turned -172.4 degrees in 1.9 s, -89.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 80 s, 71.0 s walking (left by key): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 81 s, 72.0 s walking (strafe left): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 82 s, 73.0 s walking (strafe left): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 83 s, 74.1 s walking (strafe left): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, strafe left: turned +0.0 degrees in 2.9 s, +0.0 a second, moved -83.1 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 84 s, 75.1 s walking (strafe right): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 85 s, 76.1 s walking (strafe right): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, strafe right: turned +0.0 degrees in 0.9 s, +0.0 a second, moved +26.4 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 86 s, 77.1 s walking (level after strafing): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 87 s, 78.1 s walking (level after strafing): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 88 s, 79.2 s walking (level after strafing): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 89 s, 80.2 s walking (level after strafing): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, level after strafing: turned +0.0 degrees in 3.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 90 s, 81.2 s walking (climb in): tilt roll  -0.0 pitch -34.9 degrees, turning  +0.0 degrees a second (positive right); heading 190.0, turned  +146.1 since walking began; view pitch -60.0 degrees (positive up)
+tilt at 91 s: stick     +0 -32767 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 92 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 93 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 94 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 95 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 96 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 97 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 98 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 99 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 100 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 101 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 102 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 103 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 104 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 105 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 106 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 107 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 108 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 109 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 110 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 111 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 112 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 113 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 114 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 115 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 117 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 118 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 119 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 120 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 121 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 122 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 123 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 124 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 125 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 126 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 127 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 128 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 129 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 130 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 131 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 132 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 133 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 134 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 135 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 136 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 137 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 138 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 139 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+::endgroup::
+::group::rolling-right-duo-unfolded: --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=20,40 --seconds=6 --no-sound --no-music
+rolling-right-duo-unfolded: seen up 2 s after its launch
+com.corncobredux.game: 59969
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[59969]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fff0a65a310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fff0a59c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick +14375     +0 of 32767, to the engine  +99   +0 of 512, a controller connected, aircraft pitch   -2.6 (positive nose down) roll   +2.2 degrees
+tilt at 2 s: stick +14405     +0 of 32767, to the engine +100   +0 of 512, a controller connected, aircraft pitch   -6.6 (positive nose down) roll  +30.4 degrees
+tilt at 3 s: stick +14405     +0 of 32767, to the engine +100   +0 of 512, a controller connected, aircraft pitch   -2.4 (positive nose down) roll  +59.9 degrees
+tilt at 4 s: stick +14405     +0 of 32767, to the engine +100   +0 of 512, a controller connected, aircraft pitch   +3.1 (positive nose down) roll  +88.9 degrees
+tilt at 5 s: stick +14405     +0 of 32767, to the engine +100   +0 of 512, a controller connected, aircraft pitch   +8.6 (positive nose down) roll +116.5 degrees
+::endgroup::
+::group::rolling-left-duo-unfolded: --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=-20,40 --seconds=6 --no-sound --no-music
+rolling-left-duo-unfolded: seen up 2 s after its launch
+com.corncobredux.game: 60495
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[60495]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd1c3f310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd1b60398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick -14403     +0 of 32767, to the engine -100   +0 of 512, a controller connected, aircraft pitch   -2.7 (positive nose down) roll   -2.7 degrees
+tilt at 2 s: stick -14405     +0 of 32767, to the engine -100   +0 of 512, a controller connected, aircraft pitch   -6.5 (positive nose down) roll  -31.1 degrees
+tilt at 3 s: stick -14405     +0 of 32767, to the engine -100   +0 of 512, a controller connected, aircraft pitch   -2.2 (positive nose down) roll  -60.9 degrees
+tilt at 4 s: stick -14405     +0 of 32767, to the engine -100   +0 of 512, a controller connected, aircraft pitch   +3.2 (positive nose down) roll  -90.2 degrees
+tilt at 5 s: stick -14405     +0 of 32767, to the engine -100   +0 of 512, a controller connected, aircraft pitch   +8.9 (positive nose down) roll -118.1 degrees
+::endgroup::
+stopped
+Slow steps: none
+deleted run-duo: 8 path(s), 1005.9 MB freed
+  /sim/cache/a64prefix-run-duo
+  /sim/data/var/device-a64-run-duo
+  /sim/data/var/run-a64-run-duo
+  /tmp/x86sim-1500/x86sim-st-81158463
+  /dev/shm/x86sim-a64-run-duo-simfb.ring
+  /sim/cache/launcher-boot-device-a64-run-duo.log
+  /sim/cache/a64prefix-run-duo.workdir
+  /sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/LaunchAngels/.x86sim-0a5f270e-device-a64-run-duo

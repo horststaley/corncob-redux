@@ -1,0 +1,159 @@
+/sim/data/var/device-a64-run-sending
+made run-sending from corncob-iphone in 3.7 s
+run-sending: GPU NVIDIA GeForce RTX 5070 Ti · discrete
+iPhone 18 Pro: started after 7 s
+iphone	device-a64-run-sending	iPhone 18 Pro
+::group::iphone: iPhone 18 Pro
+Booting iPhone 18 Pro: 66 s
+Installing the app on iPhone 18 Pro: 24 s
+Finding the app's folder on iPhone 18 Pro: 0 s
+::endgroup::
+::group::warm-up-iphone: --seconds=8 --no-sound --no-music
+warm-up-iphone: seen up 4 s after its launch
+com.corncobredux.game: 29467
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[29467]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdeb14310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffde74f398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::tapped-missions: --telemetry=on --seconds=330 --no-sound --no-music --renderer=gpu --tell-taps --skip-intro
+tapped-missions: seen up 4 s after its launch
+tapped-missions: the screenshot is 2622x1206, the app landscape right: menu:item 0 missions:item m theatres:item escape missions:item o missions:item 0 mission:item a starting_airfield:item i airfield_information:item escape starting_airfield:item escape missions:item t missions:item m training:item escape missions:item escape menu:
+com.corncobredux.game: 30764
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[30764]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdf744310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdf354398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 315.5 320.2; item 4 641.6 320.2
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item 1 274.9 190.5; item 2 274.9 244.4; item 3 274.9 298.3; item f 648.9 347.6; item a 574.0 297.4; item m 723.8 297.4
+to tap: on theatres of 874x402 points; item escape 113.2 26.0; item 0 252.1 97.8; item 1 252.1 178.2; item 2 252.1 258.6; item 3 252.1 339.0; item 4 621.9 97.8; item 5 621.9 178.2; item 6 621.9 258.6; item 7 621.9 339.0
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item 1 274.9 190.5; item 2 274.9 244.4; item 3 274.9 298.3; item f 648.9 347.6; item a 574.0 297.4; item m 723.8 297.4
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item 1 274.9 190.5; item 2 274.9 244.4; item 3 274.9 298.3; item 4 274.9 352.2; item f 648.9 347.6; item a 574.0 297.4; item m 723.8 297.4
+to tap: on mission of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item 1 274.9 190.5; item 2 274.9 244.4; item 3 274.9 298.3; item 4 274.9 352.2; item f 648.9 347.6; item a 574.0 297.4; item m 723.8 297.4
+to tap: on starting_airfield of 874x402 points; item escape 113.2 26.0; item 0 283.1 90.9; item 1 283.1 143.0; item 2 283.1 195.1; item 3 283.1 247.1; item 4 283.1 299.2; item 5 283.1 351.3; item enter 657.1 345.8; item i 657.1 295.6
+to tap: on airfield_information of 874x402 points; item escape 113.2 26.0
+to tap: on starting_airfield of 874x402 points; item escape 113.2 26.0; item 0 283.1 90.9; item 1 283.1 143.0; item 2 283.1 195.1; item 3 283.1 247.1; item 4 283.1 299.2; item 5 283.1 351.3; item enter 657.1 345.8; item i 657.1 295.6
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item 1 274.9 190.5; item 2 274.9 244.4; item 3 274.9 298.3; item 4 274.9 352.2; item f 648.9 347.6; item a 574.0 297.4; item m 723.8 297.4
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item f 648.9 347.6; item m 648.9 297.4
+to tap: on training of 874x402 points; item escape 113.2 26.0; item 0 252.1 107.8; item 1 252.1 208.3; item 2 252.1 308.8; item 3 621.9 107.8; item 4 621.9 208.3
+to tap: on missions of 874x402 points; item escape 113.2 26.0; item t 159.8 85.4; item e 344.3 85.4; item o 528.8 85.4; item p 713.3 85.4; item 0 274.9 136.6; item f 648.9 347.6; item m 648.9 297.4
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 315.5 320.2; item 4 641.6 320.2
+::endgroup::
+::group::tapped-records: --telemetry=on --seconds=330 --no-sound --no-music --renderer=gpu --tell-taps --skip-intro
+tapped-records: seen up 2 s after its launch
+tapped-records: the screenshot is 2622x1206, the app landscape right: menu:item 2 roster:item 0 pilot_name:item escape roster:item escape menu:item 4 more:item 0 high_score_menu:item 0 high_scores:item enter high_score_menu:item escape more:item 1 campaigns:item escape more:item 6 documentation:item 0 documentation:item enter
+com.corncobredux.game: 54740
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[54740]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffded15310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffde916398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 315.5 320.2; item 4 641.6 320.2
+to tap: on roster of 874x402 points; item escape 113.2 26.0; item 0 252.1 97.8; item 1 252.1 178.2; item 2 252.1 258.6; item 3 252.1 339.0; item 4 621.9 97.8; item 5 621.9 178.2; item 6 621.9 258.6
+to tap: on pilot_name of 874x402 points; item escape 113.2 26.0; item any 394.1 81.8; item enter 763.5 81.8
+to tap: on roster of 874x402 points; item escape 113.2 26.0; item 0 252.1 97.8; item 1 252.1 178.2; item 2 252.1 258.6; item 3 252.1 339.0; item 4 621.9 97.8; item 5 621.9 178.2; item 6 621.9 258.6
+to tap: on menu of 874x402 points; NO TILT 106.6 38.2; LOG ON 106.6 114.6; item 0 478.6 96.8; item 1 315.5 211.5; item 2 641.6 211.5; item 3 315.5 320.2; item 4 641.6 320.2
+to tap: on more of 874x402 points; item escape 113.2 26.0; item 0 252.1 80.9; item 1 252.1 134.8; item 2 252.1 188.7; item 3 252.1 242.6; item 4 252.1 296.5; item 5 252.1 350.4; item 6 621.9 80.9; item 7 621.9 134.8; item 8 621.9 188.7; item 9 621.9 242.6; item 10 621.9 296.5; item 11 621.9 350.4
+to tap: on high_score_menu of 874x402 points; item escape 113.2 26.0; item 0 437.0 97.8; item 1 437.0 178.2; item 2 437.0 258.6; item 3 437.0 339.0
+to tap: on high_scores of 874x402 points; item enter 437.0 355.9
+to tap: on high_score_menu of 874x402 points; item escape 113.2 26.0; item 0 437.0 97.8; item 1 437.0 178.2; item 2 437.0 258.6; item 3 437.0 339.0
+to tap: on more of 874x402 points; item escape 113.2 26.0; item 0 252.1 80.9; item 1 252.1 134.8; item 2 252.1 188.7; item 3 252.1 242.6; item 4 252.1 296.5; item 5 252.1 350.4; item 6 621.9 80.9; item 7 621.9 134.8; item 8 621.9 188.7; item 9 621.9 242.6; item 10 621.9 296.5; item 11 621.9 350.4
+to tap: on campaigns of 874x402 points; item escape 113.2 26.0; item 0 252.1 97.8; item 1 252.1 178.2; item 2 252.1 258.6; item 3 252.1 339.0; item 4 621.9 97.8; item 5 621.9 178.2; item 6 621.9 258.6; item 7 621.9 339.0
+to tap: on more of 874x402 points; item escape 113.2 26.0; item 0 252.1 80.9; item 1 252.1 134.8; item 2 252.1 188.7; item 3 252.1 242.6; item 4 252.1 296.5; item 5 252.1 350.4; item 6 621.9 80.9; item 7 621.9 134.8; item 8 621.9 188.7; item 9 621.9 242.6; item 10 621.9 296.5; item 11 621.9 350.4
+to tap: on documentation of 874x402 points; item escape 113.2 26.0; item 0 432.4 90.9; item 1 432.4 143.0; item 2 432.4 195.1; item 3 432.4 247.1; item 4 432.4 299.2; item 5 432.4 351.3
+to tap: on documentation of 874x402 points; item escape 113.2 26.0; item enter 437.0 355.9
+::endgroup::
+Sending sessions: installing the app: 14 s
+Sending sessions: finding the app's folder: 0 s
+::group::send-first
+com.corncobredux.game: 71251
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[71251]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe0931310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe0596398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090413 sent, status 200
+::endgroup::
+::group::send-second
+com.corncobredux.game: 71782
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[71782]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffded00310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe3ef6398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090426 sent, status 200
+::endgroup::
+::group::send-failing
+com.corncobredux.game: 72103
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[72103]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdef21310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe4184398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090437 failed, status 503
+::endgroup::
+::group::send-again
+com.corncobredux.game: 72500
+session sending: session-20270102-090437 failed, status 503
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[72500]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdd0a8310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe7372398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090437 sent, status 200
+session sending: session-20270102-090448 sent, status 200
+::endgroup::
+::group::send-crash
+com.corncobredux.game: 75567
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[75567]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdecbe310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe3e49398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+Crashing, as --crash-at asks
+::endgroup::
+::group::send-send-off
+com.corncobredux.game: 75911
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[75911]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe0216310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe536b398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::send-log-off
+com.corncobredux.game: 76353
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[76353]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe0b39310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe5319398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::send-last
+com.corncobredux.game: 76876
+session sending: session-20270102-090621 sent, status 200
+session sending: session-20270102-090629 sent, status 200
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[76876]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdf8e2310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffec0cc398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090651 sent, status 200
+::endgroup::
+send-left: 
+send-crash-back: 
+send-left-send-off: -sendSessions NO
+send-left-log-off: --telemetry=off
+::group::send-after-off
+com.corncobredux.game: 80606
+session sending: session-20270102-090811 sent, status 200
+session sending: session-20270102-090816 sent, status 200
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[80606]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdbb7a310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe1774398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090905 sent, status 200
+::endgroup::
+send-left-failing: 
+::group::send-after-failing
+com.corncobredux.game: 81181
+session sending: session-20270102-090915 sent, status 200
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[81181]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdb268310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd6671398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+session sending: session-20270102-090930 sent, status 200
+::endgroup::
+send-menu: 
+Slow steps: none
+Sending sessions: each was sent once, and again only after a failed try
+stopped
+Slow steps: none
+deleted run-sending: 8 path(s), 992.3 MB freed
+  /sim/cache/a64prefix-run-sending
+  /sim/data/var/device-a64-run-sending
+  /sim/data/var/run-a64-run-sending
+  /tmp/x86sim-1500/x86sim-st-fc487745
+  /dev/shm/x86sim-a64-run-sending-simfb.ring
+  /sim/cache/launcher-boot-device-a64-run-sending.log
+  /sim/cache/a64prefix-run-sending.workdir
+  /sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/LaunchAngels/.x86sim-918f6f88-device-a64-run-sending

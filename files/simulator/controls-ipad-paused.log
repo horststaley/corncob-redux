@@ -1,0 +1,17 @@
+com.corncobredux.game: 32179
+screen: 1210x834 points at 2x, safe area insets top 0 left 0 bottom 20 right 0, portrait, size classes regular wide and regular high, the screen 834x1210, 1668x2420 pixels as mounted, mounted as the body, the device iPad
+objc[32179]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffddb4e310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdd7a5398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 1210x834 points, throttle 8.0 162.0 76.0 360.0, idle at 453.0, full 266.0 above, rudder 100.0 462.0 240.0 60.0, guns 1070.0 390.0 132.0 132.0
+presented: the first frame
+tilt at 2 s: stick +12482 -16037 of 32767, to the engine  +75 -125 of 512, a controller connected, aircraft pitch   +0.1 (positive nose down) roll   +0.5 degrees
+flight controls: of 1210x834 points, throttle 8.0 165.8 76.0 360.0, idle at 456.8, full 266.0 above, rudder 100.0 465.8 240.0 60.0, guns 1070.0 393.8 132.0 132.0
+screen: 1210x834 points at 2x, safe area insets top 10 left 0 bottom 20 right 0, landscape right, size classes regular wide and regular high, the screen 1210x834, 1668x2420 pixels as mounted, mounted as the body, the device iPad
+flight controls: of 1210x834 points, throttle 8.0 161.9 76.0 360.0, idle at 452.9, full 266.0 above, rudder 100.0 461.9 240.0 60.0, guns 1070.0 389.9 132.0 132.0
+tilt at 3 s: stick  +1041 -13196 of 32767, to the engine   +0  -84 of 512, a controller connected, aircraft pitch   +1.6 (positive nose down) roll  +10.0 degrees
+tilt at 4 s: stick -11868  -7108 of 32767, to the engine  -68  -24 of 512, a controller connected, aircraft pitch   -1.8 (positive nose down) roll   +7.6 degrees
+tilt at 5 s: stick -18383     +0 of 32767, to the engine -164   +0 of 512, a controller connected, aircraft pitch   -5.6 (positive nose down) roll  -26.9 degrees
+tilt at 6 s: stick  -1687 +10863 of 32767, to the engine   -1  +57 of 512, a controller connected, aircraft pitch   -1.9 (positive nose down) roll  -56.3 degrees
+tilt at 7 s: stick +17371 +12786 of 32767, to the engine +146  +78 of 512, a controller connected, aircraft pitch   -1.2 (positive nose down) roll  -49.6 degrees
+tilt at 8 s: stick +19776  +7224 of 32767, to the engine +190  +24 of 512, a controller connected, aircraft pitch   -7.3 (positive nose down) roll   +6.3 degrees

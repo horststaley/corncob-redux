@@ -1,0 +1,20 @@
+com.corncobredux.game: 46970
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[46970]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffde412310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe350a398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick  -4368     +0 of 32767, to the engine   -9   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+on foot at 1 s, 0.0 s walking (level): tilt roll  +0.0 pitch  +0.0 degrees, turning  +0.0 degrees a second (positive right); heading  43.9, turned    +0.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 2 s, 1.0 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  30.5, turned   -13.5 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 3 s, 2.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  30.5, turned   -13.5 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 4 s, 3.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  30.5, turned   -13.5 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 5 s, 4.1 s walking (level): tilt roll  -0.0 pitch  +0.1 degrees, turning  +0.0 degrees a second (positive right); heading  30.5, turned   -13.5 since walking began; view pitch  +0.0 degrees (positive up)
+walking hand, level: turned +0.0 degrees in 4.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 6 s, 5.1 s walking (turn left): tilt roll  -7.0 pitch  +0.1 degrees, turning -17.4 degrees a second (positive right); heading  29.5, turned   -14.4 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 7 s, 6.1 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading   4.9, turned   -39.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 8 s, 7.2 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 340.1, turned   -63.8 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 9 s, 8.2 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 315.9, turned   -88.0 since walking began; view pitch  +0.0 degrees (positive up)
+on foot at 10 s, 9.2 s walking (turn left): tilt roll  -7.9 pitch  +0.0 degrees, turning -24.0 degrees a second (positive right); heading 291.7, turned  -112.2 since walking began; view pitch  +0.0 degrees (positive up)
+Captured /Volumes/SystemRoot/sim/data/var/device-a64-run-hands/data/Containers/Data/Application/(hidden)/Documents/walking-turning-left.png

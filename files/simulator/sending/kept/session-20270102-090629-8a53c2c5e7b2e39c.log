@@ -1,0 +1,115 @@
+0.000 session format=1 began=2027-01-02T09:06:29Z
+0.006 play first=session-20270102-090629 part=1
+0.009 app version=0.1.0 build=650 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.012 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.013 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.015 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,level,flaps,autopilot,fast_forward,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,send,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.015 setting tilt=1.00 tilt_available=0
+0.015 storage backed_up=0
+0.016 thermal state=nominal
+0.016 power low=0
+0.196 app state=foreground
+0.401 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.691 controller state=connected category=MFi extended=1
+0.936 app state=active
+1.031 context scene=menu:menu page=menu kind=- world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+1.527 slow ms=408.2 work=130.0 scene=menu:menu
+1.782 slow ms=268.0 work=120.9 scene=menu:menu
+1.853 slow ms=132.5 work=58.0 scene=menu:menu
+1.919 slow ms=71.8 work=56.8 scene=menu:menu
+1.991 slow ms=73.1 work=62.9 scene=menu:menu
+2.076 slow ms=82.6 work=64.4 scene=menu:menu
+2.143 slow ms=66.3 work=64.5 scene=menu:menu
+2.228 slow ms=66.9 work=83.4 scene=menu:menu
+2.320 slow ms=91.1 work=75.1 scene=menu:menu
+2.394 slow ms=86.5 work=66.4 scene=menu:menu
+2.486 slow ms=88.9 work=74.9 scene=menu:menu
+2.558 slow ms=78.8 work=59.3 scene=menu:menu
+2.559 frames n=12 min=66.3 mean=126.2 max=408.2 dropped=77 work=76.4 work_max=130.0 ms=66:1,67:1,72:1,73:1,79:1,83:1,87:1,89:1,91:1,100:3 scene=menu:menu
+2.618 slow ms=70.8 work=57.0 scene=menu:menu
+2.702 slow ms=59.2 work=74.6 scene=menu:menu
+2.757 slow ms=84.4 work=46.5 scene=menu:menu
+2.841 slow ms=55.5 work=80.1 scene=menu:menu
+2.933 slow ms=101.3 work=72.3 scene=menu:menu
+3.014 slow ms=73.7 work=68.5 scene=menu:menu
+3.174 slow ms=80.6 work=144.5 scene=menu:menu
+3.259 slow ms=160.2 work=81.0 scene=menu:menu
+3.326 slow ms=85.7 work=63.2 scene=menu:menu
+3.412 slow ms=66.5 work=84.7 scene=menu:menu
+3.494 slow ms=100.0 work=66.6 scene=menu:menu
+3.586 slow ms=83.3 work=74.9 scene=menu:menu
+3.587 frames n=12 min=55.5 mean=85.1 max=160.2 dropped=49 work=76.2 work_max=144.5 ms=55:1,59:1,66:1,71:1,74:1,81:1,83:1,84:1,86:1,100:3 scene=menu:menu
+3.712 slow ms=77.0 work=112.8 scene=menu:menu
+3.786 slow ms=133.0 work=58.6 scene=menu:menu
+3.860 slow ms=66.8 work=65.8 scene=menu:menu
+3.956 slow ms=89.9 work=76.1 scene=menu:menu
+4.021 slow ms=79.9 work=59.7 scene=menu:menu
+4.135 slow ms=66.0 work=106.6 scene=menu:menu
+4.214 slow ms=117.4 work=69.0 scene=menu:menu
+4.294 slow ms=74.5 work=66.6 scene=menu:menu
+4.370 slow ms=83.9 work=58.8 scene=menu:menu
+4.442 slow ms=73.1 work=63.9 scene=menu:menu
+4.528 slow ms=71.3 work=83.1 scene=menu:menu
+4.604 slow ms=100.7 work=59.0 scene=menu:menu
+4.606 frames n=12 min=66.0 mean=86.1 max=133.0 dropped=49 work=73.3 work_max=112.8 ms=66:1,67:1,71:1,73:1,74:1,77:1,80:1,84:1,90:1,100:3 scene=menu:menu
+4.675 slow ms=63.5 work=55.1 scene=menu:menu
+4.745 slow ms=68.5 work=67.5 scene=menu:menu
+4.814 slow ms=84.7 work=53.0 scene=menu:menu
+4.905 slow ms=54.6 work=76.9 scene=menu:menu
+4.986 slow ms=90.9 work=73.0 scene=menu:menu
+5.063 slow ms=84.5 work=68.1 scene=menu:menu
+5.213 slow ms=86.7 work=134.1 scene=menu:menu
+5.300 slow ms=150.0 work=71.4 scene=menu:menu
+5.369 slow ms=74.7 work=57.0 scene=menu:menu
+5.442 slow ms=67.5 work=63.1 scene=menu:menu
+5.518 slow ms=72.9 work=72.4 scene=menu:menu
+5.590 slow ms=77.4 work=62.2 scene=menu:menu
+5.680 slow ms=71.1 work=84.5 scene=menu:menu
+5.680 frames n=13 min=54.6 mean=80.5 max=150.0 dropped=48 work=72.2 work_max=134.1 ms=55:1,63:1,67:1,68:1,71:1,73:1,75:1,77:1,84:1,85:1,87:1,91:1,100:1 scene=menu:menu
+5.764 slow ms=90.6 work=67.8 scene=menu:menu
+5.842 slow ms=84.2 work=63.8 scene=menu:menu
+5.935 slow ms=94.9 work=73.6 scene=menu:menu
+6.020 slow ms=75.9 work=75.3 scene=menu:menu
+6.100 slow ms=88.3 work=71.8 scene=menu:menu
+6.173 slow ms=76.3 work=60.9 scene=menu:menu
+6.252 slow ms=73.3 work=74.7 scene=menu:menu
+6.319 slow ms=79.5 work=57.6 scene=menu:menu
+6.408 slow ms=66.8 work=76.5 scene=menu:menu
+6.492 slow ms=89.0 work=80.5 scene=menu:menu
+6.546 slow ms=83.9 work=51.7 scene=menu:menu
+6.626 slow ms=55.9 work=65.2 scene=menu:menu
+6.713 slow ms=77.7 work=84.4 scene=menu:menu
+6.713 frames n=13 min=55.9 mean=79.7 max=94.9 dropped=49 work=69.5 work_max=84.4 ms=56:1,67:1,73:1,76:2,78:1,79:1,84:2,88:1,89:1,91:1,95:1 scene=menu:menu
+6.791 slow ms=100.2 work=62.7 scene=menu:menu
+6.848 slow ms=65.8 work=53.2 scene=menu:menu
+6.936 slow ms=55.2 work=70.7 scene=menu:menu
+7.003 slow ms=89.2 work=57.7 scene=menu:menu
+7.069 slow ms=66.4 work=57.7 scene=menu:menu
+7.167 slow ms=66.2 work=89.0 scene=menu:menu
+7.228 slow ms=97.6 work=49.9 scene=menu:menu
+7.321 slow ms=76.3 work=75.7 scene=menu:menu
+7.407 slow ms=77.8 work=79.0 scene=menu:menu
+7.487 slow ms=86.2 work=74.1 scene=menu:menu
+7.571 slow ms=79.7 work=76.7 scene=menu:menu
+7.655 slow ms=85.3 work=77.0 scene=menu:menu
+7.724 slow ms=82.6 work=63.0 scene=menu:menu
+7.724 frames n=13 min=55.2 mean=79.1 max=100.2 dropped=49 work=68.2 work_max=89.0 ms=55:1,66:3,76:1,78:1,80:1,83:1,85:1,86:1,89:1,98:1,100:1 scene=menu:menu
+7.789 slow ms=70.0 work=61.2 scene=menu:menu
+7.873 slow ms=64.7 work=73.4 scene=menu:menu
+7.969 slow ms=83.6 work=90.2 scene=menu:menu
+8.040 slow ms=97.1 work=61.9 scene=menu:menu
+8.141 slow ms=70.2 work=96.1 scene=menu:menu
+8.223 slow ms=101.4 work=78.3 scene=menu:menu
+8.297 slow ms=82.7 work=68.7 scene=menu:menu
+8.359 slow ms=73.0 work=47.4 scene=menu:menu
+8.432 slow ms=61.5 work=71.3 scene=menu:menu
+8.517 slow ms=75.3 work=69.6 scene=menu:menu
+8.610 slow ms=86.6 work=80.2 scene=menu:menu
+8.675 slow ms=88.9 work=63.7 scene=menu:menu
+8.737 slow ms=65.5 work=58.9 scene=menu:menu
+8.737 frames n=13 min=61.5 mean=78.5 max=101.4 dropped=48 work=70.8 work_max=96.1 ms=61:1,65:1,66:1,70:2,73:1,75:1,83:1,84:1,87:1,89:1,97:1,100:1 scene=menu:menu
+8.810 slow ms=63.1 work=63.6 scene=menu:menu
+8.892 slow ms=71.7 work=81.4 scene=menu:menu
+8.966 slow ms=83.8 work=70.6 scene=menu:menu
+8.988 frames n=3 min=63.1 mean=72.9 max=83.8 dropped=10 work=71.9 work_max=81.4 ms=63:1,72:1,84:1 scene=menu:menu
+8.988 end

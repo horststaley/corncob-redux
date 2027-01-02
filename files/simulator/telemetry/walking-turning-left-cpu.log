@@ -1,0 +1,173 @@
+0.001 session format=1 began=2027-01-02T08:59:12Z
+0.002 play first=session-20270102-085912 part=1
+0.005 app version=0.1.0 build=650 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.007 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.007 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.009 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,level,flaps,autopilot,fast_forward,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.009 setting tilt=1.00 tilt_available=0
+0.009 storage backed_up=0
+0.009 thermal state=nominal
+0.009 power low=0
+0.086 app state=foreground
+0.154 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.292 controller state=connected category=MFi extended=1
+0.362 app state=active
+0.406 context scene=white_sands:flying:cockpit:cpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+0.407 stick source=made_up x=0 y=0 steadied=1
+0.407 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+0.678 slow ms=216.3 work=72.7 scene=white_sands:flying:cockpit:cpu
+0.706 tilt event=centre cause=flight orientation=landscape_right quarters=0 x=-0.699 y=0.000 z=-0.707
+0.740 slow ms=98.7 work=46.7 scene=white_sands:flying:cockpit:cpu
+0.788 slow ms=58.4 work=44.9 scene=white_sands:flying:cockpit:cpu
+0.850 slow ms=54.6 work=32.1 scene=white_sands:flying:cockpit:cpu
+0.894 slow ms=55.6 work=34.2 scene=white_sands:flying:cockpit:cpu
+0.947 slow ms=58.4 work=37.6 scene=white_sands:flying:cockpit:cpu
+1.049 slow ms=56.4 work=40.1 scene=white_sands:flying:cockpit:cpu
+1.153 slow ms=51.0 work=43.9 scene=white_sands:flying:cockpit:cpu
+1.219 slow ms=52.8 work=59.4 scene=white_sands:flying:cockpit:cpu
+1.305 slow ms=66.2 work=78.5 scene=white_sands:flying:cockpit:cpu
+1.383 slow ms=85.5 work=63.4 scene=white_sands:flying:cockpit:cpu
+1.402 stick source=made_up x=-4368 y=0 steadied=1
+1.402 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+1.453 slow ms=78.5 work=60.6 scene=white_sands:flying:cockpit:cpu
+1.525 slow ms=69.9 work=65.9 scene=white_sands:flying:cockpit:cpu
+1.575 slow ms=72.2 work=49.2 scene=white_sands:flying:cockpit:cpu
+1.590 event name=player from=flying to=walking
+1.591 frames n=16 min=38.5 mean=72.5 max=216.3 dropped=53 work=50.9 work_max=78.5 ms=39:1,46:1,51:1,53:1,55:1,56:2,58:2,66:1,70:1,72:1,78:1,86:1,99:1,100:1 scene=white_sands:flying:cockpit:cpu
+1.591 context scene=white_sands:walking:cockpit:cpu page=flight kind=free_flight world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+1.678 turn side=left rate=-27.8 lean=-8.4 swing=0.0 peak=0.0
+1.685 tilt event=centre cause=stepped_out orientation=landscape_right quarters=0 x=-0.974 y=0.000 z=-0.174
+1.735 slow ms=97.3 work=58.5 scene=white_sands:walking:cockpit:cpu
+1.804 slow ms=62.3 work=60.9 scene=white_sands:walking:cockpit:cpu
+1.880 slow ms=71.8 work=70.9 scene=white_sands:walking:cockpit:cpu
+1.938 slow ms=74.5 work=45.7 scene=white_sands:walking:cockpit:cpu
+1.981 slow ms=57.1 work=38.0 scene=white_sands:walking:cockpit:cpu
+2.082 slow ms=51.0 work=39.1 scene=white_sands:walking:cockpit:cpu
+2.093 turn side=none rate=0.0 lean=-2.7 swing=0.0 peak=27.8
+2.175 slow ms=60.0 work=32.5 scene=white_sands:walking:cockpit:cpu
+2.369 slow ms=53.8 work=42.6 scene=white_sands:walking:cockpit:cpu
+2.420 slow ms=51.5 work=43.8 scene=white_sands:walking:cockpit:cpu
+2.432 walk source=made_up roll=-0.0 pitch=0.1 tilt=-0.0 lean=-0.0 turn=0.0 look=0.0 swing=0.0 lean_turn=-12.9 swing_turn=0.0 by=tilt
+2.432 pilot heading=31.0
+2.465 slow ms=51.8 work=39.1 scene=white_sands:walking:cockpit:cpu
+2.566 slow ms=52.3 work=39.9 scene=white_sands:walking:cockpit:cpu
+2.620 frames n=19 min=33.3 mean=54.8 max=97.3 dropped=43 work=45.6 work_max=77.9 ms=33:1,40:1,43:1,45:1,48:2,50:2,51:2,52:2,54:1,57:1,60:1,62:1,72:1,75:1,97:1 scene=white_sands:walking:cockpit:cpu
+2.669 slow ms=53.8 work=42.7 scene=white_sands:walking:cockpit:cpu
+2.859 slow ms=58.9 work=33.3 scene=white_sands:walking:cockpit:cpu
+3.000 slow ms=50.6 work=40.7 scene=white_sands:walking:cockpit:cpu
+3.149 slow ms=54.1 work=39.2 scene=white_sands:walking:cockpit:cpu
+3.249 slow ms=54.5 work=39.4 scene=white_sands:walking:cockpit:cpu
+3.359 slow ms=70.4 work=33.3 scene=white_sands:walking:cockpit:cpu
+3.464 walk source=made_up roll=-0.0 pitch=0.1 tilt=-0.0 lean=-0.0 turn=0.0 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=0.0 by=none
+3.464 pilot heading=31.0
+3.552 slow ms=61.9 work=42.7 scene=white_sands:walking:cockpit:cpu
+3.652 slow ms=55.2 work=42.3 scene=white_sands:walking:cockpit:cpu
+3.652 frames n=21 min=34.3 mean=49.6 max=70.4 dropped=42 work=40.9 work_max=60.3 ms=34:1,37:1,40:1,44:2,46:1,47:3,48:1,49:2,50:1,51:1,54:2,55:2,59:1,62:1,70:1 scene=white_sands:walking:cockpit:cpu
+3.758 slow ms=51.8 work=48.7 scene=white_sands:walking:cockpit:cpu
+3.802 slow ms=54.0 work=43.1 scene=white_sands:walking:cockpit:cpu
+3.897 slow ms=52.1 work=38.1 scene=white_sands:walking:cockpit:cpu
+3.998 slow ms=52.7 work=38.1 scene=white_sands:walking:cockpit:cpu
+4.101 slow ms=55.3 work=41.8 scene=white_sands:walking:cockpit:cpu
+4.201 slow ms=52.8 work=41.8 scene=white_sands:walking:cockpit:cpu
+4.304 slow ms=51.0 work=44.6 scene=white_sands:walking:cockpit:cpu
+4.351 slow ms=51.9 work=41.7 scene=white_sands:walking:cockpit:cpu
+4.468 slow ms=56.0 work=58.0 scene=white_sands:walking:cockpit:cpu
+4.484 walk source=made_up roll=-0.0 pitch=0.1 tilt=-0.0 lean=-0.0 turn=0.0 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=0.0 by=none
+4.484 pilot heading=31.0
+4.530 slow ms=60.7 work=53.6 scene=white_sands:walking:cockpit:cpu
+4.593 slow ms=62.0 work=50.0 scene=white_sands:walking:cockpit:cpu
+4.661 slow ms=78.5 work=51.1 scene=white_sands:walking:cockpit:cpu
+4.661 frames n=19 min=42.8 mean=52.7 max=78.5 dropped=42 work=45.2 work_max=58.0 ms=43:1,44:1,45:1,47:3,49:1,51:1,52:3,53:2,54:1,55:1,56:1,61:1,62:1,79:1 scene=white_sands:walking:cockpit:cpu
+4.727 slow ms=66.7 work=51.3 scene=white_sands:walking:cockpit:cpu
+4.796 slow ms=66.7 work=53.1 scene=white_sands:walking:cockpit:cpu
+4.855 slow ms=54.5 work=45.5 scene=white_sands:walking:cockpit:cpu
+4.914 slow ms=58.5 work=54.6 scene=white_sands:walking:cockpit:cpu
+4.975 slow ms=59.2 work=48.3 scene=white_sands:walking:cockpit:cpu
+5.012 slow ms=60.6 work=35.6 scene=white_sands:walking:cockpit:cpu
+5.064 slow ms=50.5 work=37.8 scene=white_sands:walking:cockpit:cpu
+5.166 slow ms=52.3 work=40.3 scene=white_sands:walking:cockpit:cpu
+5.213 slow ms=50.1 work=36.5 scene=white_sands:walking:cockpit:cpu
+5.342 slow ms=62.4 work=65.7 scene=white_sands:walking:cockpit:cpu
+5.382 slow ms=66.5 work=39.5 scene=white_sands:walking:cockpit:cpu
+5.479 slow ms=59.6 work=36.8 scene=white_sands:walking:cockpit:cpu
+5.498 walk source=made_up roll=-0.0 pitch=0.1 tilt=-0.0 lean=-0.0 turn=0.0 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=0.0 by=none
+5.498 pilot heading=31.0
+5.582 slow ms=55.3 work=38.9 scene=white_sands:walking:cockpit:cpu
+5.684 slow ms=55.2 work=41.4 scene=white_sands:walking:cockpit:cpu
+5.684 frames n=19 min=38.0 mean=54.1 max=66.7 dropped=43 work=43.3 work_max=65.7 ms=38:1,39:1,41:1,46:1,47:1,50:2,52:1,55:3,59:2,60:1,61:1,62:1,67:3 scene=white_sands:walking:cockpit:cpu
+5.790 slow ms=50.5 work=46.8 scene=white_sands:walking:cockpit:cpu
+5.844 slow ms=55.2 work=51.3 scene=white_sands:walking:cockpit:cpu
+5.898 slow ms=68.7 work=38.7 scene=white_sands:walking:cockpit:cpu
+5.999 slow ms=51.2 work=40.0 scene=white_sands:walking:cockpit:cpu
+6.047 slow ms=50.2 work=36.7 scene=white_sands:walking:cockpit:cpu
+6.160 slow ms=61.7 work=50.4 scene=white_sands:walking:cockpit:cpu
+6.219 slow ms=66.9 work=43.4 scene=white_sands:walking:cockpit:cpu
+6.329 slow ms=55.6 work=52.9 scene=white_sands:walking:cockpit:cpu
+6.383 slow ms=66.8 work=39.9 scene=white_sands:walking:cockpit:cpu
+6.498 walk source=made_up roll=-0.0 pitch=0.1 tilt=-0.0 lean=-0.0 turn=0.0 look=0.0 swing=0.0 lean_turn=0.0 swing_turn=0.0 by=none
+6.498 pilot heading=31.0
+6.538 slow ms=53.3 work=45.0 scene=white_sands:walking:cockpit:cpu
+6.577 slow ms=55.0 work=33.8 scene=white_sands:walking:cockpit:cpu
+6.594 turn side=left rate=-2.0 lean=-5.2 swing=0.0 peak=0.0
+6.636 slow ms=54.2 work=43.4 scene=white_sands:walking:cockpit:cpu
+6.684 frames n=19 min=39.8 mean=52.6 max=68.7 dropped=40 work=43.1 work_max=52.9 ms=40:1,41:1,44:2,47:3,50:1,51:2,53:1,54:1,55:2,56:1,62:1,67:2,69:1 scene=white_sands:walking:cockpit:cpu
+6.699 tilt event=middle pitch=0.1
+6.830 slow ms=50.3 work=37.5 scene=white_sands:walking:cockpit:cpu
+7.069 slow ms=60.8 work=43.3 scene=white_sands:walking:cockpit:cpu
+7.413 slow ms=76.1 work=36.7 scene=white_sands:walking:cockpit:cpu
+7.466 slow ms=52.6 work=39.6 scene=white_sands:walking:cockpit:cpu
+7.531 walk source=made_up roll=-7.9 pitch=0.0 tilt=-7.9 lean=-7.9 turn=-24.0 look=0.0 swing=0.0 lean_turn=-22.0 swing_turn=0.0 by=tilt
+7.531 pilot heading=9.0
+7.568 slow ms=59.4 work=41.5 scene=white_sands:walking:cockpit:cpu
+7.715 slow ms=60.7 work=38.9 scene=white_sands:walking:cockpit:cpu
+7.715 frames n=21 min=37.0 mean=49.5 max=76.1 dropped=45 work=39.4 work_max=62.9 ms=37:1,41:1,42:1,44:1,45:4,47:2,48:2,49:3,50:1,53:1,59:1,61:2,76:1 scene=white_sands:walking:cockpit:cpu
+7.818 slow ms=56.7 work=41.6 scene=white_sands:walking:cockpit:cpu
+7.927 slow ms=54.0 work=50.9 scene=white_sands:walking:cockpit:cpu
+8.001 slow ms=69.9 work=57.9 scene=white_sands:walking:cockpit:cpu
+8.067 slow ms=58.9 work=58.0 scene=white_sands:walking:cockpit:cpu
+8.125 slow ms=67.3 work=48.9 scene=white_sands:walking:cockpit:cpu
+8.187 slow ms=57.2 work=60.6 scene=white_sands:walking:cockpit:cpu
+8.240 slow ms=61.4 work=47.5 scene=white_sands:walking:cockpit:cpu
+8.293 slow ms=53.7 work=50.6 scene=white_sands:walking:cockpit:cpu
+8.354 slow ms=68.0 work=43.5 scene=white_sands:walking:cockpit:cpu
+8.469 slow ms=60.5 work=42.7 scene=white_sands:walking:cockpit:cpu
+8.515 slow ms=54.0 work=39.3 scene=white_sands:walking:cockpit:cpu
+8.532 walk source=made_up roll=-7.9 pitch=0.0 tilt=-7.9 lean=-7.9 turn=-24.0 look=0.0 swing=0.0 lean_turn=-24.0 swing_turn=0.0 by=tilt
+8.532 pilot heading=345.0
+8.619 slow ms=52.5 work=42.6 scene=white_sands:walking:cockpit:cpu
+8.666 slow ms=50.6 work=40.1 scene=white_sands:walking:cockpit:cpu
+8.716 frames n=18 min=39.7 mean=55.1 max=69.9 dropped=41 work=47.3 work_max=60.6 ms=40:1,46:2,47:1,48:1,51:1,52:1,54:3,57:2,59:1,60:1,61:1,67:1,68:1,70:1 scene=white_sands:walking:cockpit:cpu
+8.863 slow ms=53.3 work=37.2 scene=white_sands:walking:cockpit:cpu
+9.050 slow ms=51.8 work=40.1 scene=white_sands:walking:cockpit:cpu
+9.096 slow ms=50.2 work=37.0 scene=white_sands:walking:cockpit:cpu
+9.195 slow ms=54.9 work=35.2 scene=white_sands:walking:cockpit:cpu
+9.248 slow ms=57.4 work=38.3 scene=white_sands:walking:cockpit:cpu
+9.371 slow ms=60.8 work=61.5 scene=white_sands:walking:cockpit:cpu
+9.416 slow ms=62.2 work=39.7 scene=white_sands:walking:cockpit:cpu
+9.530 walk source=made_up roll=-7.9 pitch=0.0 tilt=-7.9 lean=-7.9 turn=-24.0 look=0.0 swing=0.0 lean_turn=-24.0 swing_turn=0.0 by=tilt
+9.530 pilot heading=321.0
+9.565 slow ms=51.7 work=39.3 scene=white_sands:walking:cockpit:cpu
+9.615 slow ms=50.6 work=39.2 scene=white_sands:walking:cockpit:cpu
+9.713 slow ms=50.5 work=37.4 scene=white_sands:walking:cockpit:cpu
+9.773 frames n=21 min=39.1 mean=49.9 max=62.2 dropped=42 work=39.7 work_max=61.5 ms=39:2,43:1,45:1,47:3,48:1,49:1,50:4,51:1,52:2,53:1,55:1,57:1,61:1,62:1 scene=white_sands:walking:cockpit:cpu
+9.815 slow ms=59.6 work=39.0 scene=white_sands:walking:cockpit:cpu
+9.918 slow ms=53.6 work=41.4 scene=white_sands:walking:cockpit:cpu
+10.065 slow ms=50.2 work=38.9 scene=white_sands:walking:cockpit:cpu
+10.112 slow ms=50.7 work=35.5 scene=white_sands:walking:cockpit:cpu
+10.163 slow ms=60.3 work=36.5 scene=white_sands:walking:cockpit:cpu
+10.366 slow ms=50.6 work=39.7 scene=white_sands:walking:cockpit:cpu
+10.420 slow ms=51.0 work=44.2 scene=white_sands:walking:cockpit:cpu
+10.466 slow ms=54.0 work=39.6 scene=white_sands:walking:cockpit:cpu
+10.565 slow ms=52.4 work=39.0 scene=white_sands:walking:cockpit:cpu
+10.580 walk source=made_up roll=-7.9 pitch=0.0 tilt=-7.9 lean=-7.9 turn=-24.0 look=0.0 swing=0.0 lean_turn=-25.2 swing_turn=0.0 by=tilt
+10.580 pilot heading=295.8
+10.715 slow ms=55.6 work=39.1 scene=white_sands:walking:cockpit:cpu
+10.815 slow ms=60.1 work=38.7 scene=white_sands:walking:cockpit:cpu
+10.815 frames n=21 min=42.2 mean=50.6 max=60.3 dropped=45 work=39.6 work_max=44.2 ms=42:1,45:3,46:2,47:1,48:1,49:1,50:2,51:3,52:1,54:2,56:1,60:3 scene=white_sands:walking:cockpit:cpu
+10.909 slow ms=53.0 work=33.1 scene=white_sands:walking:cockpit:cpu
+11.098 slow ms=50.4 work=38.7 scene=white_sands:walking:cockpit:cpu
+11.255 slow ms=59.6 work=45.9 scene=white_sands:walking:cockpit:cpu
+11.461 slow ms=106.9 work=51.7 scene=white_sands:walking:cockpit:cpu
+11.526 slow ms=66.7 work=50.3 scene=white_sands:walking:cockpit:cpu
+11.706 frames n=13 min=39.5 mean=53.8 max=106.9 dropped=28 work=45.4 work_max=84.2 ms=40:1,41:1,42:1,46:1,48:2,49:1,50:2,53:1,60:1,67:1,100:1 scene=white_sands:walking:cockpit:cpu
+11.706 end

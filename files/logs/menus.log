@@ -1,0 +1,285 @@
+/sim/data/var/device-a64-run-menus
+made run-menus from corncob-iphone in 3.7 s
+run-menus: GPU NVIDIA GeForce RTX 5070 Ti · discrete
+iPhone 18 Pro: started after 7 s
+iphone	device-a64-run-menus	iPhone 18 Pro
+::group::iphone: iPhone 18 Pro
+Booting iPhone 18 Pro: 66 s
+Installing the app on iPhone 18 Pro: 23 s
+Finding the app's folder on iPhone 18 Pro: 0 s
+::endgroup::
+::group::warm-up-iphone: --seconds=8 --no-sound --no-music
+warm-up-iphone: seen up 4 s after its launch
+com.corncobredux.game: 29294
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[29294]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffde421310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe7429398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::tapped-menus: --telemetry=on --seconds=330 --no-sound --no-music --skip-intro
+tapped-menus: seen up 2 s after its launch
+tapped-menus: the screenshot is 2622x1206, the app landscape right: touch drag at 0.6672 0.1923 0.6672 0.1923 0.6672 0.6199 
+com.corncobredux.game: 30547
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[30547]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdf620310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe487b398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::slid-controls: --telemetry=on --seconds=330 --no-sound --no-music --theatre=white_sands --renderer=gpu --parked
+slid-controls: seen up 5 s after its launch
+slid-controls: the screenshot is 2622x1206, the app landscape right: drag touch drag drag at 0.7300 0.4266 0.6579 0.4266 0.1327 0.4341 0.8856 0.5149 0.8856 0.3408 0.8856 0.2289 0.8856 0.5721 
+com.corncobredux.game: 54510
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[54510]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdd011310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdcc2d398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+::endgroup::
+::group::controls-iphone-sliders-open: --theatre=white_sands --renderer=gpu --parked --show-slides=open --seconds=1200 --no-sound --no-music
+controls-iphone-sliders-open: seen up 4 s after its launch
+controls-iphone-sliders-open: screenshot taken in 0 s
+controls-iphone-sliders-open: shot from 9 s to 11 s after its launch
+com.corncobredux.game: 69808
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[69808]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdee2e310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdea48398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+::endgroup::
+::group::controls-iphone-sliders-brakes: --theatre=white_sands --renderer=gpu --parked --show-slides=brakes --seconds=1200 --no-sound --no-music
+controls-iphone-sliders-brakes: seen up 5 s after its launch
+controls-iphone-sliders-brakes: screenshot taken in 0 s
+controls-iphone-sliders-brakes: shot from 10 s to 11 s after its launch
+com.corncobredux.game: 70696
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+objc[70696]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdf855310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe4a74398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+::endgroup::
+::group::crash: --telemetry=on --theatre=white_sands --simulate-tilt=wave --crash-at=30 --seconds=60 --no-sound --no-music
+crash: seen up 4 s after its launch
+com.corncobredux.game: 71465
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+objc[71465]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdc5ed310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe156c398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+tilt at 1 s: stick +13252 -11356 of 32767, to the engine  +85  -62 of 512, a controller connected, aircraft pitch   -0.1 (positive nose down) roll   +3.9 degrees
+tilt at 2 s: stick  +9679 -15931 of 32767, to the engine  +45 -123 of 512, a controller connected, aircraft pitch   +0.3 (positive nose down) roll  +26.3 degrees
+tilt at 3 s: stick  -2370 -10619 of 32767, to the engine   -2  -54 of 512, a controller connected, aircraft pitch   +2.7 (positive nose down) roll  +31.3 degrees
+tilt at 4 s: stick -17088  -3373 of 32767, to the engine -141   -5 of 512, a controller connected, aircraft pitch   -0.5 (positive nose down) roll  +19.2 degrees
+tilt at 5 s: stick -13141  +5328 of 32767, to the engine  -83  +13 of 512, a controller connected, aircraft pitch   -5.5 (positive nose down) roll  -18.0 degrees
+tilt at 6 s: stick  +6956 +13207 of 32767, to the engine  +23  +84 of 512, a controller connected, aircraft pitch   -6.5 (positive nose down) roll  -27.2 degrees
+tilt at 7 s: stick +21901 +10103 of 32767, to the engine +232  +49 of 512, a controller connected, aircraft pitch  -10.6 (positive nose down) roll   +2.5 degrees
+tilt at 8 s: stick +10181  +3287 of 32767, to the engine  +50   +5 of 512, a controller connected, aircraft pitch   -8.4 (positive nose down) roll  +48.8 degrees
+tilt at 9 s: stick  -6754  -3560 of 32767, to the engine  -21   -6 of 512, a controller connected, aircraft pitch   -1.2 (positive nose down) roll  +53.8 degrees
+tilt at 11 s: stick -13982 -14688 of 32767, to the engine  -94 -104 of 512, a controller connected, aircraft pitch   +2.0 (positive nose down) roll  +37.3 degrees
+tilt at 12 s: stick  -5819 -14818 of 32767, to the engine  -16 -106 of 512, a controller connected, aircraft pitch   +3.9 (positive nose down) roll  +19.4 degrees
+tilt at 13 s: stick  +7902  -8736 of 32767, to the engine  +30  -36 of 512, a controller connected, aircraft pitch   +1.8 (positive nose down) roll  +18.4 degrees
+tilt at 14 s: stick +18560    -50 of 32767, to the engine +166   +0 of 512, a controller connected, aircraft pitch   -1.4 (positive nose down) roll  +44.2 degrees
+tilt at 15 s: stick  +7221  +8788 of 32767, to the engine  +24  +37 of 512, a controller connected, aircraft pitch   +1.4 (positive nose down) roll  +81.8 degrees
+tilt at 16 s: stick -12911 +13305 of 32767, to the engine  -80  +85 of 512, a controller connected, aircraft pitch   +3.9 (positive nose down) roll  +81.0 degrees
+tilt at 17 s: stick -21378  +8271 of 32767, to the engine -221  +33 of 512, a controller connected, aircraft pitch   +1.1 (positive nose down) roll  +34.3 degrees
+tilt at 18 s: stick  -3153   +478 of 32767, to the engine   -4   +0 of 512, a controller connected, aircraft pitch   -5.6 (positive nose down) roll   -3.4 degrees
+tilt at 19 s: stick +11614  -8637 of 32767, to the engine  +65  -36 of 512, a controller connected, aircraft pitch   -5.9 (positive nose down) roll   -1.4 degrees
+tilt at 20 s: stick +12568 -15983 of 32767, to the engine  +76 -124 of 512, a controller connected, aircraft pitch   -0.7 (positive nose down) roll  +22.1 degrees
+tilt at 21 s: stick     +0 -12730 of 32767, to the engine   +0  -78 of 512, a controller connected, aircraft pitch   +5.3 (positive nose down) roll  +33.6 degrees
+tilt at 22 s: stick -13280  -6387 of 32767, to the engine  -85  -19 of 512, a controller connected, aircraft pitch   +3.5 (positive nose down) roll  +28.9 degrees
+tilt at 23 s: stick -16439  +2230 of 32767, to the engine -131   +2 of 512, a controller connected, aircraft pitch   -2.0 (positive nose down) roll   -8.2 degrees
+tilt at 24 s: stick  +1141 +12533 of 32767, to the engine   +0  +75 of 512, a controller connected, aircraft pitch   -4.1 (positive nose down) roll  -26.0 degrees
+tilt at 25 s: stick +21062 +11241 of 32767, to the engine +215  +61 of 512, a controller connected, aircraft pitch   -8.9 (positive nose down) roll   -3.9 degrees
+tilt at 26 s: stick +14179  +4786 of 32767, to the engine  +97  +10 of 512, a controller connected, aircraft pitch   -6.3 (positive nose down) roll  +56.5 degrees
+tilt at 27 s: stick  -3221   -908 of 32767, to the engine   -4   +0 of 512, a controller connected, aircraft pitch   +0.2 (positive nose down) roll  +68.1 degrees
+tilt at 28 s: stick -13958 -13535 of 32767, to the engine  -94  -88 of 512, a controller connected, aircraft pitch   +3.1 (positive nose down) roll  +54.5 degrees
+Crashing, as --crash-at asks
+::endgroup::
+Session began 2027-01-02T09:04:15Z, 0:30 long, crashed
+  app 0.1.0 build 650 (4C4C446155553144A1B6FB0F92C63C35)
+  device iPhone19,2 (iPhone), iOS 27.2, simulator
+  display 874x402 points, 1206x2622 pixels, up to 60 frames a second
+  screen sizes (a foldable's change as it folds): 874x402 for 0:30
+          0.3 s  screen 874x402 view 874x402 safe area 0,62,20,62 landscape_right
+  renderers: cpu (drawn by cpu)
+
+Frame times by scene, in milliseconds between frames shown
+  scene                           frames  mean  p50  p90    p95    p99    max    dropped  over 50
+  (all)                           295     97.9  93   >=100  >=100  >=100  537.9  1437     294
+  white_sands:flying:cockpit:cpu  295     97.9  93   >=100  >=100  >=100  537.9  1437     294
+
+The worst seconds
+  at s  max    mean   frames  dropped  app's most  scene
+  2.6   537.9  183.4  9       90       156.6       white_sands:flying:cockpit:cpu
+  24.6  236.3  114.7  9       54       215.3       white_sands:flying:cockpit:cpu
+  8.9   164.5  111.6  9       51       159.6       white_sands:flying:cockpit:cpu
+  6.8   159.2  121.1  9       56       130.3       white_sands:flying:cockpit:cpu
+  5.7   156.3  110.8  9       51       143.0       white_sands:flying:cockpit:cpu
+
+The slowest frames, of 294 over 50 ms
+  at s  ms     app's ms  scene
+  1.6   537.9  156.6     white_sands:flying:cockpit:cpu
+  1.9   257.9  88.5      white_sands:flying:cockpit:cpu
+  24.1  236.3  91.6      white_sands:flying:cockpit:cpu
+  1.8   196.9  151.6     white_sands:flying:cockpit:cpu
+  8.6   164.5  84.8      white_sands:flying:cockpit:cpu
+  6.8   159.2  112.0     white_sands:flying:cockpit:cpu
+  5.2   156.3  106.4     white_sands:flying:cockpit:cpu
+  5.4   153.7  91.5      white_sands:flying:cockpit:cpu
+  7.5   152.1  100.6     white_sands:flying:cockpit:cpu
+  12.4  142.1  86.6      white_sands:flying:cockpit:cpu
+
+Time in each context
+     0:29  free_flight in white_sands, flying
+  by scene:
+     0:29  white_sands:flying:cockpit:cpu
+
+Controls
+  no touch control pressed
+  never used: throttle, brakes, rudder, gun, missile, cannon, bomb, level, flaps, autopilot, fast_forward, more, view, menu, stick, drag, pistol, jump, drop_through, charge, detonate, rocket, eject, parachute, look, rear, cockpit, map, messages, ground, remote, sound, mission, score, help, rescue, up, down, left, right, ok, back, keyboard, tilt, log, item
+  MORE pressed 0 times; in its pop-out, nothing pressed
+  tilt centred 0 times; turned over 0 times
+  tilt sensitivity: 0 s: tilt 1.00
+  stick from made_up: 28 seconds sampled, mean deflection 33% across and 26% fore and aft, at full 0 times
+        0.6 s  controller connected: MFi
+
+The game
+  no events
+  aircraft sampled 28 seconds: up to 247 mph and 984 ft; flaps down 0 s, stalled 0 s, on the ground 0 s
+
+The device
+  heat: nominal 0:30
+  never throttled for heat
+  0 memory warnings
+  went to the background 0 times, for 0:00 in all, counted in the context it left in
+
+Crash
+       30.0 s  signal=SIGSEGV number=11 code=2 address=0x0
+      0 Corncob                      0x7ffff16d8b7c     base 0x7ffff1693000     _ZN7corncob3ios9telemetry11write_crashEiPKvi + 0x914
+      1 Corncob                      0x7ffff16d8228     base 0x7ffff1693000     _ZN7corncob3ios9telemetry12_GLOBAL__N_18on_crashEiP9__siginfoPv + 0x30
+      2 ?                            0x7ffff404d800     base ?                  -
+  To name the app's frames: atos -o Corncob.app.dSYM/Contents/Resources/DWARF/Corncob -l BASE ADDRESS, with the build whose UUID is 4C4C446155553144A1B6FB0F92C63C35
+
+Wrote 19 CSV files to /sim/work/jobs/menus/telemetry/crash-csv: app, bt, context, controller, controls, crash, device, display, flight, frames, layout, play, power, session, setting, slow, stick, storage, thermal
+::group::controls-iphone-menu: --skip-intro --seconds=1200 --no-sound --no-music
+controls-iphone-menu: seen up 3 s after its launch
+controls-iphone-menu: screenshot taken in 1 s
+controls-iphone-menu: shot from 8 s to 9 s after its launch
+com.corncobredux.game: 72415
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[72415]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffde321310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffddf43398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+presented: the first frame
+::endgroup::
+::group::controls-iphone-paused: --telemetry=on --theatre=white_sands --renderer=gpu --throttle-up=8 --simulate-tilt=wave --press=escape@8 --seconds=1200 --no-sound --no-music
+controls-iphone-paused: seen up 3 s after its launch
+controls-iphone-paused: screenshot taken in 1 s
+controls-iphone-paused: shot from 16 s to 18 s after its launch
+com.corncobredux.game: 72933
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[72933]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdd111310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe7996398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick +12670 -10246 of 32767, to the engine  +77  -50 of 512, a controller connected, aircraft pitch   -1.1 (positive nose down) roll   +5.3 degrees
+tilt at 2 s: stick +11424 -16070 of 32767, to the engine  +63 -125 of 512, a controller connected, aircraft pitch   -0.7 (positive nose down) roll  +29.8 degrees
+tilt at 3 s: stick     +0 -12161 of 32767, to the engine   +0  -71 of 512, a controller connected, aircraft pitch   +4.2 (positive nose down) roll  +38.8 degrees
+tilt at 4 s: stick -14151  -5876 of 32767, to the engine  -97  -16 of 512, a controller connected, aircraft pitch   +2.5 (positive nose down) roll  +32.9 degrees
+tilt at 5 s: stick -17151  +1316 of 32767, to the engine -142   +0 of 512, a controller connected, aircraft pitch   -3.9 (positive nose down) roll   -6.5 degrees
+tilt at 6 s: stick     +0 +11961 of 32767, to the engine   +0  +69 of 512, a controller connected, aircraft pitch   -4.8 (positive nose down) roll  -29.1 degrees
+tilt at 7 s: stick +19378 +12162 of 32767, to the engine +181  +71 of 512, a controller connected, aircraft pitch   -8.0 (positive nose down) roll  -17.4 degrees
+::endgroup::
+::group::controls-iphone-flight: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music
+controls-iphone-flight: seen up 4 s after its launch
+controls-iphone-flight: screenshot taken in 1 s
+controls-iphone-flight: shot from 17 s to 18 s after its launch
+com.corncobredux.game: 73526
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[73526]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe0341310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffec2ae398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick +12983 -10812 of 32767, to the engine  +81  -56 of 512, a controller connected, aircraft pitch   +0.1 (positive nose down) roll   +1.5 degrees
+tilt at 2 s: stick +11135 -16062 of 32767, to the engine  +59 -125 of 512, a controller connected, aircraft pitch   +0.5 (positive nose down) roll  +24.5 degrees
+tilt at 3 s: stick     +0 -11874 of 32767, to the engine   +0  -68 of 512, a controller connected, aircraft pitch   +3.3 (positive nose down) roll  +32.4 degrees
+tilt at 4 s: stick -14958  -5338 of 32767, to the engine -108  -13 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +25.0 degrees
+tilt at 5 s: stick -16439  +2230 of 32767, to the engine -131   +2 of 512, a controller connected, aircraft pitch   -4.9 (positive nose down) roll  -15.7 degrees
+tilt at 6 s: stick   +716 +12461 of 32767, to the engine   +0  +75 of 512, a controller connected, aircraft pitch   -4.2 (positive nose down) roll  -35.2 degrees
+tilt at 7 s: stick +20551 +11592 of 32767, to the engine +205  +64 of 512, a controller connected, aircraft pitch   -7.4 (positive nose down) roll  -17.1 degrees
+tilt at 8 s: stick +15091  +5137 of 32767, to the engine +110  +12 of 512, a controller connected, aircraft pitch   -8.1 (positive nose down) roll  +44.4 degrees
+tilt at 9 s: stick  -2248   -267 of 32767, to the engine   -2   +0 of 512, a controller connected, aircraft pitch   -0.4 (positive nose down) roll  +58.8 degrees
+tilt at 10 s: stick -13844 -12976 of 32767, to the engine  -92  -81 of 512, a controller connected, aircraft pitch   +2.7 (positive nose down) roll  +47.4 degrees
+tilt at 11 s: stick  -8571 -15683 of 32767, to the engine  -35 -119 of 512, a controller connected, aircraft pitch   +4.6 (positive nose down) roll  +23.5 degrees
+tilt at 12 s: stick  +3555 -10230 of 32767, to the engine   +6  -50 of 512, a controller connected, aircraft pitch   +3.4 (positive nose down) roll  +19.3 degrees
+tilt at 13 s: stick +17572  -2695 of 32767, to the engine +149   -3 of 512, a controller connected, aircraft pitch   -0.3 (positive nose down) roll  +35.0 degrees
+tilt at 14 s: stick +12569  +5748 of 32767, to the engine  +76  +15 of 512, a controller connected, aircraft pitch   +0.9 (positive nose down) roll  +77.8 degrees
+tilt at 15 s: stick  -7355 +13233 of 32767, to the engine  -26  +84 of 512, a controller connected, aircraft pitch   +4.1 (positive nose down) roll  +85.6 degrees
+::endgroup::
+::group::controls-iphone-walking: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music
+controls-iphone-walking: seen up 5 s after its launch
+controls-iphone-walking: screenshot taken in 0 s
+controls-iphone-walking: shot from 16 s to 17 s after its launch
+com.corncobredux.game: 74099
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[74099]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe00d2310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdfce9398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+::endgroup::
+::group::controls-iphone-flight-more: --theatre=white_sands --renderer=gpu --throttle-up=10 --simulate-tilt=wave --seconds=1200 --no-sound --no-music --show-more
+controls-iphone-flight-more: seen up 5 s after its launch
+controls-iphone-flight-more: screenshot taken in 0 s
+controls-iphone-flight-more: shot from 18 s to 19 s after its launch
+com.corncobredux.game: 74668
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[74668]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffdc701310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe7a3a398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick +13817 -12674 of 32767, to the engine  +92  -77 of 512, a controller connected, aircraft pitch   +0.1 (positive nose down) roll   +0.7 degrees
+tilt at 2 s: stick  +9501 -15900 of 32767, to the engine  +43 -122 of 512, a controller connected, aircraft pitch   +1.6 (positive nose down) roll  +14.0 degrees
+tilt at 3 s: stick  -1776 -10813 of 32767, to the engine   -1  -56 of 512, a controller connected, aircraft pitch   +1.2 (positive nose down) roll  +19.0 degrees
+tilt at 4 s: stick -16814  -3698 of 32767, to the engine -137   -6 of 512, a controller connected, aircraft pitch   -2.8 (positive nose down) roll   +6.5 degrees
+tilt at 5 s: stick -13953  +4685 of 32767, to the engine  -94  +10 of 512, a controller connected, aircraft pitch   -5.2 (positive nose down) roll  -34.6 degrees
+tilt at 6 s: stick  +4507 +12993 of 32767, to the engine   +9  +82 of 512, a controller connected, aircraft pitch   -2.5 (positive nose down) roll  -47.0 degrees
+tilt at 7 s: stick +21677 +10589 of 32767, to the engine +228  +54 of 512, a controller connected, aircraft pitch   -6.0 (positive nose down) roll  -18.5 degrees
+tilt at 8 s: stick +12244  +4058 of 32767, to the engine  +72   +8 of 512, a controller connected, aircraft pitch   -7.6 (positive nose down) roll  +38.5 degrees
+tilt at 9 s: stick  -5356  -2442 of 32767, to the engine  -13   -2 of 512, a controller connected, aircraft pitch   -1.0 (positive nose down) roll  +47.7 degrees
+tilt at 10 s: stick -14008 -14038 of 32767, to the engine  -95  -95 of 512, a controller connected, aircraft pitch   +1.3 (positive nose down) roll  +33.2 degrees
+tilt at 11 s: stick  -7147 -15253 of 32767, to the engine  -24 -112 of 512, a controller connected, aircraft pitch   +3.5 (positive nose down) roll  +11.4 degrees
+tilt at 12 s: stick  +4735  -9838 of 32767, to the engine  +10  -46 of 512, a controller connected, aircraft pitch   +2.6 (positive nose down) roll   +8.9 degrees
+tilt at 13 s: stick +18054  -1798 of 32767, to the engine +157   -1 of 512, a controller connected, aircraft pitch   -1.1 (positive nose down) roll  +25.4 degrees
+tilt at 14 s: stick +10716  +6960 of 32767, to the engine  +55  +23 of 512, a controller connected, aircraft pitch   -0.0 (positive nose down) roll  +67.0 degrees
+::endgroup::
+::group::controls-iphone-walking-more: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --seconds=1200 --no-sound --no-music --show-more
+controls-iphone-walking-more: seen up 5 s after its launch
+controls-iphone-walking-more: screenshot taken in 0 s
+controls-iphone-walking-more: shot from 16 s to 16 s after its launch
+com.corncobredux.game: 75257
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[75257]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffe02e3310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdff14398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+::endgroup::
+::group::controls-iphone-walking-slides: --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,e@7 --show-slides=open --seconds=1200 --no-sound --no-music
+controls-iphone-walking-slides: seen up 4 s after its launch
+controls-iphone-walking-slides: screenshot taken in 0 s
+controls-iphone-walking-slides: shot from 15 s to 16 s after its launch
+com.corncobredux.game: 76075
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+objc[76075]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffddad2310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdd6f9398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+::endgroup::
+stopped
+Slow steps: none
+deleted run-menus: 8 path(s), 979.0 MB freed
+  /sim/cache/a64prefix-run-menus
+  /sim/data/var/device-a64-run-menus
+  /sim/data/var/run-a64-run-menus
+  /tmp/x86sim-1500/x86sim-st-0bd6449f
+  /dev/shm/x86sim-a64-run-menus-simfb.ring
+  /sim/cache/launcher-boot-device-a64-run-menus.log
+  /sim/cache/a64prefix-run-menus.workdir
+  /sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/LaunchAngels/.x86sim-3ea96092-device-a64-run-menus

@@ -1,0 +1,51 @@
+com.corncobredux.game: 9414
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick  +1290  -3872 of 32767, to the engine   +0   -7 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[9414]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd9398310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffde522398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick   +226  -2201 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -3.2 (positive nose down) roll   +0.0 degrees
+tilt at 2 s: stick  +1005  -2143 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -7.9 (positive nose down) roll   +0.0 degrees
+tilt at 3 s: stick  +1631  -2699 of 32767, to the engine   +1   -3 of 512, a controller connected, aircraft pitch   -8.7 (positive nose down) roll   +0.0 degrees
+tilt at 4 s: stick  +1288  -3196 of 32767, to the engine   +0   -4 of 512, a controller connected, aircraft pitch   -8.6 (positive nose down) roll   +0.0 degrees
+tilt at 5 s: stick   +802  -1886 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   -8.1 (positive nose down) roll   +0.0 degrees
+tilt at 6 s: stick    +25  -2299 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -7.8 (positive nose down) roll   +0.0 degrees
+tilt at 7 s: stick  +1699  -3166 of 32767, to the engine   +1   -4 of 512, a controller connected, aircraft pitch   -7.4 (positive nose down) roll   +0.0 degrees
+tilt at 8 s: stick  +1476  -2165 of 32767, to the engine   +1   -2 of 512, a controller connected, aircraft pitch   -7.1 (positive nose down) roll   +0.0 degrees
+tilt at 9 s: stick     +0  -2697 of 32767, to the engine   +0   -3 of 512, a controller connected, aircraft pitch   -6.8 (positive nose down) roll   +0.0 degrees
+tilt at 10 s: stick   +690  -2660 of 32767, to the engine   +0   -3 of 512, a controller connected, aircraft pitch   -6.9 (positive nose down) roll   +0.0 degrees
+tilt at 11 s: stick    +45  -2587 of 32767, to the engine   +0   -3 of 512, a controller connected, aircraft pitch   -6.5 (positive nose down) roll   +0.0 degrees
+tilt at 12 s: stick  +1411  -2096 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -6.5 (positive nose down) roll   +0.0 degrees
+tilt at 13 s: stick  +1022  -2720 of 32767, to the engine   +0   -3 of 512, a controller connected, aircraft pitch   -6.3 (positive nose down) roll   +0.0 degrees
+tilt at 14 s: stick   +782  -3006 of 32767, to the engine   +0   -4 of 512, a controller connected, aircraft pitch   -6.2 (positive nose down) roll   +0.0 degrees
+tilt at 15 s: stick   +904  -2200 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -6.0 (positive nose down) roll   +0.0 degrees
+tilt at 16 s: stick   +967  -1843 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   -6.0 (positive nose down) roll   +0.0 degrees
+tilt at 17 s: stick  +1573  -3347 of 32767, to the engine   +1   -5 of 512, a controller connected, aircraft pitch   -5.8 (positive nose down) roll   +0.0 degrees
+tilt at 18 s: stick  +1127  -1071 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   -5.9 (positive nose down) roll   +0.0 degrees
+tilt at 19 s: stick   +109  -2786 of 32767, to the engine   +0   -3 of 512, a controller connected, aircraft pitch   -5.6 (positive nose down) roll   +0.0 degrees
+tilt at 20 s: stick  +1355  -1763 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   -5.7 (positive nose down) roll   +0.0 degrees
+tilt at 21 s: stick  +1068  -1907 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   -5.4 (positive nose down) roll   +0.0 degrees
+tilt at 22 s: stick   +834  -2355 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   -5.4 (positive nose down) roll   +0.0 degrees
+tilt at 23 s: stick   +468  -2956 of 32767, to the engine   +0   -4 of 512, a controller connected, aircraft pitch   -5.6 (positive nose down) roll   +0.0 degrees
+tilt at 24 s: stick   +516  -1953 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   -5.1 (positive nose down) roll   +0.0 degrees
+steadied tilt's lag: a step of 15 degrees at once, half in 0 ms and nine tenths in 33 ms; a quick move of 15 degrees over 150 ms, 14 ms and 12 ms behind; a slow drift of 5 degrees a second, 45 ms behind
+shaky hand, near centre, raw: stick sd 473 667 of 32767; through the joystick response sd 0.40 1.48 of 512, reversing 13.1 20.9 times a second; aircraft shake 0.001 0.009 degrees, wander 0.00 0.20 degrees (roll then pitch)
+tilt at 25 s: stick  +1667  -2165 of 32767, to the engine   +1   -2 of 512, a controller connected, aircraft pitch   -5.2 (positive nose down) roll   +0.0 degrees
+tilt at 26 s: stick +10376  -4302 of 32767, to the engine  +51   -8 of 512, a controller connected, aircraft pitch   -5.4 (positive nose down) roll   +1.4 degrees
+tilt at 27 s: stick  +9775  -3511 of 32767, to the engine  +46   -5 of 512, a controller connected, aircraft pitch   -4.7 (positive nose down) roll  +15.5 degrees
+tilt at 28 s: stick +10269  -2461 of 32767, to the engine  +51   -2 of 512, a controller connected, aircraft pitch   -3.4 (positive nose down) roll  +30.3 degrees
+tilt at 29 s: stick +10369  -3803 of 32767, to the engine  +51   -7 of 512, a controller connected, aircraft pitch   -1.0 (positive nose down) roll  +44.8 degrees
+shaky hand, rolling into a bank, raw: stick sd 485 676 of 32767; through the joystick response sd 4.81 2.26 of 512, reversing 24.7 22.1 times a second; aircraft shake 0.008 0.016 degrees, wander 0.03 0.31 degrees (roll then pitch)
+tilt at 30 s: stick  +1070  -2447 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   +0.3 (positive nose down) roll  +57.4 degrees
+tilt at 31 s: stick  +1305  -1695 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   +0.6 (positive nose down) roll  +57.9 degrees
+tilt at 32 s: stick   +433  -3322 of 32767, to the engine   +0   -5 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +57.8 degrees
+tilt at 33 s: stick  +1322  -1575 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   +0.8 (positive nose down) roll  +57.7 degrees
+tilt at 34 s: stick  +1511  -2628 of 32767, to the engine   +1   -3 of 512, a controller connected, aircraft pitch   +0.8 (positive nose down) roll  +57.6 degrees
+tilt at 35 s: stick  +1242  -1511 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +57.5 degrees
+tilt at 36 s: stick   +791  -2981 of 32767, to the engine   +0   -4 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +57.5 degrees
+tilt at 37 s: stick   +943  -1532 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +57.4 degrees
+tilt at 38 s: stick   +812  -3292 of 32767, to the engine   +0   -5 of 512, a controller connected, aircraft pitch   +0.7 (positive nose down) roll  +57.3 degrees
+tilt at 39 s: stick   +913  -2151 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   +0.6 (positive nose down) roll  +57.2 degrees
+tilt at 40 s: stick   +835  -1964 of 32767, to the engine   +0   -1 of 512, a controller connected, aircraft pitch   +0.6 (positive nose down) roll  +57.2 degrees
+tilt at 41 s: stick  +1327  -2041 of 32767, to the engine   +0   -2 of 512, a controller connected, aircraft pitch   +0.6 (positive nose down) roll  +57.1 degrees

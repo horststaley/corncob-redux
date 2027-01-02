@@ -1,0 +1,53 @@
+not among the older files: libnvidia-egl-gbm.so.1
+not among the older files: libnvidia-egl-wayland2.so.1
+not among the older files: libnvidia-egl-wayland.so.1
+not among the older files: libnvidia-egl-xcb.so.1
+not among the older files: libnvidia-egl-xlib.so.1
+not among the older files: libnvidia-gtk2.so.510.47.03
+not among the older files: libnvidia-gtk3.so.510.47.03
+not among the older files: libnvidia-ngx.so.1
+not among the older files: libnvidia-vksc-core.so.1
+Commit 7ccffa8614037f92e1191c90703601849d1b06bc, its app from https://github.com/horststaley/corncob-redux/actions/runs/53270377226
+Parts: all
+== flights: begun
+== flights: passed in 11 min 32 s, beside other work on 5.7 of the machine's 24 processors
+== hands: begun
+== menus: begun
+== sending: begun
+== duo: begun
+== ipad: begun
+== ipad: passed in 4 min 16 s, beside other work on 8.8 of the machine's 24 processors
+== small: begun
+== duo: passed in 8 min 54 s, beside other work on 8.3 of the machine's 24 processors
+== small: passed in 5 min 9 s, beside other work on 7.5 of the machine's 24 processors
+== menus: passed in 16 min 3 s, beside other work on 10.9 of the machine's 24 processors
+== hands: passed in 17 min 55 s, beside other work on 10.6 of the machine's 24 processors
+== sending: passed in 19 min 4 s, beside other work on 10.4 of the machine's 24 processors
+hands.log:::warning::The app's icon stayed blank after the install, so com.apple.PosterBoard is ended, for iOS to start it again: /sim/work/logs/hands-icon.png (105x137) crop (287,165 105x137 pt, 1.00x) @e8 icon "Corncob" (340,222)
+
+duo: passed in 8 min 54 s, beside other work on 8.3 of the machine's 24 processors
+flights: passed in 11 min 32 s, beside other work on 5.7 of the machine's 24 processors
+hands: passed in 17 min 55 s, beside other work on 10.6 of the machine's 24 processors
+ipad: passed in 4 min 16 s, beside other work on 8.8 of the machine's 24 processors
+menus: passed in 16 min 3 s, beside other work on 10.9 of the machine's 24 processors
+sending: passed in 19 min 4 s, beside other work on 10.4 of the machine's 24 processors
+small: passed in 5 min 9 s, beside other work on 7.5 of the machine's 24 processors
+
+The flights' speeds here follow what else the machine does, so they are no measure of the app's: GitHub's Macs give that.
+Each timed flight's freezes (over 0.15 s), and what the container had of the machine, mean / worst second:
+
+| Flight | Freezes | Longest s | All s | Held back by its cap, ms in all | % all waiting: processor | disk | memory | Latest line ms | Processors used | Machine's busy | Card % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| flight-cpu-2 | 0 | 0.0 | 0.0 | 0 | 0 / 1 | 0 / 0 | 0 / 0 | 1 | 2 / 2 | 6 / 19 | 28 / 74 |
+| flight-cpu | 0 | 0.0 | 0.0 | 0 | 0 / 1 | 0 / 0 | 0 / 0 | 0 | 2 / 2 | 6 / 17 | 24 / 41 |
+| flight-cpu-telemetry-off-2 | 0 | 0.0 | 0.0 | 0 | 0 / 0 | 0 / 4 | 0 / 0 | 0 | 2 / 2 | 5 / 11 | 24 / 39 |
+| flight-cpu-telemetry-off | 0 | 0.0 | 0.0 | 0 | 0 / 1 | 0 / 2 | 0 / 0 | 2 | 2 / 2 | 5 / 11 | 32 / 74 |
+| flight-gpu-2 | 0 | 0.0 | 0.0 | 0 | 1 / 4 | 0 / 3 | 0 / 0 | 0 | 2 / 2 | 8 / 23 | 22 / 59 |
+| flight-gpu | 1 | 0.2 | 0.2 | 0 | 1 / 4 | 0 / 2 | 0 / 0 | 1 | 2 / 3 | 10 / 23 | 23 / 35 |
+| flight-gpu-telemetry-off-2 | 0 | 0.0 | 0.0 | 0 | 1 / 3 | 0 / 2 | 0 / 0 | 2 | 2 / 2 | 10 / 19 | 23 / 35 |
+| flight-gpu-telemetry-off | 0 | 0.0 | 0.0 | 0 | 1 / 5 | 0 / 0 | 0 / 0 | 1 | 2 / 3 | 8 / 23 | 23 / 38 |
+
+Parts made: duo ipad iphone:controls iphone:crash iphone:flights iphone:home iphone:landing iphone:menus iphone:missions iphone:pages iphone:records iphone:sending iphone:session iphone:shaky iphone:slides iphone:walking small 
+Memory used at most, files kept in memory too: 24576 MiB
+Passed in 30 min 36 s
+== Passed in 30 min 38 s: ./out

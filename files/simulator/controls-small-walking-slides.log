@@ -1,0 +1,6 @@
+com.corncobredux.game: 62505
+screen: 844x390 points at 3x, safe area insets top 0 left 47 bottom 20 right 47, landscape right, size classes compact wide and compact high, the screen 844x390, 1170x2532 pixels as mounted, mounted as the body, the device iPhone
+objc[62505]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffddbaa310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffdd7f6398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+presented: the first frame
+flight controls: of 844x390 points, throttle 55.0 60.0 60.0 302.0, idle at 298.0, full 218.0 above, rudder 131.0 192.7 180.0 52.0, guns 697.0 169.7 92.0 92.0

@@ -1,0 +1,7 @@
+t,state,wait,waited,times,processor,after
+15.108,late,buffers,3.000,,,
+20.161,renewed,,,1,0,
+23.322,late,buffers,3.000,,,
+28.364,renewed,,,2,1,
+31.709,late,screen,3.000,,,
+40.097,back,,,,,8.388

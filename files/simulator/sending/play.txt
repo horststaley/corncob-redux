@@ -1,0 +1,60 @@
+Session began 2027-01-02T09:07:00Z, 0:52 long, closed once the app had been left
+  parts 1, 2 of the play that began as session-20270102-090700
+  app 0.1.0 build 650 (4C4C446155553144A1B6FB0F92C63C35)
+  device iPhone19,2 (iPhone), iOS 27.2, simulator
+  display 874x402 points, 1206x2622 pixels, up to 60 frames a second
+  screen sizes (a foldable's change as it folds): 874x402 for 0:52
+          0.1 s  screen 874x402 view 874x402 safe area 0,62,20,62 landscape_right
+         15.4 s  screen 874x402 view 874x402 safe area 0,62,20,62 landscape_right
+  renderers: cpu (drawn by cpu)
+
+Frame times by scene, in milliseconds between frames shown
+  scene      frames  mean  p50  p90  p95  p99  max    dropped  over 50
+  (all)      1366    36.8  38   54   61   81   298.3  1651     261
+  menu:menu  1366    36.8  38   54   61   81   298.3  1651     261
+
+The worst seconds
+  at s  max    mean  frames  dropped  app's most  scene
+  6.0   298.3  75.4  12      42       298.0       menu:menu
+  1.5   158.6  42.0  28      43       47.0        menu:menu
+  20.6  116.9  43.6  23      37       77.4        menu:menu
+  11.0  105.2  33.9  32      32       55.8        menu:menu
+  35.9  100.0  32.4  32      31       75.9        menu:menu
+
+The slowest frames, of 261 over 50 ms
+  at s  ms     app's ms  scene
+  5.2   298.3  36.8      menu:menu
+  0.5   158.6  39.8      menu:menu
+  19.7  116.9  37.2      menu:menu
+  10.1  105.2  39.9      menu:menu
+  35.8  100.0  26.6      menu:menu
+  25.7  90.7   42.3      menu:menu
+  31.8  88.4   35.8      menu:menu
+  10.7  83.3   26.0      menu:menu
+  20.6  83.3   38.3      menu:menu
+  51.9  83.3   20.0      menu:menu
+
+Time in each context
+     0:52  menus
+  by scene:
+     0:52  menu:menu
+
+Controls
+  no touch control pressed
+  never used: throttle, brakes, rudder, gun, missile, cannon, bomb, level, flaps, autopilot, fast_forward, more, view, menu, stick, drag, pistol, jump, drop_through, charge, detonate, rocket, eject, parachute, look, rear, cockpit, map, messages, ground, remote, sound, mission, score, help, rescue, up, down, left, right, ok, back, keyboard, tilt, log, send, item
+  MORE pressed 0 times; in its pop-out, nothing pressed
+  tilt centred 0 times; turned over 0 times
+  tilt sensitivity: 0 s: tilt 1.00; 15 s: tilt 1.00
+        0.2 s  controller connected: MFi
+       15.4 s  controller connected: MFi
+
+The game
+  no events
+
+The device
+  heat: nominal 0:52
+  never throttled for heat
+  0 memory warnings
+  went to the background 3 times, for 0:21 in all, counted in the context it left in, but for the time between parts
+
+No crash

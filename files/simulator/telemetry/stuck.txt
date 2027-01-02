@@ -1,0 +1,69 @@
+Session began 2027-01-02T09:02:09Z, 0:56 long, ended
+  app 0.1.0 build 650 (4C4C446155553144A1B6FB0F92C63C35)
+  device iPhone19,2 (iPhone), iOS 27.2, simulator
+  display 874x402 points, 1206x2622 pixels, up to 60 frames a second
+  screen sizes (a foldable's change as it folds): 874x402 for 0:56
+          0.2 s  screen 874x402 view 874x402 safe area 0,62,20,62 landscape_right
+  renderers: gpu (drawn by gpu), gpu (drawn by cpu)
+
+Frame times by scene, in milliseconds between frames shown
+  scene                           frames  mean   p50  p90  p95  p99    max      dropped  over 50
+  (all)                           630     87.3   42   62   70   >=100  11491.7  2668     181
+  white_sands:flying:cockpit:cpu  348     104.0  48   68   72   >=100  11491.7  1826     135
+  white_sands:flying:cockpit:gpu  282     66.6   33   51   61   >=100  8109.4   842      46
+
+The worst seconds
+  at s  max      mean    frames  dropped  app's most  scene
+  40.2  11491.7  3901.5  3       700      90.5        white_sands:flying:cockpit:cpu
+  28.5  8224.6   8224.6  1       492      109.9       white_sands:flying:cockpit:cpu
+  20.3  8109.4   660.0   13      502      102.0       white_sands:flying:cockpit:gpu
+  3.5   839.8    98.2    21      101      209.3       white_sands:flying:cockpit:gpu
+  47.4  132.0    55.0    18      42       121.5       white_sands:flying:cockpit:cpu
+
+The slowest frames, of 181 over 50 ms
+  at s  ms       app's ms  scene
+  40.2  11491.7  60.7      white_sands:flying:cockpit:cpu
+  28.5  8224.6   109.9     white_sands:flying:cockpit:cpu
+  20.3  8109.4   102.0     white_sands:flying:cockpit:gpu
+  2.5   839.8    209.3     white_sands:flying:cockpit:gpu
+  2.7   302.8    111.3     white_sands:flying:cockpit:gpu
+  2.8   197.7    51.9      white_sands:flying:cockpit:gpu
+  47.4  132.0    68.5      white_sands:flying:cockpit:cpu
+  28.6  115.3    90.5      white_sands:flying:cockpit:cpu
+  28.7  97.5     78.6      white_sands:flying:cockpit:cpu
+  47.5  94.1     45.5      white_sands:flying:cockpit:cpu
+
+Time in each context
+     0:55  free_flight in white_sands, flying
+  by scene:
+     0:28  white_sands:flying:cockpit:cpu
+     0:27  white_sands:flying:cockpit:gpu
+
+Controls
+  no touch control pressed
+  never used: throttle, brakes, rudder, gun, missile, cannon, bomb, level, flaps, autopilot, fast_forward, more, view, menu, stick, drag, pistol, jump, drop_through, charge, detonate, rocket, eject, parachute, look, rear, cockpit, map, messages, ground, remote, sound, mission, score, help, rescue, up, down, left, right, ok, back, keyboard, tilt, log, item
+  MORE pressed 0 times; in its pop-out, nothing pressed
+  tilt centred 0 times; turned over 0 times
+  tilt sensitivity: 0 s: tilt 1.00
+  stick from made_up: 29 seconds sampled, mean deflection 31% across and 24% fore and aft, at full 0 times
+        0.9 s  controller connected: MFi
+
+The game
+  no events
+  aircraft sampled 29 seconds: up to 273 mph and 984 ft; flaps down 0 s, stalled 0 s, on the ground 0 s
+
+The device
+  heat: nominal 0:56
+  never throttled for heat
+  0 memory warnings
+       15.1 s  the graphics chip fell behind: the wait for buffers ran out after 3.000 s
+       20.2 s  the graphics chip stayed stuck, so the graphics were set up again
+       23.3 s  the graphics chip fell behind: the wait for buffers ran out after 3.000 s
+       28.4 s  the graphics chip stayed stuck, so the graphics were set up again, with the processor drawing from then on
+       31.7 s  the graphics chip fell behind: the wait for screen ran out after 3.000 s
+       40.1 s  the graphics chip came back, 8.388 s after that
+  went to the background 0 times, for 0:00 in all, counted in the context it left in
+
+No crash
+
+Wrote 19 CSV files to /sim/work/jobs/hands/telemetry/stuck-csv: app, chip, context, controller, controls, device, display, end, flight, frames, layout, play, power, session, setting, slow, stick, storage, thermal

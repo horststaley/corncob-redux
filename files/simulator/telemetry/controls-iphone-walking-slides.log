@@ -1,0 +1,103 @@
+0.002 session format=1 began=2027-01-02T09:06:30Z
+0.006 play first=session-20270102-090630 part=1
+0.008 app version=0.1.0 build=650 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.011 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.011 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.012 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,level,flaps,autopilot,fast_forward,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.013 setting tilt=1.00 tilt_available=0
+0.013 storage backed_up=0
+0.013 thermal state=nominal
+0.013 power low=0
+0.127 app state=foreground
+0.267 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.570 controller state=connected category=MFi extended=1
+0.833 app state=active
+1.491 context scene=other_worlds/snowmall:walking:cockpit:gpu page=flight kind=free_flight world=other_worlds/snowmall aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+1.492 stick source=controller x=0.000 y=0.000 rudder=0.000
+1.492 pilot heading=43.9
+2.350 event name=player from=walking to=flying
+2.350 context scene=other_worlds/snowmall:flying:cockpit:gpu page=flight kind=free_flight world=other_worlds/snowmall aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+2.350 stick source=controller x=0.000 y=-0.000 rudder=0.000
+2.350 flight speed=0 alt=0 heading=0 pitch=-8.2 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+2.351 slide control=stick forward=0.41 back=0.00 left=0.00 right=0.00 held=0.409
+2.410 slow ms=1010.8 work=467.4 scene=other_worlds/snowmall:flying:cockpit:gpu
+2.820 slow ms=605.6 work=348.2 scene=other_worlds/snowmall:flying:cockpit:gpu
+3.120 slow ms=372.3 work=278.8 scene=other_worlds/snowmall:flying:cockpit:gpu
+3.470 stick source=controller x=0.000 y=-0.000 rudder=0.000
+3.470 flight speed=1 alt=0 heading=0 pitch=-8.1 roll=0.0 throttle=114 flaps=0 ground=1 stalled=1 autopilot=0 brakes=0 rudder=-512
+3.472 slow ms=380.7 work=254.7 scene=other_worlds/snowmall:flying:cockpit:gpu
+3.472 frames n=4 min=372.3 mean=592.3 max=1010.8 dropped=138 work=337.3 work_max=467.4 ms=100:4 scene=other_worlds/snowmall:flying:cockpit:gpu
+3.730 slow ms=260.7 work=247.0 scene=other_worlds/snowmall:flying:cockpit:gpu
+3.946 slow ms=274.0 work=196.2 scene=other_worlds/snowmall:flying:cockpit:gpu
+4.207 slow ms=198.0 work=258.3 scene=other_worlds/snowmall:flying:cockpit:gpu
+4.438 stick source=controller x=0.000 y=-0.000 rudder=0.000
+4.439 flight speed=3 alt=0 heading=360 pitch=-7.9 roll=0.0 throttle=114 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=-512
+4.440 slow ms=263.7 work=222.3 scene=other_worlds/snowmall:flying:cockpit:gpu
+4.729 slow ms=233.3 work=279.6 scene=other_worlds/snowmall:flying:cockpit:gpu
+4.730 frames n=5 min=198.0 mean=245.9 max=274.0 dropped=69 work=240.7 work_max=279.6 ms=100:5 scene=other_worlds/snowmall:flying:cockpit:gpu
+5.037 slow ms=305.0 work=287.6 scene=other_worlds/snowmall:flying:cockpit:gpu
+5.310 slow ms=288.8 work=260.4 scene=other_worlds/snowmall:flying:cockpit:gpu
+5.505 stick source=controller x=0.000 y=-0.000 rudder=0.000
+5.505 flight speed=6 alt=0 heading=358 pitch=-7.9 roll=0.0 throttle=114 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=-512
+5.506 slow ms=274.3 work=190.0 scene=other_worlds/snowmall:flying:cockpit:gpu
+5.797 slow ms=195.3 work=281.6 scene=other_worlds/snowmall:flying:cockpit:gpu
+5.799 frames n=4 min=195.3 mean=265.8 max=305.0 dropped=59 work=254.9 work_max=287.6 ms=100:4 scene=other_worlds/snowmall:flying:cockpit:gpu
+6.084 slow ms=292.6 work=284.9 scene=other_worlds/snowmall:flying:cockpit:gpu
+6.381 slow ms=297.6 work=282.0 scene=other_worlds/snowmall:flying:cockpit:gpu
+6.574 stick source=controller x=0.000 y=-0.000 rudder=0.000
+6.574 flight speed=7 alt=0 heading=356 pitch=-7.9 roll=0.0 throttle=114 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=-512
+6.575 slow ms=285.0 work=192.4 scene=other_worlds/snowmall:flying:cockpit:gpu
+6.839 slow ms=193.6 work=256.3 scene=other_worlds/snowmall:flying:cockpit:gpu
+6.839 frames n=4 min=193.6 mean=267.2 max=297.6 dropped=61 work=253.9 work_max=284.9 ms=100:4 scene=other_worlds/snowmall:flying:cockpit:gpu
+7.057 slow ms=265.2 work=207.2 scene=other_worlds/snowmall:flying:cockpit:gpu
+7.348 slow ms=216.8 work=281.7 scene=other_worlds/snowmall:flying:cockpit:gpu
+7.715 slow ms=291.4 work=365.7 scene=other_worlds/snowmall:flying:cockpit:gpu
+8.028 stick source=controller x=0.000 y=-0.000 rudder=0.000
+8.028 flight speed=9 alt=0 heading=351 pitch=-7.9 roll=0.0 throttle=114 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=-512
+8.029 slow ms=382.9 work=296.3 scene=other_worlds/snowmall:flying:cockpit:gpu
+8.029 frames n=4 min=216.8 mean=289.1 max=382.9 dropped=65 work=287.7 work_max=365.7 ms=100:4 scene=other_worlds/snowmall:flying:cockpit:gpu
+8.287 event name=player from=flying to=walking
+8.289 context scene=other_worlds/snowmall:walking:cockpit:gpu page=flight kind=free_flight world=other_worlds/snowmall aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+8.289 slide control=throttle from=20 to=114 held=5.816
+8.289 slide control=rudder left=0.00 right=1.00 held=5.816
+8.297 slow ms=298.1 work=264.3 scene=other_worlds/snowmall:walking:cockpit:gpu
+8.530 slow ms=280.6 work=214.5 scene=other_worlds/snowmall:walking:cockpit:gpu
+8.765 slow ms=227.6 work=215.0 scene=other_worlds/snowmall:walking:cockpit:gpu
+8.940 stick source=controller x=0.000 y=-0.000 rudder=0.000
+8.940 pilot heading=9.1
+8.943 slow ms=228.0 work=175.8 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.083 slow ms=178.8 work=133.6 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.083 frames n=5 min=178.8 mean=242.7 max=298.1 dropped=69 work=200.6 work_max=264.3 ms=100:5 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.213 slow ms=153.4 work=113.7 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.503 slow ms=115.9 work=286.9 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.642 slow ms=289.2 work=126.1 scene=other_worlds/snowmall:walking:cockpit:gpu
+9.859 slow ms=139.4 work=209.0 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.000 stick source=controller x=0.000 y=-0.000 rudder=0.000
+10.001 pilot heading=9.1
+10.002 slow ms=216.4 work=136.3 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.248 slow ms=148.2 work=232.4 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.248 frames n=6 min=115.9 mean=177.1 max=289.2 dropped=57 work=184.1 work_max=286.9 ms=100:6 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.490 slow ms=257.6 work=224.5 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.733 slow ms=229.9 work=234.4 scene=other_worlds/snowmall:walking:cockpit:gpu
+10.943 slow ms=253.4 work=194.1 scene=other_worlds/snowmall:walking:cockpit:gpu
+11.194 stick source=controller x=0.000 y=-0.000 rudder=0.000
+11.194 pilot heading=9.1
+11.195 slow ms=195.8 work=246.2 scene=other_worlds/snowmall:walking:cockpit:gpu
+11.439 slow ms=252.5 work=239.5 scene=other_worlds/snowmall:walking:cockpit:gpu
+11.439 frames n=5 min=195.8 mean=237.8 max=257.6 dropped=66 work=227.7 work_max=246.2 ms=100:5 scene=other_worlds/snowmall:walking:cockpit:gpu
+11.615 slow ms=243.9 work=165.6 scene=other_worlds/snowmall:walking:cockpit:gpu
+11.848 slow ms=174.9 work=232.7 scene=other_worlds/snowmall:walking:cockpit:gpu
+12.037 slow ms=236.3 work=183.8 scene=other_worlds/snowmall:walking:cockpit:gpu
+12.311 stick source=controller x=0.000 y=-0.000 rudder=0.000
+12.311 pilot heading=9.1
+12.316 hint walks=3 shown=1
+12.321 slow ms=193.3 work=270.7 scene=other_worlds/snowmall:walking:cockpit:gpu
+12.503 slow ms=276.8 work=170.7 scene=other_worlds/snowmall:walking:cockpit:gpu
+12.503 frames n=5 min=174.9 mean=225.0 max=276.8 dropped=63 work=204.7 work_max=270.7 ms=100:5 scene=other_worlds/snowmall:walking:cockpit:gpu
+12.759 slow ms=182.8 work=243.3 scene=other_worlds/snowmall:walking:cockpit:gpu
+13.030 slow ms=261.9 work=262.5 scene=other_worlds/snowmall:walking:cockpit:gpu
+13.334 slow ms=278.1 work=284.6 scene=other_worlds/snowmall:walking:cockpit:gpu
+13.581 stick source=controller x=0.000 y=-0.000 rudder=0.000
+13.581 pilot heading=9.1
+13.582 slow ms=303.8 work=232.3 scene=other_worlds/snowmall:walking:cockpit:gpu
+13.582 frames n=4 min=182.8 mean=256.7 max=303.8 dropped=58 work=255.7 work_max=284.6 ms=100:4 scene=other_worlds/snowmall:walking:cockpit:gpu

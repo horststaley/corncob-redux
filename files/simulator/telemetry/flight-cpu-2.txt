@@ -1,0 +1,61 @@
+Session began 2027-01-02T08:43:34Z, 0:50 long, ended
+  app 0.1.0 build 650 (4C4C446155553144A1B6FB0F92C63C35)
+  device iPhone19,2 (iPhone), iOS 27.2, simulator
+  display 874x402 points, 1206x2622 pixels, up to 60 frames a second
+  screen sizes (a foldable's change as it folds): 874x402 for 0:50
+          0.1 s  screen 874x402 view 874x402 safe area 0,62,20,62 landscape_right
+  renderers: cpu (drawn by cpu)
+
+Frame times by scene, in milliseconds between frames shown
+  scene                           frames  mean  p50  p90  p95  p99  max    dropped  over 50
+  (all)                           1534    32.6  33   50   50   73   135.2  1470     250
+  white_sands:flying:cockpit:cpu  1534    32.6  33   50   50   73   135.2  1470     250
+
+The worst seconds
+  at s  max    mean  frames  dropped  app's most  scene
+  1.4   135.2  33.9  34      35       52.4        white_sands:flying:cockpit:cpu
+  30.8  128.6  58.6  17      44       127.9       white_sands:flying:cockpit:cpu
+  29.8  93.5   59.8  17      44       92.3        white_sands:flying:cockpit:cpu
+  14.6  83.3   32.4  31      29       59.2        white_sands:flying:cockpit:cpu
+  31.8  78.5   58.4  17      44       65.4        white_sands:flying:cockpit:cpu
+
+The slowest frames, of 250 over 50 ms
+  at s  ms     app's ms  scene
+  0.4   135.2  52.4      white_sands:flying:cockpit:cpu
+  30.2  128.6  52.8      white_sands:flying:cockpit:cpu
+  29.8  93.5   50.3      white_sands:flying:cockpit:cpu
+  29.5  92.2   55.6      white_sands:flying:cockpit:cpu
+  29.3  87.1   42.1      white_sands:flying:cockpit:cpu
+  29.7  85.2   92.3      white_sands:flying:cockpit:cpu
+  13.9  83.3   26.4      white_sands:flying:cockpit:cpu
+  31.0  78.5   39.5      white_sands:flying:cockpit:cpu
+  9.9   78.0   25.1      white_sands:flying:cockpit:cpu
+  32.2  78.0   33.7      white_sands:flying:cockpit:cpu
+
+Time in each context
+     0:50  free_flight in white_sands, flying
+  by scene:
+     0:50  white_sands:flying:cockpit:cpu
+
+Controls
+  no touch control pressed
+  never used: throttle, brakes, rudder, gun, missile, cannon, bomb, level, flaps, autopilot, fast_forward, more, view, menu, stick, drag, pistol, jump, drop_through, charge, detonate, rocket, eject, parachute, look, rear, cockpit, map, messages, ground, remote, sound, mission, score, help, rescue, up, down, left, right, ok, back, keyboard, tilt, log, item
+  MORE pressed 0 times; in its pop-out, nothing pressed
+  tilt centred 0 times; turned over 0 times
+  tilt sensitivity: 0 s: tilt 1.00
+  stick from made_up: 50 seconds sampled, mean deflection 33% across and 26% fore and aft, at full 0 times
+        0.2 s  controller connected: MFi
+
+The game
+  events: touchdown 5, liftoff 4
+  aircraft sampled 50 seconds: up to 316 mph and 984 ft; flaps down 0 s, stalled 0 s, on the ground 19 s
+
+The device
+  heat: nominal 0:50
+  never throttled for heat
+  0 memory warnings
+  went to the background 0 times, for 0:00 in all, counted in the context it left in
+
+No crash
+
+Wrote 19 CSV files to /sim/work/jobs/flights/telemetry/flight-cpu-2-csv: app, context, controller, controls, device, display, end, event, flight, frames, layout, play, power, session, setting, slow, stick, storage, thermal
