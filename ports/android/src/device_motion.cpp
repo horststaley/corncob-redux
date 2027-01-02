@@ -17,15 +17,4 @@ void device_motion::gravity(double const x, double const y, double const z, doub
   if(finite && (down.x != 0 || down.y != 0 || down.z != 0)) held = {.gravity{down}, .at{at}};
 }
 
-std::optional<ios::motion_sample> device_motion::sample() const {
-  auto now{held};
-  if(now) now->rotation = turning;
-  return now;
-}
-
-void device_motion::forget() {
-  held.reset();
-  turning = {};
-}
-
 } // namespace corncob::android

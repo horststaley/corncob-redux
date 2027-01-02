@@ -27,7 +27,8 @@ struct launch_options {
   // A tilt to fly by, made up for the simulator, which has no accelerometer: the screen turned clockwise by roll and
   // tilted back from upright by back, in degrees; or, waving, rolling and pitching to and fro in turn; or a shaky hand,
   // whose flight is measured. Free flight with it starts in an aircraft in the air rather than on foot. Or a walking
-  // hand, whose pilot steps out of an aircraft on the ground, then turns, looks about and strafes, and is measured.
+  // hand, whose pilot steps out of an aircraft on the ground, which the tilt then does nothing to, turns by keys and strafes,
+  // and is measured.
   std::optional<double> tilt_roll;
   std::optional<double> tilt_back;
   bool tilt_wave{false};

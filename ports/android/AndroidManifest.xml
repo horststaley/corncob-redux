@@ -5,7 +5,6 @@
   <!-- Played by the buttons where there is no tilt, and by a keyboard or a controller where there is no touch screen. -->
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
   <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
-  <uses-feature android:name="android.hardware.sensor.gyroscope" android:required="false" />
   <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
   <!-- Careers and sessions stay on the device: allowBackup keeps them out of Android's backups. -->

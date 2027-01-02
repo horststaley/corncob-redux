@@ -558,7 +558,7 @@ duo_stuck() {
   recorded() { :; }
   local app_script='[[ $(cat "$STAND_IN/hinge") == 180 ]] && on="may be turned from the body" || on="mounted as the body"
     echo "screen: 951x669 points, $on"; echo "presented: the first frame"
-    for i in {1..18}; do echo "walking hand, stretch $i: as meant"; done
+    for i in {1..11}; do echo "walking hand, stretch $i: as meant"; done
     echo "tilt at 2 s: stick +50 , roll +9"; echo "tilt at 3 s: stick -50 , roll -9"
     tail -n 1 "$STAND_IN/commands" | grep -q -e --seconds=1200 && exec -a "$0" sleep 600; exit'
   launching ""

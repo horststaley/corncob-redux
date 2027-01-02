@@ -18,8 +18,8 @@ namespace corncob::ios {
 // Gravity in the device's frame for the screen held in landscape right, turned clockwise by roll and tilted back from
 // upright by back, in degrees: what Core Motion measures, made up for the simulator, which measures none.
 tilt_vec3 held_at(double roll, double back);
-// That gravity, or a rotation in the same axes, as a device measures it in its own axes, its screen the way up given and
-// mounted quarters quarter turns from its body.
+// That gravity as a device measures it in its own axes, its screen the way up given and mounted quarters quarter turns from
+// its body.
 tilt_vec3 as_measured(tilt_vec3 held, tilt_orientation orientation, int quarters);
 
 // Core Motion's samples, 60 a second, as the app takes them.
@@ -40,16 +40,14 @@ struct shaky_hand {
   static double back(double seconds);
 };
 
-// A made-up hand for walking. Aboard an aircraft on the ground the screen is held 8.5 degrees left side down and tilted
-// back 45, and for half a second as the pilot steps out of it, nearly upright, tilted back 10. Then, in stretches from when
-// the pilot is first seen walking, it is level, turns the pilot left, then right, resting a few degrees to that side after each, which
-// turns nothing, looks up, then down, coming back level after each, turns round to the right with the screen, as in a chair,
-// then left as far, which turns nothing either, pushes the right side of the screen away and holds it, then the left, and,
-// held level, holds the keys that turn right, then left as far, and pushes the pad's stick to strafe left, then right: so
-// level walks straight only if left and right are measured from true level, and looks level only if stepping out took the
-// centre. Last, tilted back 45 again, it strafes the pilot back into the aircraft, which ends the walk.
+// A made-up hand for walking. Aboard an aircraft on the ground the screen is held level, tilted back 45 degrees, until the
+// pilot steps out of it. Then, in stretches from when the pilot is first seen walking, it is held level and nearly upright,
+// then well to the left, to the right, back and forward, and as by a player lying on their side, none of which turns the pilot
+// or moves the view; and, upright again, it holds the keys that turn right, then left as far, and pushes the pad's stick to
+// strafe left, then right. Last, lying on its side, it strafes the pilot back into the aircraft, which ends the walk: so the
+// stick is centred there only if climbing in took the centre from how the screen is then held.
 struct walking_stretch {
-  enum class meant {level, left, right, up, down, strafe_left, strafe_right, climb_in};
+  enum class meant {level, left, right, strafe_left, strafe_right, climb_in};
   char const *name;
   double from;                                                                 // Seconds after walking began.
   double to;
@@ -57,43 +55,27 @@ struct walking_stretch {
   double back;
   meant what;
   std::optional<game::control_id> pushed{};                                    // The way the pad's stick is pushed.
-  double round{0};                                                             // How fast the hold turns to the right about the vertical,
-                                                                               // in degrees a second.
   int key{platform::key::unbound};                                             // The keyboard's key held, as the bindings know it.
-  double push{0};                                                              // How far the right side is pushed away, in degrees, over
-                                                                               // walking_push_seconds, and back over the last of them.
 };
-double constexpr walking_push_seconds{0.5};
-// How long after stepping out the hand still holds the screen left side down.
-double constexpr stepping_out_seconds{0.5};
 inline constexpr walking_stretch walking_stretches[]{
   {"level", 0, 5, 0, 10, walking_stretch::meant::level},
-  {"turn left", 5, 11, -8, 10, walking_stretch::meant::left},
-  {"resting to the left", 11, 15, -4, 10, walking_stretch::meant::level},
-  {"turn right", 15, 21, 12, 10, walking_stretch::meant::right},
-  {"resting to the right", 21, 25, 4, 10, walking_stretch::meant::level},
-  {"look up", 25, 30, 0, 0, walking_stretch::meant::up},
-  {"level after looking up", 30, 36, 0, 10, walking_stretch::meant::level},
-  {"look down", 36, 41, 0, 25, walking_stretch::meant::down},
-  {"level after looking down", 41, 47, 0, 10, walking_stretch::meant::level},
-  {"turn round to the right", 47, 51, 0, 10, walking_stretch::meant::level, std::nullopt, 22.5},
-  {"turn round to the left", 51, 55, 0, 10, walking_stretch::meant::level, std::nullopt, -22.5},
-  {"right side pushed away", 55, 60, 0, 10, walking_stretch::meant::right, std::nullopt, 0, platform::key::unbound, 25},
-  {"left side pushed away", 60, 65, 0, 10, walking_stretch::meant::left, std::nullopt, 0, platform::key::unbound, -25},
-  {"right by key", 65, 68, 0, 10, walking_stretch::meant::right, std::nullopt, 0, platform::key::right},
-  {"left by key", 68, 71, 0, 10, walking_stretch::meant::left, std::nullopt, 0, platform::key::left},
-  // The pilot faces so that this goes past the aircraft and on, by more than the 40 metres after which nearing it boards it.
-  {"strafe left", 71, 75, 0, 10, walking_stretch::meant::strafe_left, game::control_id::strafe_left},
+  {"tilted to the left", 5, 9, -25, 10, walking_stretch::meant::level},
+  {"tilted to the right", 9, 13, 25, 10, walking_stretch::meant::level},
+  {"tipped back", 13, 17, 0, 70, walking_stretch::meant::level},
+  {"tipped forward", 17, 21, 0, -20, walking_stretch::meant::level},
+  {"lying on the side", 21, 25, 80, 20, walking_stretch::meant::level},
+  {"right by key", 25, 28, 0, 10, walking_stretch::meant::right, std::nullopt, platform::key::right},
+  {"left by key", 28, 31, 0, 10, walking_stretch::meant::left, std::nullopt, platform::key::left},
+  // Past the 40 metres from the aircraft after which nearing it boards it.
+  {"strafe left", 31, 36, 0, 10, walking_stretch::meant::strafe_left, game::control_id::strafe_left},
   // Shorter, to stop more than the 20 metres short of the aircraft at which the pilot climbs in.
-  {"strafe right", 75, 77, 0, 10, walking_stretch::meant::strafe_right, game::control_id::strafe_right},
-  {"level after strafing", 77, 81, 0, 10, walking_stretch::meant::level},
-  {"climb in", 81, 86, 0, 45, walking_stretch::meant::climb_in, game::control_id::strafe_right},
+  {"strafe right", 36, 38, 0, 10, walking_stretch::meant::strafe_right, game::control_id::strafe_right},
+  {"level after strafing", 38, 42, 0, 10, walking_stretch::meant::level},
+  {"climb in", 42, 48, 70, 45, walking_stretch::meant::climb_in, game::control_id::strafe_right},
 };
 
 // The walking hand's gravity, seconds after walking began: negative before it has, and level after the last stretch.
 tilt_vec3 walking_gravity(double seconds);
-// How fast the walking hand turns then, in radians a second about each of the axes of that gravity.
-tilt_vec3 walking_rotation(double seconds);
 // The stretch the walking hand is in, seconds after walking began; none before or after them.
 walking_stretch const *walking_stretch_at(double seconds);
 
@@ -101,7 +83,7 @@ walking_stretch const *walking_stretch_at(double seconds);
 double moved_right(maths::world_position const &from, maths::world_position const &to, maths::angle heading);
 
 // What the pilot did over each of the walking hand's stretches: how far the heading turned, how far the pilot moved to the
-// side and where the view looked, from a second in, once the steadying has followed the hand there.
+// side and where the view looked, from a second in.
 class walking_record {
 public:
   // A frame, seconds after walking began, with the pilot's turn and the metres moved sideways since then and the view's

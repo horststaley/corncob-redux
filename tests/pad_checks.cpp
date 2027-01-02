@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <random>
 #include <set>
@@ -496,7 +497,7 @@ void check_coming_up() {
     held_pad shown{screens[3], scene_of(pad_context::walking)};
     auto const [x, y]{shown.middle(of(id))};
     held_pad held{screens[3], without};
-    held.pad.touch(1, x - 60, y - 5, held.now, held.now);
+    held.pad.touch(1, 400, 200, held.now, held.now);
     held.to(1, x, y);
     check(held.pad.slides(held.now).dragging, "a finger where a button will be drags the picture");
     held.show(scene_of(pad_context::walking), held.now);
@@ -857,6 +858,65 @@ void check_weapons() {
   check(held.pad.ready(control_id::missile) == 3 && held.pad.ready(control_id::bomb) == 7 && !held.pad.ready(control_id::cannon), "each weapon has its own count");
 }
 
+void check_fast() {
+  /// FAST by the weapons and by the actions: it is held for as long as a finger is on it or just off its edge, never from a finger
+  /// on another button, and leaves the other hand free
+  for(auto const &on : screens) {
+    for(auto const context : {pad_context::flight, pad_context::walking}) {
+      held_pad held{on, scene_of(context)};
+      std::string const where{std::format("{}, {}", on.name, context == pad_context::flight ? "flight" : "walking")};
+      auto const *const fast{held.find(ios::pad_fast)};
+      check(fast && fast->label.empty(), "FAST isn't a round button on " + where);
+      // A split screen may be too small for buttons that are clear of one another.
+      if(!fast || on.name.contains("split")) continue;
+      auto const at{fast->frame};
+      // A finger that comes down somewhere, from the middle of a round button to so far beyond its edge.
+      auto holds_from{[&](menu_place const &button, double const beyond, int const part){
+        double const angle{part * std::numbers::pi / 12};
+        double const far{button.width / 2 + beyond};
+        held.pad.touch(1, button.left + button.width / 2 + std::cos(angle) * far, button.top + button.height / 2 + std::sin(angle) * far, held.now, held.now);
+        bool const found{held.holds(control_id::fast_forward)};
+        held.pad.cancel(1, held.now, held.now);
+        return found;
+      }};
+      for(int part{0}; part < 24; ++part) {
+        for(double const beyond : {-at.width / 2, -at.width / 4, -0.5, 4.0, 7.5}) check(holds_from(at, beyond, part), std::format("a finger {} beyond FAST's edge doesn't hold it on {}", beyond, where));
+        for(auto const &other : held.pad.keys()) {
+          if(other.id == ios::pad_fast || !other.label.empty()) continue;
+          for(double const beyond : {-other.frame.width / 4, -0.5, 7.5}) check(!holds_from(other.frame, beyond, part), std::format("a finger on {} holds FAST on {}", ios::pad_name(other.id), where));
+        }
+      }
+      // The ways it ends, none of which needs a second press.
+      held.down(1, ios::pad_fast);
+      check(held.holds(control_id::fast_forward) && held.pad.held_controls().count() == 1, "FAST isn't held, or not alone, on " + where);
+      held.up(1, ios::pad_fast);
+      check(!held.holds(control_id::fast_forward) && held.pad.take_taps().empty(), "FAST stays on as its finger lifts on " + where);
+      held.down(1, ios::pad_fast);
+      held.pad.cancel(1, held.now, held.now);
+      check(!held.holds(control_id::fast_forward), "FAST stays on as its finger is taken away on " + where);
+      held.down(1, ios::pad_fast);
+      held.pad.let_go(held.now);
+      check(!held.holds(control_id::fast_forward), "FAST stays on as the app is left on " + where);
+      held.down(1, ios::pad_fast);
+      held.to(1, at.left - 30, at.top + at.height / 2);
+      check(!held.holds(control_id::fast_forward) && !held.pad.slides(held.now).dragging, "FAST stays on, or the picture turns, as its finger slides off on " + where);
+      held.pad.cancel(1, held.now, held.now);
+    }
+  }
+  // The left thumb flies or walks on beside it.
+  held_pad flying{screens[3], scene_of(pad_context::flight)};
+  flying.down(1, ios::pad_fast);
+  auto const &rudder{flying.pad.flying()->rudder};
+  flying.pad.touch(2, rudder.left + rudder.width / 2, rudder.top + rudder.height / 2, flying.now, flying.now);
+  flying.to(2, rudder.left + rudder.width * 0.9, rudder.top + rudder.height / 2);
+  flying.pad.slides(flying.now);
+  check(flying.holds(control_id::fast_forward) && flying.pad.steered() > 0, "the rudder isn't worked beside FAST");
+  held_pad walking{screens[3], scene_of(pad_context::walking)};
+  walking.down(1, ios::pad_fast);
+  walking.push(2, 0, -40);
+  check(walking.holds(control_id::fast_forward) && walking.ways() == "forward", "the stick isn't worked beside FAST");
+}
+
 // A drawing's steps as text: a letter for each kind, and its points in hundredths of the button's side.
 std::string written(ios::weapon_drawing const drawing) {
   std::string text;
@@ -881,6 +941,7 @@ void check_outlines() {
   check(written(ios::weapon_drawing::jump) == "M0,-24 L17,-4 L7,-4 L7,11 L-7,11 L-7,-4 L-17,-4 L0,-24 M-17,17 L17,17 L17,22 L-17,22 ", "jumping is an arrow up: " + written(ios::weapon_drawing::jump));
   check(written(ios::weapon_drawing::drop) == "M0,22 L-16,3 L-6,3 L-6,-24 L6,-24 L6,3 L16,3 L0,22 M-21,-14 L-10,-14 L-10,-9 L-21,-9 L-21,-14 M10,-14 L21,-14 L21,-9 L10,-9 ", "dropping is one down through a floor: " + written(ios::weapon_drawing::drop));
   check(written(ios::weapon_drawing::charge) == "M5,-10 L12,-20 L22,-22 L22,-18 L14,-16 L10,-7 C23,3 17,22 0,22 C-20,22 -23,-8 5,-10 ", "the charge is round with a fuse: " + written(ios::weapon_drawing::charge));
+  check(written(ios::weapon_drawing::fast) == "M-22,-18 L1,0 L-22,18 L-22,-18 M1,-18 L24,0 L1,18 L1,-18 ", "fast forward is two arrowheads: " + written(ios::weapon_drawing::fast));
   check(ios::weapon_outline(ios::weapon_drawing::blast).size() == 16 && written(ios::weapon_drawing::blast).starts_with("M0,-24 L4,-10 L17,-17 L10,-4 "), "its blast is a star: " + written(ios::weapon_drawing::blast));
 }
 
@@ -989,6 +1050,7 @@ int main() {
   check_pages();
   check_sliders();
   check_weapons();
+  check_fast();
   check_outlines();
   check_any_fingers();
   check_names();

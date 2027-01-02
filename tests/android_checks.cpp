@@ -216,8 +216,9 @@ void check_drawing() {
     }), std::format("{} is on its button", key.label));
     check(std::ranges::any_of(canvas.boxes, [&](auto const &box){return same(box.at, key.frame);}), std::format("{} has its box", key.label));
   }
-  // The rudder's two arrows are shapes too.
-  check(weapons == ios::pad_weapons.size() && canvas.shapes.size() == weapons + 2, "each weapon has its drawing");
+  // FAST is as round as they are, and the rudder's two arrows are shapes too.
+  check(weapons == ios::pad_weapons.size() + 1 && canvas.shapes.size() == weapons + 2, "each weapon has its drawing, and FAST");
+  check(canvas.says("FAST") && std::ranges::any_of(canvas.boxes, [&](auto const &box){return same(box.at, pad.flying()->fast);}), "FAST is on its button");
   for(auto const &weapon : ios::pad_weapons) {
     check(canvas.says(weapon.label), std::format("{} is named", weapon.label));
     // Its drawing is on its button: the guns' as lines, and the rest filled.
@@ -307,8 +308,10 @@ void check_walking_drawing() {
     auto const &at{places.*action.place};
     check(canvas.says(action.label) && std::ranges::any_of(canvas.boxes, [&](auto const &box){return same(box.at, at);}), std::format("{} is on its button", action.label));
   }
-  // The five actions' drawings and the stick's four arrows, one each way: up, right, down and left.
-  check(canvas.shapes.size() == ios::pad_actions.size() + 4, "each action has its drawing, and the stick its arrows");
+  check(canvas.says("FAST") && std::ranges::any_of(canvas.boxes, [&](auto const &box){return same(box.at, places.fast);}), "FAST is on its button on foot");
+  // The five actions' drawings, FAST's, and the stick's four arrows, one each way: up, right, down and left.
+  std::size_t constexpr round{ios::pad_actions.size() + 1};
+  check(canvas.shapes.size() == round + 4, "each action has its drawing, and the stick its arrows");
   auto const &ring{places.stick};
   double const x{ring.left + ring.width / 2};
   double const y{ring.top + ring.height / 2};
@@ -317,8 +320,8 @@ void check_walking_drawing() {
     return arrow.size() == 3 && along(1) > along(0) && along(1) > along(2) && along(1) < ring.width / 2 && along(0) > ring.width * 0.21;
   }};
   double constexpr ways[4][2]{{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
-  for(std::size_t way{0}; way != 4 && canvas.shapes.size() == ios::pad_actions.size() + 4; ++way) {
-    check(points_to(canvas.shapes[ios::pad_actions.size() + way], ways[way][0], ways[way][1]), std::format("the stick's arrow {} points outwards, clear of the knob", way));
+  for(std::size_t way{0}; way != 4 && canvas.shapes.size() == round + 4; ++way) {
+    check(points_to(canvas.shapes[round + way], ways[way][0], ways[way][1]), std::format("the stick's arrow {} points outwards, clear of the knob", way));
   }
   // The knob is drawn last, in the ring's middle.
   auto knob_at{[](drawn_canvas const &on, double const across, double const down){

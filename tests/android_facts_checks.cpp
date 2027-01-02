@@ -94,7 +94,6 @@ void check_readings() {
       motion.gravity(1, 2, 3, 4);
       if(accelerometer) motion.acceleration(x, y, z, at);
       else motion.gravity(x, y, z, at);
-      motion.rotation(1, 2, 3, 5);
       check(!motion.sample(), std::format("a reading of {} {} {} at {} is none, and no older one stands in for it", x, y, z, at));
       motion.gravity(3, 2, 1, 6);
       check(motion.sample().has_value(), "the next good one is a sample again");
@@ -107,16 +106,6 @@ void check_readings() {
   motion.forget();
   check(!motion.sample(), "forgotten");
   motion.gravity(1, 2, 3, 4);
-  check(motion.sample() && same(motion.sample()->rotation, {0, 0, 0}), "no rotation read is none");
-  for(auto const &turn : std::array<tilt_vec3, 4>{{{0.5, -0.25, 3}, {nan, 1, 2}, {infinity, -infinity, -0.0}, {least, largest, 0}}}) {
-    motion.rotation(turn.x, turn.y, turn.z, nan);
-    check(motion.sample() && same(motion.sample()->rotation, turn) && same(motion.sample()->at, 4), "rotation is passed on as it is, its time unused");
-    motion.gravity(1, 2, 3, 4);
-    check(motion.sample() && same(motion.sample()->rotation, turn), "to later holds too");
-  }
-  motion.forget();
-  motion.gravity(1, 2, 3, 4);
-  check(motion.sample() && same(motion.sample()->rotation, {0, 0, 0}), "and forgotten with the rest");
 
   // 4
   check(!device_motion{}.measures(), "no sensors before any are told of");
@@ -144,11 +133,9 @@ tilt_vec3 on_device(tilt_vec3 const &seen, int const rotation) {
   }
 }
 
-std::optional<ios::motion_sample> sample_of(tilt_vec3 const &hold, tilt_vec3 const &turn, int const rotation) {
+std::optional<ios::motion_sample> sample_of(tilt_vec3 const &hold, int const rotation) {
   device_motion motion;
   tilt_vec3 const held{on_device(hold, rotation)};
-  tilt_vec3 const turned{on_device(turn, rotation)};
-  motion.rotation(turned.x, turned.y, turned.z, 1);
   motion.gravity(held.x, held.y, held.z, 1);
   return motion.sample();
 }
@@ -159,8 +146,8 @@ ios::tilt_screen tilt_at(int const rotation) {
 
 tilt_angles angles_of(tilt_vec3 const &hold, tilt_vec3 const &reference, int const rotation) {
   auto const screen{tilt_at(rotation)};
-  auto const held{sample_of(hold, {}, rotation)};
-  auto const from{sample_of(reference, {}, rotation)};
+  auto const held{sample_of(hold, rotation)};
+  auto const from{sample_of(reference, rotation)};
   if(!held || !from) return {nan, nan};
   return tilt_deflection(ios::screen_gravity(held->gravity, screen.quarters), screen.orientation, ios::screen_gravity(from->gravity, screen.quarters));
 }
@@ -173,7 +160,7 @@ tilt_vec3 hold_of(double const clockwise, double const back) {
 }
 
 void check_every_way_up() {
-  // 5 and 6: one hold, one swing, on a screen each way up and each way mounted
+  // 5: one hold on a screen each way up and each way mounted
   std::normal_distribution<double> spread;
   std::array<double, 8> const odd{0.0, -0.0, least, -least, 1e-300, 1e300, 9.81, -9.81};
   auto any{[&]{return tilt_vec3{spread(random) * 6, spread(random) * 6, spread(random) * 6};}};
@@ -183,15 +170,12 @@ void check_every_way_up() {
     tilt_vec3 reference{count % 8 == 3 ? strange() : any()};
     if(count % 4 == 0) reference = hold;
     if(count % 4 == 1) reference = {hold.x + spread(random) * 1e-14, hold.y, hold.z + spread(random) * 1e-14};
-    tilt_vec3 const turn{count % 4 == 3 ? strange() : any()};
-    auto const iphone{sample_of(hold, turn, 1)};
+    auto const iphone{sample_of(hold, 1)};
     auto const angles{angles_of(hold, reference, 1)};
-    double const swing{iphone ? tilt_swing_rate(iphone->gravity, iphone->rotation) : 0};
     for(int const rotation : {0, 2, 3}) {
-      auto const sample{sample_of(hold, turn, rotation)};
+      auto const sample{sample_of(hold, rotation)};
       check(sample.has_value() == iphone.has_value(), "a hold is a sample each way up or none");
       check(same(angles_of(hold, reference, rotation), angles), std::format("a hold tilts alike at rotation {}", rotation));
-      if(sample) check(same(tilt_swing_rate(sample->gravity, sample->rotation), swing), std::format("a swing is measured alike at rotation {}", rotation));
     }
   }
 
@@ -203,95 +187,6 @@ void check_every_way_up() {
       check(angles_of(hold_of(-20, back), hold_of(0, back), rotation).roll < 0, "and anticlockwise left");
       check(near(angles_of(hold_of(0, back + 20), hold_of(0, back), rotation).pitch, -20 * degree) &&
             near(angles_of(hold_of(0, back - 20), hold_of(0, back), rotation).pitch, 20 * degree), "the top towards the player is positive, as far as it is tilted");
-    }
-    // A swing is positive clockwise from above, and the right-hand rule's turns are anticlockwise.
-    auto const over_table{sample_of(hold_of(0, 90), {0, 0, -1}, rotation)};
-    auto const over_face{sample_of(hold_of(0, -90), {0, 0, 1}, rotation)};
-    auto const upright{sample_of(hold_of(0, 0), {0, -1, 0}, rotation)};
-    for(auto const &swung : {over_table, over_face, upright}) {
-      check(swung && near(tilt_swing_rate(swung->gravity, swung->rotation), 1 / degree), std::format("clockwise from above is positive, flat, over the face and upright at rotation {}", rotation));
-    }
-  }
-}
-
-// How a hand tilts or turns the device: the screen turned clockwise like a wheel, its right side pushed away, or the player
-// turning round to the right with it.
-enum class hand {wheel, push, round};
-
-// The push up and the rotation of a device leant back from upright and moved so by an angle, at so much a second, in degrees,
-// as the player sees them.
-std::pair<tilt_vec3, tilt_vec3> moved(hand const how, double const back, double const angle, double const speed) {
-  double const degree{std::numbers::pi / 180};
-  double const rate{speed * degree};
-  auto const start{hold_of(0, back)};
-  switch(how) {
-  case hand::wheel:
-    return {hold_of(angle, back), {0, 0, -rate}};
-  case hand::push:
-    return {{-start.z * std::sin(angle * degree), start.y, start.z * std::cos(angle * degree)}, {0, rate, 0}};
-  default:
-    return {start, {-start.x / 9.81 * rate, -start.y / 9.81 * rate, -start.z / 9.81 * rate}};
-  }
-}
-
-// How fast the tilt turns the pilot on foot, in degrees a second, positive right, once a hand has moved the device by an
-// angle in half a second and then held it for one, or the fastest of a turn round: as the app reads it at each of so many
-// frames a second, from sensors that each measure so many times a second, at moments of their own.
-double turned_by(hand const how, double const back, double const angle, int const rotation, double const per_second, int const frames = 60) {
-  double constexpr began{0.5};
-  double constexpr over{0.5};
-  device_motion motion;
-  ios::tilt_centre centre;
-  auto const screen{tilt_at(rotation)};
-  auto const at_moment{[&](double const at) {
-    double const share{std::clamp((at - began) / over, 0.0, 1.0)};
-    double const speed{share > 0 && share < 1 ? angle * std::numbers::pi / over / 2 * std::sin(std::numbers::pi * share) : 0};
-    return moved(how, back, angle * (1 - std::cos(std::numbers::pi * share)) / 2, speed);
-  }};
-  centre.shown({.started{true}, .flying{true}}, 0);
-  double turn{0};
-  double fastest{0};
-  int holds{0};
-  int turns{0};
-  for(int frame{0}; frame < 2 * frames; ++frame) {
-    double const now{static_cast<double>(frame) / frames};
-    for(; holds / per_second <= now; ++holds) {
-      auto const up{on_device(at_moment(holds / per_second).first, rotation)};
-      motion.gravity(up.x, up.y, up.z, holds / per_second + 5);
-    }
-    for(; (turns + 0.4) / per_second <= now; ++turns) {
-      auto const spin{on_device(at_moment((turns + 0.4) / per_second).second, rotation)};
-      motion.rotation(spin.x, spin.y, spin.z, (turns + 0.4) / per_second + 5);
-    }
-    auto const reading{centre.read(motion.sample(), screen, 1, now)};
-    centre.shown({.flying{true}}, now);
-    if(!reading || !reading->measured) continue;
-    turn = tilt_walk_turn(reading->walk.tilt, reading->sensitivity);
-    if(std::abs(turn) > std::abs(fastest)) fastest = turn;
-  }
-  return how == hand::round ? fastest : turn;
-}
-
-void check_walking() {
-  // On foot, by the shared tilt from Android's sensors: the lean alone is too little for a push nearly upright or a wheel
-  // nearly flat, so these need the gyroscope's swing the right way round.
-  for(int rotation{0}; rotation < 4; ++rotation) {
-    for(double const back : {8.0, 24.0, 45.0, 60.0, 75.0}) {
-      for(auto const how : {hand::wheel, hand::push}) {
-        double const usual{turned_by(how, back, 25, rotation, 60)};
-        auto const which{std::format("{} {} degrees back at rotation {}", how == hand::wheel ? "a wheel's turn" : "a push", back, rotation)};
-        check(usual > 20, std::format("{} to the right turns the pilot right, not at {:.1f}", which, usual));
-        check(near(turned_by(how, back, -25, rotation, 60), -usual), which + " to the left turns the pilot left as fast");
-        for(double const per_second : {50.0, 100.0, 200.0}) {
-          double const other{turned_by(how, back, 25, rotation, per_second)};
-          check(std::abs(other - usual) < 5, std::format("{} turns at {:.1f} by {} samples a second, and at {:.1f} by 60", which, other, per_second, usual));
-        }
-        for(int const frames : {90, 100}) {
-          double const other{turned_by(how, back, 25, rotation, 100, frames)};
-          check(std::abs(other - usual) < 5, std::format("{} turns at {:.1f} at {} frames a second, and at {:.1f} at 60", which, other, frames, usual));
-        }
-      }
-      check(turned_by(hand::round, back, 90, rotation, 60) == 0, std::format("turning round {} degrees back at rotation {} turns nobody", back, rotation));
     }
   }
 }
@@ -589,7 +484,6 @@ void check_exclusions() {
 int main() {
   check_readings();
   check_every_way_up();
-  check_walking();
   check_rates();
   check_order();
   check_pace();

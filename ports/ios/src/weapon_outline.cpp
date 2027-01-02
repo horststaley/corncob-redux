@@ -49,6 +49,10 @@ std::vector<outline_step> weapon_outline(weapon_drawing const drawing) {
     }
     return steps;
   }
+  case weapon_drawing::fast:
+    // Two arrowheads to the right, as on a player's fast forward.
+    return {{move, {{-0.22, -0.18}}}, {line, {{0.01, 0}}}, {line, {{-0.22, 0.18}}}, {line, {{-0.22, -0.18}}}, {move, {{0.01, -0.18}}}, {line, {{0.24, 0}}}, {line, {{0.01, 0.18}}},
+            {line, {{0.01, -0.18}}}};
   }
   return {};
 }
