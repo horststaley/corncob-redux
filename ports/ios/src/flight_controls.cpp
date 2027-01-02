@@ -29,10 +29,10 @@ bool roomy_in(menu_place const &area) {
   return area.height >= 600.0;
 }
 
-// How large FAST is, as large in flight as on foot but where the gauges or the screen leave little height: on a phone by its
-// width, which the pop-out beside it needs too.
-double fast_size(menu_place const &area, bool const roomy, bool const low) {
-  return roomy ? 96.0 : low ? 60.0 : std::clamp(area.width / 10, 66.0, 80.0);
+// How large FAST is, in flight and on foot, but where the weapons by it have to be smaller: on a phone by its width, which the
+// pop-out beside it needs too, and less on the lowest, as with Display Zoom.
+double fast_size(menu_place const &area, bool const roomy) {
+  return roomy ? 96.0 : area.height < 340.0 ? 60.0 : std::clamp(area.width / 10, 66.0, 80.0);
 }
 
 // The row along the top, from a place across to another: three at its left, one by the middle and two at its right.
@@ -47,7 +47,8 @@ std::array<menu_place, 6> lay_out_row(double const left, double const right, dou
 
 // Round buttons at the right thumb: a large one in the corner, and by it smaller ones to its left, between and above, with
 // so many more above that. FAST is round too, up and to the left of the first two of those and as far from the one as from the
-// other: a thumb gets there from the large one without passing over the rest.
+// other: a thumb gets there from the large one without passing over the rest. Where the gauges are below it and not below those,
+// it alone is higher, and then further to the right, by the one between.
 struct thumb_buttons {
   menu_place corner;
   menu_place beside;
@@ -63,6 +64,7 @@ thumb_buttons lay_out_thumb(double const right, double const highest, double lar
   double slant{0.0};
   double fast_left{0.0};
   double fast_up{0.0};
+  double fast_raised{0.0};
   double centre_x{0.0};
   double centre_y{0.0};
   auto settle{[&]{
@@ -75,7 +77,9 @@ thumb_buttons lay_out_thumb(double const right, double const highest, double lar
     fast_up = slant / 2 + beyond * (out - slant) / apart;
     centre_x = right - margin - large / 2;
     centre_y = std::min({floor_of(centre_x - large / 2, large) - large / 2, floor_of(centre_x - out - small / 2, small) - small / 2,
-                         floor_of(centre_x - slant - small / 2, small) - small / 2 + slant, floor_of(centre_x - fast_left - fast / 2, fast) - fast / 2 + fast_up});
+                         floor_of(centre_x - slant - small / 2, small) - small / 2 + slant});
+    fast_raised = centre_y - std::min(centre_y - fast_up, floor_of(centre_x - fast_left - fast / 2, fast) - fast / 2);
+    if(fast_raised > fast_up) fast_left = slant + std::sqrt(std::max(std::pow((fast + small) / 2 + fast_gap, 2) - std::pow(fast_raised - slant, 2), 0.0));
   }};
   settle();
   while(centre_y - out - small / 2 - more * (small + gap) < highest && large > 60.0) {
@@ -86,7 +90,7 @@ thumb_buttons lay_out_thumb(double const right, double const highest, double lar
   }
   auto round{[](double const x, double const y, double const size){return menu_place{x - size / 2, y - size / 2, size, size};}};
   return {round(centre_x, centre_y, large), round(centre_x - out, centre_y, small), round(centre_x - slant, centre_y - slant, small), round(centre_x, centre_y - out, small),
-          round(centre_x, centre_y - out - small - gap, small), round(centre_x - fast_left, centre_y - fast_up, fast)};
+          round(centre_x, centre_y - out - small - gap, small), round(centre_x - fast_left, centre_y - fast_raised, fast)};
 }
 
 } // anonymous namespace
@@ -464,7 +468,7 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
 
   // The guns in the corner, and round them the missile to the left, the bomb above and the cannon between, all raised until
   // none is over the gauges, and smaller where those leave too little height for them under the row, as with Display Zoom.
-  auto const weapons{lay_out_thumb(right, below_row, roomy ? 132.0 : beside ? 84.0 : 92.0, roomy ? 80.0 : beside ? 52.0 : 58.0, fast_size(area, roomy, beside), 0, floor_of)};
+  auto const weapons{lay_out_thumb(right, below_row, roomy ? 132.0 : beside ? 84.0 : 92.0, roomy ? 80.0 : beside ? 52.0 : 58.0, fast_size(area, roomy), 0, floor_of)};
   places.guns = weapons.corner;
   places.missile = weapons.beside;
   places.cannon = weapons.slanting;
@@ -499,7 +503,7 @@ walk_layout lay_out_walk(menu_place const &area) {
 
   // The pistol where the guns are in flight, and by it jumping, dropping through a platform and planting the charge, with what
   // sets that off above, no neighbour of the pistol's.
-  auto const acts{lay_out_thumb(right, below_row, roomy ? 132.0 : low ? 84.0 : 92.0, roomy ? 80.0 : low ? 52.0 : 58.0, fast_size(area, roomy, low), 1, [&](double, double){return foot;})};
+  auto const acts{lay_out_thumb(right, below_row, roomy ? 132.0 : low ? 84.0 : 92.0, roomy ? 80.0 : low ? 52.0 : 58.0, fast_size(area, roomy), 1, [&](double, double){return foot;})};
   places.fire = acts.corner;
   places.jump = acts.beside;
   places.drop = acts.slanting;

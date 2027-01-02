@@ -363,8 +363,8 @@ sent either.
   `key`, `drag`, `key+drag`, or `none`, as where a finger only looked up or down,
   but for the part of a second in which a walk ends. Builds before GEN-321 turned
   the pilot by the tilt too, and recorded that as `walk` lines of another source,
-  `turn` lines, and the centre's `stepped_out` and `middle`, which the reader
-  below still sums up; on foot, once a second, the way the pilot faces, in
+  `turn` lines, and the centre's `stepped_out`, which the reader below still sums
+  up, and `middle`; on foot, once a second, the way the pilot faces, in
   degrees by the compass; the tilt's sensitivity; controllers connecting and
   disconnecting, by their kind;
 - the aircraft once a second: airspeed in mph and altitude in feet, as the

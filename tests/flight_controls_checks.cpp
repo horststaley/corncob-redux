@@ -521,17 +521,25 @@ void check_fast(screen const &each, std::string const &on, ios::menu_place const
     // Each has 8 points of slack, so that neither's is the other's.
     check(gap >= 15.99, std::format("FAST is {:.1f} points from {}{}", gap, name, on));
   }
-  check(nearest < 16.01, std::format("FAST is {:.1f} points from the nearest button{}", nearest, on));
+  // But on an iPad whose gauges raise it alone, over the cannon.
+  check(nearest < (roomy && !told ? 32 : 16.01), std::format("FAST is {:.1f} points from the nearest button{}", nearest, on));
   // Large: more than any other but the one in the corner, and than any button of the row along the top is high.
   check(fast.width == fast.height && fast.width > round[1].second.width && fast.width < corner.width, std::format("FAST is {:.0f} points{}", fast.width, on));
   check(fast.width >= (roomy ? 96 : each.down > 360 ? 60 : each.down > 320 ? 58 : 50), std::format("FAST is only {:.0f} points{}", fast.width, on));
   // Within a thumb's reach: from where it rests, on the large button, and from the edge that the hand holds.
   double const from_corner{gap_between(fast, corner, true) + (fast.width + corner.width) / 2};
   double const from_edge{each.left + each.width - fast.left - fast.width / 2};
-  check(from_corner <= (roomy ? 205 : 165) && from_edge <= (roomy ? 260 : 205), std::format("FAST is {:.0f} points from {} and {:.0f} from the edge{}", from_corner, corner_name, from_edge, on));
+  check(from_corner <= (roomy ? 220 : 165) && from_edge <= (roomy ? 260 : 205), std::format("FAST is {:.0f} points from {} and {:.0f} from the edge{}", from_corner, corner_name, from_edge, on));
   // Right of the middle, so that the other hand has the throttle, the rudder or the stick to itself.
   check(fast.left > each.left + each.width / 2, "FAST is the left thumb's too" + on);
   if(told) std::cout << std::format("{}: FAST is {:.0f} points across, {}; its middle {:.0f} from {}'s and {:.0f} from the edge\n", on.substr(1), fast.width, gaps, from_corner, corner_name, from_edge);
+}
+
+// What is below a place in flight: the gauges, or else the screen's foot.
+double floor_below(screen const &each, ios::menu_place const &place, bool const panel) {
+  auto const gauges{gauges_on(each)};
+  bool const over{panel && place.left < gauges.left + gauges.width && gauges.left < place.left + place.width};
+  return over ? gauges.top : each.top + each.height;
 }
 
 void check_layouts() {
@@ -574,6 +582,10 @@ void check_layouts() {
       check(top >= places.throttle.top && foot <= places.throttle.top + places.throttle.height, "the throttle's knob leaves its track" + on);
       check(places.rudder.width >= 120, std::format("the rudder is {:.0f} points across{}", places.rudder.width, on));
       check_fast(each, on, places.fast, std::span{shown}.first(4), &each - all.data() < std::ssize(screens));
+      // The weapons are as low as the gauges below them let them be: FAST raises none.
+      double least{std::numeric_limits<double>::infinity()};
+      for(auto const &[name, place] : std::span{shown}.first(3)) least = std::min(least, floor_below(each, place, panel) - place.top - place.height);
+      check(std::abs(least - 8) < 1e-9, std::format("the weapons are {:.1f} points above what is below them{}", least, on));
       for(std::size_t index{0}; index < 7; ++index) {
         check(gap_between(places.between, shown[index].second, false) >= 4, std::format("the pop-out's place is over {}{}", shown[index].first, on));
       }
@@ -633,9 +645,13 @@ void check_walk_layouts() {
       check(gap_between(places.hint, place, false) >= 0, std::format("the hint is over {}{}", name, on));
     }
     check_fast(each, on, places.fast, std::span{shown}.first(5), &each - all.data() < std::ssize(screens));
-    // By FIRE as it is by the guns in flight, wherever the two are as large.
+    // As large in flight, but for a little where the weapons are smaller too; and by FIRE as it is by the guns, wherever those two
+    // are as large and the gauges raise all of the weapons or none, and not FAST alone.
     auto const flying{ios::lay_out_flight(area, gauges_on(each))};
-    if(flying.guns.width == places.fire.width) {
+    check(std::abs(flying.fast.width - places.fast.width) <= 8, std::format("FAST is {:.0f} points in flight and {:.0f}{}", flying.fast.width, places.fast.width, on));
+    ios::menu_place const usual{places.fast.left + flying.guns.left - places.fire.left, 0, places.fast.width, places.fast.height};
+    bool const alone{floor_below(each, usual, true) < floor_below(each, flying.missile, true)};
+    if(flying.guns.width == places.fire.width && !alone) {
       check(std::abs((flying.fast.left - flying.guns.left) - (places.fast.left - places.fire.left)) < 1e-9 && std::abs((flying.fast.top - flying.guns.top) - (places.fast.top - places.fire.top)) < 1e-9,
             "FAST is elsewhere by FIRE than by the guns" + on);
     }

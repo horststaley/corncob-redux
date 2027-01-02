@@ -902,7 +902,7 @@ void touch_game::state::observe(double const now, hands const &held) {
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
     log.line("stick", "source={} x={} y={} steadied={:d}", options.made_up_tilt() ? "made_up" : "tilt", steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
-  } else {
+  } else if(!on_foot()) {
     log.line("stick", "source=none");
   }
   if(flown) {

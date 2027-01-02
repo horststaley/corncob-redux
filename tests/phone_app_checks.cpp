@@ -730,6 +730,8 @@ void check_on_foot(std::filesystem::path const &within) {
     // The tilt, as it swings from side to side and back and forth, turns nobody and looks nowhere.
     double const facing{heading()};
     check(heading() == facing && !run.session_text().contains(" walk source="), "the tilt turns the pilot, or is said to" + with);
+    auto const so_far{run.session_text()};
+    check(!so_far.substr(so_far.rfind(" to=walking")).contains(" stick "), "seconds on foot are told of as flown with a stick, or none" + with);
     // Across a quarter of the screen: 67.5 degrees.
     run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
     run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
