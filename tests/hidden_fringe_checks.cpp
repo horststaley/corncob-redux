@@ -352,8 +352,8 @@ void rounding_checks(chance &random) {
 }
 
 void short_edge_checks() {
-  /// An outline with an edge too short to have a length covers nothing, while one that only repeats a corner, as clipping
-  /// leaves some, covers what it does without it
+  /// An outline with an edge so short that its length comes out as 0, or not far from it, covers nothing, while one that
+  /// only repeats a corner, as clipping leaves some, covers what it does without it
   perspective_view const view{.bounds{0, 0, 16, 1}, .focal_x{75}, .focal_y{75}, .centre_x{8}, .centre_y{0.5}, .rear{false}, .pixel_scale{1.0}};
   std::array<std::array<float, 3>, 3> const planes{{{1, 0, 0}, {1, 0, 0}, {1, 0, 0}}};
   graphics::projected_point const tip{0, 0.5, 1};
@@ -366,7 +366,7 @@ void short_edge_checks() {
   for(float const anchor : {0.0f, 1.0f}) {
     require(covers(tip, anchor) == std::pair{false, true}, "a repeated corner changed what an outline covers");
     for(double const length : {1e-200, 1e-170, 1e-162, 1e-155, 5e-324}) {
-      require(covers({length, 0.5, 1}, anchor) == std::pair{false, false}, "an outline with an edge too short to measure covers a tile");
+      require(covers({length, 0.5, 1}, anchor) == std::pair{false, false}, "an outline with a vanishingly short edge covers a tile");
     }
   }
 }

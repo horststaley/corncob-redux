@@ -15,7 +15,8 @@ double constexpr behind{1.0 + maximum_order * order_step + 1e-4};
 // The rounding of a plane's depth, worked out in single precision from the view's centre in single precision, for each
 // unit of its terms.
 double constexpr plane_rounding{1e-6};
-// An edge whose length squared is less than this, 1e-150 of a pixel long, is too short for its length to be worked out.
+// The least an edge's length squared may be, for an edge 1e-150 of a pixel long. From about 1e-162 down the square rounds to
+// 0, and the length with it; this keeps well clear of that.
 double constexpr least_squared{1e-300};
 } // anonymous namespace
 
@@ -57,7 +58,8 @@ void covered_tiles::cover(graphics::perspective_view const &view, std::span<grap
     winding = area > 0 ? 1.0 : -1.0;
   }
   if(winding == 0) return;
-  // An edge too short to have a length would be given no margin; one from a corner to the same place needs none.
+  // An edge whose length came out as 0 would be given no margin, so an outline with one anywhere near as short covers
+  // nothing. One from a corner to the same place needs no margin.
   for(std::size_t i{0}; i != count; ++i) {
     auto const &p{corners[i]};
     auto const &q{corners[(i + 1) % count]};
