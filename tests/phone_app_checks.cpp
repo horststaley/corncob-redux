@@ -1006,6 +1006,41 @@ void check_held_anyhow(std::filesystem::path const &within) {
   check(std::abs(left_at) < 0.1, std::format("out of an aircraft flown nose up, the view is {:.2f} up", left_at));
 }
 
+void check_boarded_by_remote(std::filesystem::path const &within) {
+  /// An aircraft flown by REMOTE to the pilot, who climbs in as it passes: the tilt flies on from the centre that REMOTE took, and
+  /// the stick stays where the hand has it
+  running run{within, "boarded-by-remote", parked};
+  auto steps{[&](double const back, int const count){
+    for(int each{0}; each < count; ++each) {
+      run.phone.held = held_at(0, back, run.phone.now);
+      run.step();
+    }
+  }};
+  steps(40, 60);
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  steps(40, 60);
+  check(run.walking(), "EJECT doesn't step out");
+  run.app->key(keys::letter('W'), key_action::press, 0, 0, false);
+  steps(40, 60 * 20);
+  run.app->key(keys::letter('W'), key_action::release, 0, 0, false);
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::remote});
+  steps(60, 30);
+  // Along the runway, on which the pilot stands now.
+  run.app->key(keys::equal, key_action::press, 0, 0, false);
+  std::string_view constexpr climbed_in{"name=player from=walking to=flying"};
+  for(int second{0}; second != 20 && !run.session_text().contains(climbed_in); ++second) steps(50, 60);
+  steps(50, 60);
+  auto const text{run.session_text()};
+  auto const at{text.find(climbed_in)};
+  check(at != std::string::npos, "the aircraft doesn't pick the pilot up");
+  if(at == std::string::npos) return;
+  auto const before{last_field(text.substr(0, at), "stick", "y")};
+  check(run.count("cause=boarded") == 1, "the tilt isn't centred just once, as REMOTE begins");
+  check(before != "0" && last_field(text, "stick", "y") == before, std::format("the stick goes from {} to {} as the pilot climbs in", before, last_field(text, "stick", "y")));
+}
+
 void check_missed_reading(std::filesystem::path const &within) {
   /// Out of an aircraft that the tilt flew nose up, in a frame that has no reading of it: the view is soon level all the same;
   /// but not with tilt off
@@ -1991,6 +2026,7 @@ int main(int const argc, char *const argv[]) {
     check_level(within);
     check_held_anyhow(within);
     check_missed_reading(within);
+    check_boarded_by_remote(within);
     check_stepping_out(within);
     check_hint_words(within);
     check_dropped_frames(within);

@@ -35,6 +35,14 @@ double fast_size(menu_place const &area) {
   return roomy_in(area) && area.width >= 600.0 ? 96.0 : area.height < 340.0 ? 60.0 : std::clamp(area.width / 10, 66.0, 80.0);
 }
 
+// Where MORE's pop-out opens: from a place across, under the row, down to a foot, and as far right as FAST. In a narrow window
+// that leaves it next to no width, and above FAST it has more, as far as the button beside the large one.
+menu_place place_between(double const left, double const top, double const foot, menu_place const &fast, menu_place const &beside) {
+  menu_place const by_fast{left, top, std::max(fast.left - gap - left, 0.0), std::max(foot - top, 0.0)};
+  menu_place const above{left, top, std::max(beside.left - gap - left, 0.0), std::max(std::min(fast.top - gap, foot) - top, 0.0)};
+  return by_fast.width < 2 * 44.0 + gap && std::min(above.width, above.height) > by_fast.width ? above : by_fast;
+}
+
 // The row along the top, from a place across to another: three at its left, one by the middle and two at its right.
 std::array<menu_place, 6> lay_out_row(double const left, double const right, double const top) {
   double const width{right - left};
@@ -435,7 +443,7 @@ button_grid lay_out_grid(menu_place const &place, std::size_t const count, doubl
   button_grid grid{.left{0}, .top{0}, .cell{cell}, .gap{gap}, .across{across}, .down{down}};
   auto const whole{grid.whole()};
   grid.left = place.left + (width - whole.width) / 2;
-  if(about) grid.left = std::max(std::min(*about - whole.width / 2, place.left + width - whole.width), place.left);
+  if(about) grid.left = std::max(std::min(*about - whole.width / 2, place.left + place.width - whole.width), place.left);
   grid.top = place.top + (height - whole.height) / 2;
   return grid;
 }
@@ -485,7 +493,7 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
 
   // The pop-out clear of them all, so that everything can still be worked while it is open.
   double const between_left{track_left + track + gap};
-  places.between = {between_left, below_row, std::max(places.fast.left - gap - between_left, 0.0), std::max(places.rudder.top - gap - below_row, 0.0)};
+  places.between = place_between(between_left, below_row, places.rudder.top - gap, places.fast, places.missile);
   places.middle = (between_left + places.missile.left - gap) / 2;
   places.cell = roomy ? 76.0 : beside ? 44.0 : 56.0;
   return places;
@@ -521,7 +529,7 @@ walk_layout lay_out_walk(menu_place const &area) {
   places.stick_reach = {area.left, reach_top, std::max(reach_across, 0.0), std::max(foot - reach_top, 0.0)};
 
   double const between_left{places.stick.left + ring + gap};
-  places.between = {between_left, below_row, std::max(places.fast.left - gap - between_left, 0.0), std::max(foot - below_row, 0.0)};
+  places.between = place_between(between_left, below_row, foot, places.fast, places.jump);
   places.middle = (between_left + places.jump.left - gap) / 2;
   places.cell = roomy ? 76.0 : low ? 44.0 : 56.0;
   double const hint_width{std::min(roomy ? 380.0 : 300.0, std::max(area.width - 2 * margin, 0.0))};

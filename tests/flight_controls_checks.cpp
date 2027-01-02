@@ -667,7 +667,17 @@ void check_walk_layouts() {
 
 void check_windows() {
   /// In a narrow window of a tablet, where the controls may be over one another, FAST is on the screen, clear of the weapons and
-  /// of the actions, and as large in flight as on foot
+  /// of the actions, and as large in flight as on foot; and MORE's pop-out is clear of it too, but in the narrowest
+  auto clear_of{[](ios::menu_place const &place, double const cell, double const middle, std::size_t const count, ios::menu_place const &fast){
+    auto const grid{ios::lay_out_grid(place, count, cell, 8, middle)};
+    double const x{fast.left + fast.width / 2};
+    double const y{fast.top + fast.height / 2};
+    for(std::size_t index{0}; index < count; ++index) {
+      auto const at{grid.place(index)};
+      if(std::hypot(x - std::clamp(x, at.left, at.left + at.width), y - std::clamp(y, at.top, at.top + at.height)) < fast.width / 2 + 7.99) return false;
+    }
+    return true;
+  }};
   for(double across{280}; across < 1000; across += 20) {
     for(double down{360}; down <= 1100; down += 20) {
       ios::menu_place const area{0, 24, across, down};
@@ -682,6 +692,10 @@ void check_windows() {
         }
         for(auto const &weapon : {flying.guns, flying.missile, flying.cannon, flying.bomb}) check(gap_between(flying.fast, weapon, true) >= 15.99, "FAST is near a weapon" + on);
         for(auto const &act : {walking.fire, walking.jump, walking.drop, walking.plant, walking.boom}) check(gap_between(walking.fast, act, true) >= 15.99, "FAST is near an action" + on);
+        if(across >= 340) {
+          check(clear_of(flying.between, flying.cell, flying.middle, 14, flying.fast), "the pop-out is over FAST" + on);
+          check(clear_of(walking.between, walking.cell, walking.middle, 9, walking.fast), "the pop-out on foot is over FAST" + on);
+        }
       }
     }
   }

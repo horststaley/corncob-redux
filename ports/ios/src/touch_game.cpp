@@ -1430,6 +1430,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const in_aircraft{s.game->player() == game::player_mode::in_aircraft};
   // Told of at once, even in a frame that a radio message ends: the flight must not go on from the centre before.
   bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
+  // But not of climbing into an aircraft out of one flown by remote control: the tilt flies on, and so does its centre, or the stick
+  // would jump.
   bool const boarded{s.afoot_before && (in_aircraft || s.game->remote_control())};
   s.player_before = s.game->player();
   s.afoot_before = s.on_foot();
