@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "vectorstorm/vector/vector2.h"
 #include "maths/continuous.h"
 #include "maths/fixed.h"
 
@@ -210,6 +211,14 @@ enum class saucer_posts : uint8_t {
   awake,
 };
 
+// Where a world's own saucers fly once awake, in hundredths of a world unit, as positions are.
+struct saucer_grounds {
+  vec2<int32_t> middle{0, 0};                                                  // What they circle.
+  vec2<int32_t> low{0, 0};                                                     // The edges past which they turn back, ...
+  vec2<int32_t> high{0, 0};
+  int32_t spacing{0};                                                          // ... and how near one another they steer apart.
+};
+
 struct theatre {
   bool expansion{false};
   static unsigned int constexpr columns{8};
@@ -242,11 +251,27 @@ struct theatre {
   // Always none for the original worlds. The N64 flies no other, so it is fixed there, and its program has no code for more.
 #ifdef N64
   static saucer_posts constexpr saucers{saucer_posts::none};
+  static saucer_grounds constexpr grounds{};
   static void set_saucers(saucer_posts) noexcept {}
+  static void set_saucers(saucer_posts, saucer_grounds const&) noexcept {}
 #else
   saucer_posts saucers{saucer_posts::none};
+  saucer_grounds grounds;                                                      // Used only by those awake.
   void set_saucers(saucer_posts const value) noexcept {saucers = value;}
+  void set_saucers(saucer_posts const value, saucer_grounds const &over) noexcept {
+    saucers = value;
+    grounds = over;
+  }
 #endif
+  // What flying saucers circle: the airfield, as the original's do, or the middle of their own grounds.
+  vec2<int32_t> saucers_circle() const noexcept {
+    return saucers == saucer_posts::awake ? grounds.middle : vec2<int32_t>{start.x, start.y};
+  }
+  // Whether a place is past the edges of the grounds that woken saucers keep to; never in a world whose saucers have none.
+  bool past_saucers(maths::world_position const &position) const noexcept {
+    return saucers == saucer_posts::awake && (position.x < grounds.low.x || position.x > grounds.high.x
+      || position.y < grounds.low.y || position.y > grounds.high.y);
+  }
 
   // The first slot from this one on that may hold an object; the number of slots when none does.
   unsigned int next_object(unsigned int index) const noexcept;

@@ -56,6 +56,15 @@ std::array<fork_world, 2> constexpr fork_worlds{
 };
 static_assert(fork_worlds.size() == fork_worlds_catalog.size());
 
+// The mall's, from tools/make_snowmall.py: round the tree in its plaza, as far as its outermost shops and car parks, but
+// for the north car park, where the runway is.
+saucer_grounds constexpr mall_grounds{
+  .middle{1'052'400, 960'000},
+  .low{607'600, 392'000},
+  .high{1'478'000, 1'492'800},
+  .spacing{150'000},
+};
+
 fork_world const *made_for_fork(theatre_definition const &definition) noexcept {
   auto const found{std::ranges::find(fork_worlds, definition.dos_name, &fork_world::dos_name)};
   return found == fork_worlds.end() ? nullptr : &*found;
@@ -176,7 +185,7 @@ theatre load_theatre(std::string_view const name) {
     }
     result.models = models;
     result.forcefields = fork->forcefields;
-    result.set_saucers(saucers_of(name));
+    if(auto const posts{saucers_of(name)}; posts != saucer_posts::none) result.set_saucers(posts, mall_grounds);
   }
   return result;
 }

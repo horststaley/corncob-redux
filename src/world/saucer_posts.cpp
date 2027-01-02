@@ -22,7 +22,7 @@ void settle_saucers(theatre &saved, theatre const &original) {
   }
   saved.empty_slots.clear();
   edition = original.tiles.front().storage_flags;
-  saved.set_saucers(original.saucers);
+  saved.set_saucers(original.saucers, original.grounds);
 }
 
 } // namespace corncob::world

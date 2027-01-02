@@ -73,6 +73,27 @@ actor_context const &nearest(std::span<actor_context const> const players, maths
   return players.size() > 1 && world::second_is_nearer(position, players[0].observer, players[1].observer) ? players[1] : players[0];
 }
 
+vec2<int32_t> apart_from_nearest(world::theatre const &theatre, world::placed_object const &saucer) noexcept {
+  /// The way to steer from the nearest other saucer within their grounds' spacing, shortened as the way to their middle is; none if there is none
+  vec2<int32_t> way{0, 0};
+  int64_t nearest{static_cast<int64_t>(theatre.grounds.spacing) * theatre.grounds.spacing};
+  for(unsigned int i{theatre.next_object(0)}; i != theatre.objects.size(); i = theatre.next_object(i + 1)) {
+    auto const &other{theatre.objects[i]};
+    if(&other == &saucer || other.type != world::object_type::objective_saucer || !other.has(world::object_flag::present)) continue;
+    vec2<int64_t> const gap{static_cast<int64_t>(saucer.position.x) - other.position.x, static_cast<int64_t>(saucer.position.y) - other.position.y};
+    if(std::max(std::abs(gap.x), std::abs(gap.y)) >= theatre.grounds.spacing) continue;
+    int64_t const distance{gap.x * gap.x + gap.y * gap.y};
+    if(distance >= nearest) continue;
+    nearest = distance;
+    way = {static_cast<int32_t>(gap.x), static_cast<int32_t>(gap.y)};
+  }
+  while(std::abs(way.x) > 10 || std::abs(way.y) > 10) {
+    way.x >>= 1;
+    way.y >>= 1;
+  }
+  return way;
+}
+
 } // anonymous namespace
 
 actors::actors(resources::geometry_bank const &geometry, world::theatre &theatre, combat &weapons) :
@@ -230,7 +251,7 @@ void actors::update_aaa(world::placed_object &object, actor_context const &conte
   shell.motion.dispersion = maths::word(parameters.shell_jitter);
 }
 void actors::update_saucer(world::placed_object &object, actor_context const &context, flight::time_step const step) {
-  /// Saucers cycle attack, retreat, sideways and coasting modes around the current airbase rather than chasing the pilot directly
+  /// Saucers cycle attack, retreat, sideways and coasting modes around the current airbase, or their own grounds, rather than chasing the pilot directly
   if(auto const target{relative_target(object.position, context.target, 4)}; target && object.has(world::object_flag::collision_callback)) {
     auto const distance{maths::square_root(target->distance)};
     if(distance <= effects.front().sound.saucer_distance) {
@@ -277,12 +298,20 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
   object.velocity.z = maths::word(object.velocity.z + timed(rise, step));
   int const damping{std::max(1, 20 * step.normal / step.elapsed)};
   object.velocity.z = maths::word(object.velocity.z - object.velocity.z / damping);
-  vec2<int32_t> direction{theatre.start.x - object.position.x, theatre.start.y - object.position.y};
+  vec2<int32_t> const centre{theatre.saucers_circle()};
+  vec2<int32_t> direction{centre.x - object.position.x, centre.y - object.position.y};
   unsigned int shifts{0};
   while((std::abs(static_cast<int64_t>(direction.x)) > 10 || std::abs(static_cast<int64_t>(direction.y)) > 10) && shifts != 31) {
     direction.x >>= 1;
     direction.y >>= 1;
     ++shifts;
+  }
+  if(theatre.saucers == world::saucer_posts::awake) {
+    // Those past their grounds' edges attack, whatever they were at, and so turn back. All keep clear of one another.
+    if(theatre.past_saucers(object.position)) object.flags = static_cast<uint16_t>((object.flags & ~6u) | 4u);
+    auto const apart{apart_from_nearest(theatre, object)};
+    object.velocity.x = maths::word(object.velocity.x + apart.x * 2);
+    object.velocity.y = maths::word(object.velocity.y + apart.y * 2);
   }
   uint16_t transition{3};
   switch(object.flags & 6u) {
@@ -320,6 +349,7 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
       }
     }
   } else if((random.next() >> 1) <= parameters.kla_threshold
+    && !theatre.past_saucers(context.target)                                   // Nobody off their grounds is shot at, such as one who takes off.
     && previous_counts[std::to_underlying(world::object_type::kla)] <= (parameters.weapon_bits & 255u)) {
     if(auto const index{weapons.spawn(world::object_type::kla, object.position)}) {
       auto &kla{theatre.objects[*index]};

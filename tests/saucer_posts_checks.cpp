@@ -1,4 +1,4 @@
-// The mall's mission: its saucers doze at their posts until one is hit, one shot down bursts in the air, a saved mall puts
+// The mall's mission: its saucers doze at their posts until one is hit, then fly over the mall alone, one shot down bursts in the air, a saved mall puts
 // those left back at their posts, and every other world keeps the original's saucers.
 #include <algorithm>
 #include <array>
@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <stdexcept>
@@ -18,6 +19,7 @@
 #include "game/actors.h"
 #include "game/campaign.h"
 #include "game/session.h"
+#include "game/timing.h"
 #include "maths/integer.h"
 #include "platform/storage.h"
 #include "resources/assets.h"
@@ -78,8 +80,46 @@ void setting_checks(resources::geometry_bank const &geometry) {
       auto const expected{definition.name == mall_name ? saucer_posts::asleep : saucer_posts::none};
       auto const loaded{world::load_theatre(definition.name)};
       require(loaded.saucers == expected && world::saucers_of(definition.name) == expected, "a world has another's saucers: " + std::string{definition.name});
-      require(game::session(geometry, loaded).snapshot().saucers == expected, "a flight's snapshot loses the setting: " + std::string{definition.name});
+      auto const flown{game::session(geometry, loaded).snapshot()};
+      require(flown.saucers == expected, "a flight's snapshot loses the setting: " + std::string{definition.name});
+      require(loaded.grounds.spacing == (expected == saucer_posts::none ? 0 : 150'000) && flown.grounds.middle == loaded.grounds.middle
+        && flown.grounds.low == loaded.grounds.low && flown.grounds.high == loaded.grounds.high && flown.grounds.spacing == loaded.grounds.spacing,
+        "a world, or a flight's snapshot, has another's grounds: " + std::string{definition.name});
     }
+  }
+}
+
+void grounds_checks() {
+  // Woken, they circle the tree, within the mall; asleep, or in any other world, the airfield, and nowhere is past any edge.
+  auto mall{world::load_theatre(mall_name)};
+  auto const &[middle, low, high, spacing]{mall.grounds};
+  auto const &scenery{*mall.scenery};
+  require(std::ranges::any_of(scenery.pieces, [&](auto const &piece){
+    return scenery.models[piece.model].name == "tree_tiers" && piece.position.x == middle.x && piece.position.y == middle.y;
+  }), "the saucers' middle isn't the tree");
+  require(low.x < middle.x && middle.x < high.x && low.y < middle.y && middle.y < high.y && spacing > 0, "the saucers' middle is past their edges");
+  int32_t constexpr far{std::numeric_limits<int32_t>::max()};
+  struct {
+    maths::world_position position;
+    bool past;
+  } const places[]{
+    {{middle.x, middle.y, 0}, false},
+    {{low.x, low.y, 0}, false},
+    {{high.x, high.y, far}, false},
+    {{low.x - 1, middle.y, 0}, true},
+    {{high.x + 1, middle.y, 0}, true},
+    {{middle.x, low.y - 1, 0}, true},
+    {{middle.x, high.y + 1, 0}, true},
+    {{-far - 1, -far - 1, 0}, true},
+    {{far, far, 0}, true},
+    {maths::world_position{mall.start}, true},
+  };
+  vec2<int32_t> const start{mall.start.x, mall.start.y};
+  for(auto const rule : {saucer_posts::none, saucer_posts::asleep, saucer_posts::awake}) {
+    mall.set_saucers(rule);
+    bool const awake{rule == saucer_posts::awake};
+    require(mall.saucers_circle() == (awake ? middle : start), "the saucers circle another place than their world's rule gives");
+    for(auto const &[position, past] : places) require(mall.past_saucers(position) == (past && awake), "a place is on the wrong side of the mall's edges");
   }
 }
 
@@ -202,7 +242,7 @@ void settling_checks() {
   // Whichever are left, wherever they flew and however hurt, as many take the first posts; settled again, nothing changes.
   for(unsigned int down{0}; down != 32; ++down) {
     auto flown{mall};
-    flown.set_saucers(saucer_posts::awake);
+    flown.set_saucers(saucer_posts::awake, {});
     for(unsigned int number{0}; number != 5; ++number) {
       auto &object{flown.objects[saucer_at(mall, number)]};
       object.position.x += 90'000;
@@ -217,6 +257,7 @@ void settling_checks() {
     auto const left{static_cast<size_t>(5 - std::popcount(down))};
     require(same(saucers(settled), {posts.begin(), posts.begin() + static_cast<std::ptrdiff_t>(left)}), "the saucers left aren't at the first posts, asleep and whole");
     require(same(rest(settled), others), "settling the saucers changes another object");
+    require(settled.grounds.middle == mall.grounds.middle && settled.grounds.spacing == mall.grounds.spacing, "settled saucers lose their grounds");
     require(settled.saucers == saucer_posts::asleep && settled.next_object(0) == 0, "settled saucers are awake, or lost");
     auto again{settled};
     world::settle_saucers(again, mall);
@@ -433,6 +474,72 @@ unsigned int count(game::session const &flight, object_type const type) {
   return static_cast<unsigned int>(std::ranges::count_if(flight.world().objects, [&](auto const &object){return object.type == type && object.has(world::object_flag::present);}));
 }
 
+void staying_checks(resources::geometry_bank const &geometry) {
+  // Awake, they fly over the mall for as long as the flight lasts: apart, over the roofs, without a jump, and back once past
+  // its edges, which their sway from side to side takes them over by 500 or so.
+  for(uint32_t const seed : {7'919u, 15'838u, 23'757u, 31'676u}) {
+    auto awake{world::load_theatre(mall_name)};
+    auto const grounds{awake.grounds};
+    awake.set_saucers(saucer_posts::awake);
+    game::session flight{geometry, awake};
+    start_mission(flight, seed);
+    auto last{saucers(flight.world())};
+    unsigned int past{0};
+    unsigned int steps{0};
+    for(double time{0}; time < 300; time += frame) {
+      flight.advance_time(pilot::fly(flight, false), frame);
+      auto const now{saucers(flight.world())};
+      require(now.size() == 5, "a saucer goes down though nobody shoots at it");
+      for(unsigned int number{0}; number != 5; ++number) {
+        auto const &at{now[number].position};
+        auto const &from{last[number]};
+        double const speed{std::max(std::hypot(now[number].velocity.x, now[number].velocity.y), std::hypot(from.velocity.x, from.velocity.y))};
+        require(std::hypot(at.x - from.position.x, at.y - from.position.y) < speed * frame / game::timing::seconds_per_step + 10, "a saucer jumps");
+        require(std::hypot(now[number].velocity.x - from.velocity.x, now[number].velocity.y - from.velocity.y) < 200, "a saucer turns in a jerk");
+        require(at.z >= 45'000, "a saucer comes down among the roofs");
+        if(time < 60) continue;                                                // To reach the mall, and one another's distance, from their posts.
+        ++steps;
+        if(flight.world().past_saucers(at)) ++past;
+        require(at.x > grounds.low.x - 80'000 && at.x < grounds.high.x + 80'000 && at.y > grounds.low.y - 80'000 && at.y < grounds.high.y + 80'000,
+                "a saucer leaves the mall");
+        for(unsigned int other{0}; other != number; ++other) {
+          require(std::hypot(at.x - now[other].position.x, at.y - now[other].position.y) > 20'000, "two saucers bunch up");
+        }
+      }
+      last = now;
+    }
+    require(past * 20 < steps, "the saucers spend their time past the mall's edges");
+  }
+}
+
+void leaving_checks(resources::geometry_bank const &geometry) {
+  // With the saucers awake, whoever waits on the runway and takes off from it isn't shot at, and over the mall is.
+  for(uint32_t const seed : {7'919u, 15'838u, 23'757u}) {
+    auto awake{world::load_theatre(mall_name)};
+    awake.set_saucers(saucer_posts::awake);
+    game::session flight{geometry, awake};
+    flight.random_stream() = maths::random_source{seed};
+    while(flight.player() == game::player_mode::on_foot) flight.advance_time({}, frame);
+    bool airborne{false};
+    bool shot_at{false};
+    for(double time{0}; time < 240 && !shot_at; time += frame) {
+      game::input_state input{};
+      if(airborne) {
+        input = pilot::fly(flight, false);
+      } else if(time > 60) {
+        input.throttle_up = true;
+        input.stick.pitch = flight.craft().velocity.x > 2'200 ? int16_t{150} : int16_t{0};
+        airborne = flight.craft().position.z > 25'000;
+      }
+      bool const outside{flight.world().past_saucers(flight.craft().position)};
+      flight.advance_time(input, frame);
+      shot_at = count(flight, object_type::kla) != 0;
+      require(!shot_at || !outside, "the saucers shoot at someone off the mall");
+    }
+    require(airborne && shot_at, "the saucers leave someone over the mall alone");
+  }
+}
+
 void winning_checks(resources::geometry_bank const &geometry) {
   // The mission is won by the player's own controls, and the saucers, awake, fly over the mall and never into it.
   auto const solid{resources::solid_boxes(*world::load_theatre(mall_name).scenery)};
@@ -587,6 +694,7 @@ int main(int const argc, char const *const argv[]) try {
   resources::geometry_bank const geometry{resources::engine_data_asset()};
   if(part != "flights") {
     setting_checks(geometry);
+    grounds_checks();
     waking_checks(geometry);
     bursting_checks(geometry);
     settling_checks();
@@ -594,6 +702,8 @@ int main(int const argc, char const *const argv[]) try {
   }
   if(part != "rules") {
     peace_checks(geometry);
+    staying_checks(geometry);
+    leaving_checks(geometry);
     winning_checks(geometry);
     lasting_checks(geometry);
     telling_checks(geometry);
