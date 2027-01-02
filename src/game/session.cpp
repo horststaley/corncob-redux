@@ -1767,7 +1767,7 @@ world::theatre session::snapshot() const {
   result.scenery = theatre.scenery;
   result.models = theatre.models;
   result.forcefields = theatre.forcefields;
-  result.set_saucers(theatre.saucers);
+  result.set_saucers(theatre.saucers, theatre.grounds);
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};

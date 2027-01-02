@@ -28,9 +28,17 @@ foot just as well.
 **The mall can still be explored in peace.** The saucers doze at their posts, 450
 up, over every roof, and leave you alone until you hit one. The first hit on any
 of them, a stray shot or a collision included, wakes all that are left. The game's
-radio box says so. Then they fly as the original's saucers do, circling the runway,
-and send homing KLAs. They are of the original's strength 1, where 0 is the weakest
-and 7 the strongest.
+radio box says so. Then they fly over the mall, and send homing KLAs. They are of
+the original's strength 1, where 0 is the weakest and 7 the strongest.
+
+**Awake, they stay over the mall.** The original's circle the runway, and may fly
+any distance from it. The mall's fly the same way, but round the tree in the plaza,
+about 1,450 up, and one that passes the mall's edges turns back. They steer apart
+when two come within 1,500 of each other, so they don't gather over the tree. To the
+west, south and east the edges are those of the outermost shops and car parks. In the
+north the edge is a line across the mall 1,600 south of the runway, so most of
+Zoomingdale's, and the few shops nearer the runway, are past it. The saucers don't
+fire at anyone past the edges, so you can wait on the runway and take off in peace.
 
 Nobody else is in it. The shoppers, Santa and the children are scenery, which
 nothing can hit or aim at, and the mission's text never says otherwise.
@@ -53,8 +61,9 @@ and is given the five saucers, once.
 
 [tests/saucer_posts_checks.cpp](../../tests/saucer_posts_checks.cpp) flies it by the
 player's own controls: flights that win it, flights that lose it, and one visitor on
-foot and one in the air who only look round and are left alone. It also checks the
-rule below, and that a career saved in any other world loads byte for byte as it
+foot and one in the air who only look round and are left alone. It also checks that
+the saucers stay over the mall, apart and above the roofs, and shoot at nobody who
+takes off, the rule below, and that a career saved in any other world loads byte for byte as it
 was saved.
 
 ![The mission's saucers over the north and north-east car parks](saucers.jpg)
@@ -71,6 +80,8 @@ choose otherwise. `world::theatre` has a `saucers` setting:
   it; no file sets it.
 - `asleep` is the mall's: objective saucers of any strength stay at their posts.
 - `awake` is what the first hit turns `asleep` into, for the rest of the flight.
+  They then fly within the world's `grounds`: the place they circle, the edges they
+  turn back at, and how near each other they come.
 
 With either of the last two, saucers drop no bombs and fire no shells, and one shot
 down bursts at once.
