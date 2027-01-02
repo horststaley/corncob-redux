@@ -18,12 +18,13 @@ Hold the device in landscape, tilted back towards you as you would hold it to
 read. How far back you hold it as a flight starts is the stick's fore-and-aft
 centre; from side to side the centre is true level, so a device held level
 never banks or turns, however it was held at the start. The centre stays
-through radio messages and short pauses. Climbing into an aircraft takes it
-again, as at a flight's start, and so does flying one by **REMOTE** from on foot.
-So does flying on after a minute or more in the menus, paused, in the map or
-away: by then you have most likely put the device down or sat otherwise, and the
-old centre could put you straight into a dive. If you press **LEVEL** in the map,
-the minute counts from then.
+through radio messages and short pauses. Flying on after a minute or more in the
+menus, paused, in the map or away takes it again, as at a flight's start: by then
+you have most likely put the device down or sat otherwise, and the old centre
+could put you straight into a dive. If you press **LEVEL** in the map, the minute
+counts from then. Climbing into an aircraft, or flying one by **REMOTE** from on
+foot, also takes how far back you hold it again; side to side has a rule of its
+own, below.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
 too, until the next is taken. If you play lying down or leaning, press
 **LEVEL** once a flight, and again after changing position: a lean of more than

@@ -513,6 +513,7 @@ bool phone_app::advance() {
   held.drag = {.by{slid.view}, .levels{levels}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
+  held.tilts = sensitivity() > 0 && system.measures_tilt();
   if(auto const pressed_now{system.gamepad()}) {
     auto const pressed{gamepad.work(*pressed_now, was_flying, held)};
     for(int const key : pressed.keys) press_now(key);

@@ -411,8 +411,8 @@ void pad::lay_out_more(std::vector<item> const &items, menu_place const &place, 
 }
 
 void pad::lay_out_flying() {
-  /// The throttle and the rudder at the left thumb, the weapons at the right, and the rest along the top; while it is open,
-  /// the pop-out between them
+  /// The throttle and the rudder at the left thumb, the weapons and FAST at the right, and the rest along the top; while it is
+  /// open, the pop-out between them
   flight = lay_out_flight(area, scene.gauges);
   auto const &places{*flight};
   auto now{[&](item const &each){return applies(each, scene.available, scene.pages);}};
@@ -488,7 +488,7 @@ pad_key const *pad::key_at(double const x, double const y) const {
     // A setting's button has none, so that a tap meant for a menu's item beside it can't change the setting.
     double const slack{changes_setting(key.id.button) ? 0.0 : 8.0};
     if(!contains(grown(key.frame, slack), x, y)) continue;
-    // A weapon is round, and the corners of its frame, over its neighbours', aren't its.
+    // A weapon or FAST is round, and the corners of its frame, over its neighbours', aren't its.
     bool const round{key.label.empty()};
     double const across{std::max({key.frame.left - x, 0.0, x - (key.frame.left + key.frame.width)})};
     double const down{std::max({key.frame.top - y, 0.0, y - (key.frame.top + key.frame.height)})};

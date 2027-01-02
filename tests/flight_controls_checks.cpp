@@ -665,6 +665,28 @@ void check_walk_layouts() {
   }
 }
 
+void check_windows() {
+  /// In a narrow window of a tablet, where the controls may be over one another, FAST is on the screen, clear of the weapons and
+  /// of the actions, and as large in flight as on foot
+  for(double across{280}; across < 1000; across += 20) {
+    for(double down{360}; down <= 1100; down += 20) {
+      ios::menu_place const area{0, 24, across, down};
+      screen const window{"", across, down + 24, 0, 24, across, down, 2};
+      auto const walking{ios::lay_out_walk(area)};
+      for(bool const panel : {true, false}) {
+        auto const flying{ios::lay_out_flight(area, panel ? std::optional{gauges_on(window)} : std::nullopt)};
+        std::string const on{std::format(" in a window of {}x{}{}", across, down, panel ? "" : " without the gauges")};
+        check(std::abs(flying.fast.width - walking.fast.width) <= 8, std::format("FAST is {:.0f} points in flight and {:.0f}{}", flying.fast.width, walking.fast.width, on));
+        for(auto const &fast : {flying.fast, walking.fast}) {
+          check(fast.left >= 0 && fast.top >= area.top && fast.left + fast.width <= across && fast.top + fast.height <= area.top + down, "FAST is off the screen" + on);
+        }
+        for(auto const &weapon : {flying.guns, flying.missile, flying.cannon, flying.bomb}) check(gap_between(flying.fast, weapon, true) >= 15.99, "FAST is near a weapon" + on);
+        for(auto const &act : {walking.fire, walking.jump, walking.drop, walking.plant, walking.boom}) check(gap_between(walking.fast, act, true) >= 15.99, "FAST is near an action" + on);
+      }
+    }
+  }
+}
+
 void check_session() {
   /// The game's own throttle takes the slider's settings by the rules of its keys, and its weapons fire as many as are said
   /// to be ready
@@ -828,6 +850,7 @@ int main() {
   check_fuzz();
   check_layouts();
   check_walk_layouts();
+  check_windows();
   check_session();
   check_stick();
   check_look();

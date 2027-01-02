@@ -29,10 +29,10 @@ bool roomy_in(menu_place const &area) {
   return area.height >= 600.0;
 }
 
-// How large FAST is, in flight and on foot, but where the weapons by it have to be smaller: on a phone by its width, which the
-// pop-out beside it needs too, and less on the lowest, as with Display Zoom.
-double fast_size(menu_place const &area, bool const roomy) {
-  return roomy ? 96.0 : area.height < 340.0 ? 60.0 : std::clamp(area.width / 10, 66.0, 80.0);
+// How large FAST is, in flight and on foot, but where the weapons by it have to be smaller: on a phone, or in a narrow window of
+// a tablet, by the width, which the pop-out beside it needs too, and less on the lowest, as with Display Zoom.
+double fast_size(menu_place const &area) {
+  return roomy_in(area) && area.width >= 600.0 ? 96.0 : area.height < 340.0 ? 60.0 : std::clamp(area.width / 10, 66.0, 80.0);
 }
 
 // The row along the top, from a place across to another: three at its left, one by the middle and two at its right.
@@ -468,7 +468,7 @@ flight_layout lay_out_flight(menu_place const &area, std::optional<menu_place> c
 
   // The guns in the corner, and round them the missile to the left, the bomb above and the cannon between, all raised until
   // none is over the gauges, and smaller where those leave too little height for them under the row, as with Display Zoom.
-  auto const weapons{lay_out_thumb(right, below_row, roomy ? 132.0 : beside ? 84.0 : 92.0, roomy ? 80.0 : beside ? 52.0 : 58.0, fast_size(area, roomy), 0, floor_of)};
+  auto const weapons{lay_out_thumb(right, below_row, roomy ? 132.0 : beside ? 84.0 : 92.0, roomy ? 80.0 : beside ? 52.0 : 58.0, fast_size(area), 0, floor_of)};
   places.guns = weapons.corner;
   places.missile = weapons.beside;
   places.cannon = weapons.slanting;
@@ -503,7 +503,7 @@ walk_layout lay_out_walk(menu_place const &area) {
 
   // The pistol where the guns are in flight, and by it jumping, dropping through a platform and planting the charge, with what
   // sets that off above, no neighbour of the pistol's.
-  auto const acts{lay_out_thumb(right, below_row, roomy ? 132.0 : low ? 84.0 : 92.0, roomy ? 80.0 : low ? 52.0 : 58.0, fast_size(area, roomy), 1, [&](double, double){return foot;})};
+  auto const acts{lay_out_thumb(right, below_row, roomy ? 132.0 : low ? 84.0 : 92.0, roomy ? 80.0 : low ? 52.0 : 58.0, fast_size(area), 1, [&](double, double){return foot;})};
   places.fire = acts.corner;
   places.jump = acts.beside;
   places.drop = acts.slanting;

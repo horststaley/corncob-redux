@@ -1240,8 +1240,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   // A made-up tilt is the run's to fly by, whatever controller the simulator reports, but the walking hand's in a session it
   // doesn't walk, which holds no tilt that steers.
   bool const by_controller{held.controller && (!s.options.made_up_tilt() || (s.options.tilt_walk && !s.walking_session))};
-  // This walk has nothing of the last one's.
-  if(front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()) s.steering = walking_steering{tilt && !by_controller};
+  // This walk has nothing of the last one's. The tilt flew the aircraft also where just this frame has no reading of it.
+  if(front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()) s.steering = walking_steering{(tilt || held.tilts) && !by_controller};
   if(tilt && (flight_started || taking_off || (s.options.tilt_walk && !s.walking_session))) {
     tilt = tilt_reading{.sensitivity{tilt->sensitivity}, .measured{false}};
   } else if(s.options.tilt_wave || s.options.tilt_shaky) {

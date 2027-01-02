@@ -168,7 +168,7 @@ public:
   std::function<void(std::string const &)> placed;
   // Told of what a finger is to feel, where the phone can make it felt.
   enum class feeling {
-    thud,                                                                      // A weapon taken, or the brakes going on or off.
+    thud,                                                                      // A round button taken, or the brakes going on or off.
     click,                                                                     // A ninth of the throttle that the engine took: it refuses some.
     soon,                                                                      // A slider taken, whose clicks may come next.
   };

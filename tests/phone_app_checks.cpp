@@ -743,7 +743,7 @@ void check_on_foot(std::filesystem::path const &within) {
     double const turned{std::remainder(heading() - facing, 360.0)};
     check(std::abs(turned - 67.5) < 0.6, std::format("a drag to the right turned the compass {:+.1f}{}", turned, with));
     auto const text{run.session_text()};
-    check(last_field(text, "walk", "source") == "none", "the walk is told by its tilt: " + last_field(text, "walk", "source") + with);
+    check(last_field(text, "walk", "source") == "none", "a second that only a finger turned in has a source: " + last_field(text, "walk", "source") + with);
     check(text.contains("drag_turn=67.") && text.contains(" by=drag") && text.contains("slide control=drag left=0 right=68 up=0 down=0"), "the drag is recorded" + with);
     check(text.contains("hint walks=1 shown=1") && text.contains("hint walks=5 shown=0"), "so is the hint" + with);
     // Looking up and down alone turns nobody.
@@ -929,6 +929,20 @@ void check_level(std::filesystem::path const &within) {
   }
 }
 
+// How high the view is on foot, by how far down there is from it, which leaves it all the way down.
+double view_height(running &run) {
+  double looked{0};
+  for(int each{0}; each != 2; ++each) {
+    run.pad.touch(1, 400, 120, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 126, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 346, run.phone.now, run.phone.now);
+    run.step();
+    static_cast<void>(run.pad.lift(1, 400, 346, run.phone.now, run.phone.now));
+    looked += run.phone.frame.dragged;
+  }
+  return looked - 87.89;
+}
+
 void check_held_anyhow(std::filesystem::path const &within) {
   /// Lying down on foot, flying on by REMOTE and back on foot: the stick stays in the middle from the first frame, and the view
   /// where it was; aboard again LEVEL is the tilt's. Out of an aircraft that the tilt flies nose up, the view is soon level
@@ -945,19 +959,6 @@ void check_held_anyhow(std::filesystem::path const &within) {
   auto step_out{[&]{
     run.pad.show_more(true, run.phone.now);
     run.tap({pad_button::control, control_id::eject});
-  }};
-  // How high the view is, by how far down there is from it, which leaves it all the way down.
-  auto height{[&]{
-    double looked{0};
-    for(int each{0}; each != 2; ++each) {
-      run.pad.touch(1, 400, 120, run.phone.now, run.phone.now);
-      run.pad.move(1, 400, 126, run.phone.now, run.phone.now);
-      run.pad.move(1, 400, 346, run.phone.now, run.phone.now);
-      steps(1);
-      static_cast<void>(run.pad.lift(1, 400, 346, run.phone.now, run.phone.now));
-      looked += run.phone.frame.dragged;
-    }
-    return looked - 87.89;
   }};
   auto remote{[&]{
     run.pad.show_more(true, run.phone.now);
@@ -982,7 +983,7 @@ void check_held_anyhow(std::filesystem::path const &within) {
     remote();
     steps(200);
     check(run.walking() && run.phone.settings["walkingHints"] == walks, "REMOTE doesn't end, or is another walk" + how);
-    check(std::abs(height()) < 0.1, std::format("REMOTE moved the view{}", how));
+    check(std::abs(view_height(run)) < 0.1, std::format("REMOTE moved the view{}", how));
     run.tap({pad_button::recentre});
     steps(3);
   }
@@ -1001,8 +1002,39 @@ void check_held_anyhow(std::filesystem::path const &within) {
   step_out();
   steps(60 * 6);                                                               // No longer tumbling, and not down yet.
   check(run.walking(), "the pilot isn't out of the aircraft");
-  double const left_at{height()};
+  double const left_at{view_height(run)};
   check(std::abs(left_at) < 0.1, std::format("out of an aircraft flown nose up, the view is {:.2f} up", left_at));
+}
+
+void check_missed_reading(std::filesystem::path const &within) {
+  /// Out of an aircraft that the tilt flew nose up, in a frame that has no reading of it: the view is soon level all the same;
+  /// but not with tilt off
+  for(bool const on : {true, false}) {
+    auto arguments{parked};
+    arguments.emplace_back("--throttle-up=30");
+    running run{within, on ? "missed-reading" : "missed-reading-tilt-off", arguments};
+    auto steps{[&](double const back, int const count){
+      for(int each{0}; each < count; ++each) {
+        run.phone.held = held_at(0, back, run.phone.now);
+        run.step();
+      }
+    }};
+    steps(40, 60);
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::flaps});
+    steps(40, 60 * 29);
+    steps(25, 60 * 6);
+    auto const nose{last_field(run.session_text(), "flight", "pitch")};
+    check(!nose.empty() && std::stod(nose) < -10, "the tilt doesn't take off, nose up: " + nose);
+    if(!on) run.phone.settings["tiltSensitivityChosen"] = 0;
+    run.pad.show_more(true, run.phone.now);
+    run.phone.held.reset();
+    run.tap({pad_button::control, control_id::eject});
+    check(run.walking(), "EJECT doesn't step out");
+    run.steps(60 * 6);
+    double const left_at{view_height(run)};
+    check((std::abs(left_at) < 0.1) == on, std::format("out of an aircraft in a frame without a reading, tilt {}, the view is {:.2f} up", on ? "on" : "off", left_at));
+  }
 }
 
 void check_stepping_out(std::filesystem::path const &within) {
@@ -1958,6 +1990,7 @@ int main(int const argc, char *const argv[]) {
     check_on_foot(within);
     check_level(within);
     check_held_anyhow(within);
+    check_missed_reading(within);
     check_stepping_out(within);
     check_hint_words(within);
     check_dropped_frames(within);

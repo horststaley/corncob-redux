@@ -867,8 +867,13 @@ void check_fast() {
       std::string const where{std::format("{}, {}", on.name, context == pad_context::flight ? "flight" : "walking")};
       auto const *const fast{held.find(ios::pad_fast)};
       check(fast && fast->label.empty(), "FAST isn't a round button on " + where);
-      // A split screen may be too small for buttons that are clear of one another.
-      if(!fast || on.name.contains("split")) continue;
+      if(!fast) continue;
+      check(inside(fast->frame, on.area()), "FAST is off the screen on " + where);
+      // The narrowest split screen has the missile and FAST over the throttle, which takes the finger.
+      if(held.pad.flying() && overlap(fast->frame, held.pad.flying()->throttle)) {
+        check(on.width < 370, "FAST is over the throttle on " + where);
+        continue;
+      }
       auto const at{fast->frame};
       // A finger that comes down somewhere, from the middle of a round button to so far beyond its edge.
       auto holds_from{[&](menu_place const &button, double const beyond, int const part){
