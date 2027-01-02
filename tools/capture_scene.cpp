@@ -455,6 +455,10 @@ int main(int argc, char **argv) try {
     if(args.contains("flaps") && !args.contains("flight")) {
       throw std::runtime_error{"--flaps needs --flight"};
     }
+    // A mission on foot begins as its briefing's start begins it, whether or not --pilot then puts the player elsewhere.
+    if(args.contains("mission") && !args.contains("flight")) {
+      if(auto const mission{game.world().missions.at(args["mission"].as<unsigned int>())}; mission.sends_on != w::errand::none) game.relocate(mission);
+    }
     g::capture_access::setup(game, start, pose, args.contains("flight"), args.contains("experimental"),
                              static_cast<int16_t>(speed), args["seed"].as<uint32_t>(), 160, args.contains("flaps"));
   }

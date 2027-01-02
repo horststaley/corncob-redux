@@ -440,7 +440,7 @@ void front_end::write_briefing() {
     if(plain.starts_with("---")) plain.erase(0, plain.find_first_not_of("- "));  // A rule, or a title set in one.
     plain.erase(plain.ends_with("---") ? plain.find_last_not_of("- ") + 1 : plain.find_last_not_of(' ') + 1);
     if(auto const start{tower.start_on(at)}) {
-      if(!may_start) {
+      if(!may_start && start->sends_on == world::errand::none) {
         say(" From an aircraft you can start there.");
         blank = false;
         continue;

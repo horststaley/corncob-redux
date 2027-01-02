@@ -57,6 +57,9 @@ struct camera {
   std::optional<surface_demand> surfaces{};                                    // The aircraft the player flies or has left: where its controls hold its control surfaces.
   bool mirror{false};                                                          // The third-person view of an aircraft flown shows its rear-view mirror, if it shows its HUD.
   bool rearward{false};                                                        // The whole view looks back, as a mirror shows it: the third-person view's mirror is drawn so.
+#ifndef N64
+  std::optional<walking_guide> guide{};                                        // On an errand on foot: what the HUD says over the view.
+#endif
 };
 
 struct render_statistics {

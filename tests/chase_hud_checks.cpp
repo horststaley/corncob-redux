@@ -5,6 +5,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -13,6 +14,7 @@
 #include "game/session.h"
 #include "graphics/chase_hud.h"
 #include "graphics/scene.h"
+#include "graphics/stroke_lettering.h"
 #include "resources/assets.h"
 #include "world/theatre_catalog.h"
 
@@ -190,6 +192,31 @@ void layout_checks() {
   for(auto const &arm : arms) {
     double const gap{std::min(std::hypot(arm.from.x - 701.5, arm.from.y - 233.5), std::hypot(arm.to.x - 701.5, arm.to.y - 233.5))};
     require(gap > sighted.half_width + sighted.edge + 1 && (arm.from.x == arm.to.x || arm.from.y == arm.to.y), "the sight's middle is not open, or an arm is askew");
+  }
+}
+
+void guide_layout_checks() {
+  /// A walker's guide is along the view's top at any shape, its words drawn whole, and its arrow points the way it gives
+  double constexpr quarter{std::numbers::pi / 2};
+  for(auto const &view : {graphics::clip_rectangle{0, 0, 640, 350}, graphics::clip_rectangle{0, 0, 2868, 1320}, graphics::clip_rectangle{0, 0, 1024, 768}, graphics::clip_rectangle{0, 0, 320, 200}}) {
+    for(std::string const words : {"PRESENTS LEFT: 8", "TAKE THEM TO THE TREE", "FIND THE SAUCER", "PLANT YOUR CHARGE", "GET CLEAR", "SET IT OFF", "TOO FAR OFF: SET IT OFF"}) {
+      require(std::ranges::all_of(words, [](char const letter){return letter == ' ' || !graphics::stroke_glyph(letter).empty();}), "a guide's letter isn't drawn");
+      auto const alone{graphics::lay_out_guide({.words{words}, .towards{}}, view)};
+      auto const all{extent(alone.strokes)};
+      double const reach{alone.half_width + alone.edge};
+      double const middle{(view.left + view.right) * 0.5};
+      require(alone.guides && all.left - reach > view.left && all.right + reach < view.right && all.top - reach >= view.top && all.bottom < view.bottom * 0.15, "a guide's words aren't along the top of the view");
+      require(std::abs(all.left + all.right - 2 * middle) < view.right * 0.02, "a guide's words aren't in the middle");
+      for(int turn{-3}; turn != 5; ++turn) {
+        double const bearing{turn * quarter / 2};
+        auto const guide{graphics::lay_out_guide({.words{words}, .towards{{.bearing{bearing}, .steps{1'234}}}}, view)};
+        require(guide.strokes.size() > alone.strokes.size() + 3 && extent(guide.strokes).bottom + reach < view.bottom * 0.2, "a guide hasn't its arrow and its steps, or reaches down the view");
+        // the shaft, from the tip, is the first of the arrow's three strokes, which come last
+        auto const &shaft{guide.strokes[guide.strokes.size() - 3]};
+        double const length{std::hypot(shaft.to.x - shaft.from.x, shaft.to.y - shaft.from.y)};
+        require(std::abs((shaft.to.x - shaft.from.x) / length - std::sin(bearing)) < 1e-6 && std::abs((shaft.to.y - shaft.from.y) / length - std::cos(bearing)) < 1e-6, "a guide's arrow points elsewhere");
+      }
+    }
   }
 }
 
@@ -557,6 +584,7 @@ int main(int argc, char const *const argv[]) {
     preference_checks(scratch);
     reading_checks();
     layout_checks();
+    guide_layout_checks();
     mirror_layout_checks();
     drawing_checks();
     std::filesystem::remove_all(scratch);

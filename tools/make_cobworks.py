@@ -1037,8 +1037,8 @@ VEHICLE_LAMP = 0x601e                     # The lamp on the ground vehicle's aer
 class ObjectModel:
     """A model drawn for an original object type in place of the original models it names."""
 
-    def __init__(self, title, types, replaces):
-        self.title = title
+    def __init__(self, title, types, replaces, source='tools/make_cobworks.py; see docs/cobworks'):
+        self.title, self.source = title, source
         self.types = types                # (number, name) of each object type
         self.replaces = replaces          # the original models' addresses
         self.lines = []
@@ -1059,8 +1059,7 @@ class ObjectModel:
             self.polygon(colour, [below[i], below[j], above[j], above[i]])
 
     def written(self):
-        lines = [f'# {self.title}', '# Made for Corncob Redux by tools/make_cobworks.py; see docs/cobworks and '
-                 'docs/replacement-models.md.', 'model 1']
+        lines = [f'# {self.title}', f'# Made for Corncob Redux by {self.source} and docs/replacement-models.md.', 'model 1']
         lines += [f'type {number}  # {name}' for number, name in self.types]
         lines += [f'replaces {address:#06x}' for address in self.replaces]
         return '\n'.join(lines + self.lines) + '\n'
@@ -1315,9 +1314,9 @@ def compass(dx, dy):
     return points[round(math.degrees(math.atan2(dy, dx)) / 22.5) % 16]
 
 
-def mission_briefing(mission, home, origin=(STORE_X, STORE_Y)):
+def mission_briefing(mission, home, origin=(STORE_X, STORE_Y), errand=None):
     """A mission as the original's tower briefings give one: its name, direction, distance and difficulty from the
-    airstrip, its start, and its story. Its places are from `origin`."""
+    airstrip, its start, and its story. Its places are from `origin`. One on foot gives the number of its `errand` too."""
     dx, dy = mission.orb[0] - home[0], mission.orb[1] - home[1]
     miles = max(1, round(math.hypot(dx, dy) / 1609))
     x, y, z, heading = mission.start
@@ -1327,7 +1326,7 @@ def mission_briefing(mission, home, origin=(STORE_X, STORE_Y)):
  Direction         : {compass(dx, dy)}
  Distance          : {miles} mile{"s" if miles != 1 else ""}
  Difficulty        : {mission.difficulty}
-Sxyth {start[0]} {start[1]} {start[2]} {start[3]}
+Sxyth {start[0]} {start[1]} {start[2]} {start[3]}{'' if errand is None else f' {errand}'}
 ------------------------------------------------------------------------{mission.text}
 ------------------------------------------------------------------------
 

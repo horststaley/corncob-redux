@@ -185,10 +185,23 @@ struct environment_parameters {
   uint16_t atmosphere_height{5957};
 };
 
+// A mission on foot in a fork world, won by itself and kept in the career.
+enum class errand : uint8_t {
+  none,
+  lost_presents,                                                               // Find the presents and bring them back to the tree.
+  parked_saucer,                                                               // Set off a charge by an empty saucer on the ground.
+};
+
 struct mission_start {
   std::string title;
   maths::world_position position{0, 0, 0};
   maths::angle heading{0};
+  // The errand that starts there, on foot; none for a mission in an aircraft, as every one of the original's is.
+#ifdef N64
+  static errand constexpr sends_on{errand::none};
+#else
+  errand sends_on{errand::none};
+#endif
 };
 
 // What takes a neighbourhood's forcefields down.
@@ -209,6 +222,8 @@ enum class saucer_posts : uint8_t {
   asleep,
   // One has been hit: all that are left fly, for the rest of the flight.
   awake,
+  // Asleep, and nothing hits or wakes them, while the player is on an errand.
+  undisturbed,
 };
 
 // Where a world's own saucers fly once awake, in hundredths of a world unit, as positions are.
@@ -217,6 +232,16 @@ struct saucer_grounds {
   vec2<int32_t> low{0, 0};                                                     // The edges past which they turn back, ...
   vec2<int32_t> high{0, 0};
   int32_t spacing{0};                                                          // ... and how near one another they steer apart.
+};
+
+// Where a fork world's errands happen, in hundredths of a world unit, as positions are. Each reach is how far off its
+// place still counts.
+struct errand_places {
+  bool set{false};                                                             // Whether the world has errands; no original one does.
+  vec2<int32_t> tree{0, 0};                                                    // Where the presents go.
+  int32_t tree_reach{0};
+  int32_t present_reach{0};                                                    // From the walking pilot's eye to a present they pick up.
+  int32_t blast_reach{0};                                                      // From a charge, along the ground, to the saucer it bursts.
 };
 
 struct theatre {
@@ -254,6 +279,8 @@ struct theatre {
   static saucer_grounds constexpr grounds{};
   static void set_saucers(saucer_posts) noexcept {}
   static void set_saucers(saucer_posts, saucer_grounds const&) noexcept {}
+  static errand_places constexpr errands{};
+  static void set_errands(errand_places const&) noexcept {}
 #else
   saucer_posts saucers{saucer_posts::none};
   saucer_grounds grounds;                                                      // Used only by those awake.
@@ -262,6 +289,8 @@ struct theatre {
     saucers = value;
     grounds = over;
   }
+  errand_places errands;
+  void set_errands(errand_places const &places) noexcept {errands = places;}
 #endif
   // What flying saucers circle: the airfield, as the original's do, or the middle of their own grounds.
   vec2<int32_t> saucers_circle() const noexcept {
@@ -318,5 +347,9 @@ inline bool second_is_nearer(maths::world_position const &position, maths::world
 theatre decode_theatre(std::span<uint8_t const> source);
 std::vector<uint8_t> encode_theatre(theatre const &source);
 void apply_briefing(theatre &theatre, std::span<uint8_t const> source);
+#ifndef N64
+// The errand a mission start's line gives after its place and heading; none if it gives none. Throws if there is no such errand.
+errand read_errand(std::istream &record);
+#endif
 
 } // namespace corncob::world

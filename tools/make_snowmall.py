@@ -6,8 +6,9 @@ real ones are, from OpenStreetMap's data, (c) OpenStreetMap contributors, under 
 https://www.openstreetmap.org/copyright; the outlines below, simplified and turned from that data, are under that licence
 too. Every name, sign, colour and model is original: no real mall's, shop's or city's name or logo is here.
 
-- snowmall.cct: the objects, the airstrip in the north car park, its control tower, the aircraft and the mission's saucers;
-- snowmall.twr: the sky, atmosphere and briefing, with the mission;
+- snowmall.cct: the objects, the airstrip in the north car park, its control tower, the aircraft and what the missions are about;
+- snowmall.twr: the sky, atmosphere and briefing, with the missions;
+- present.model, parked_saucer.model: the presents to find and the saucer that has landed, drawn in this world alone;
 - snowmall.scenery: the shops, walkways, car parks, roads, trees and cars, under snow, and the snow that falls on them.
 
 docs/snowmall describes the mall and docs/world-scenery.md the scenery's format. Run from the repository root:
@@ -29,12 +30,13 @@ from functools import partial
 
 import make_cobworks as kit
 import snowmall_people as people
-from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREY, LIGHT_RED, RED, WHITE, YELLOW
+from make_cobworks import BLACK, BLUE, DARK_GREY, LIGHT_BLUE, LIGHT_GREEN, LIGHT_GREY, LIGHT_RED, RED, WHITE, YELLOW
 from snowmall_shops import NEIGHBOURS, SHOPS, Front, neighbour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FOLDER = ROOT / 'assets' / 'worlds' / 'snowmall'
 
+MODEL_SOURCE = 'tools/make_snowmall.py; see docs/snowmall'
 TITLE = 'Stanfrost Shopping Center'       # The mall's name in the menus, which src/world/theatre_catalog.h has too, and on its sign.
 SCALE = 16                                # World units to the real mall's metre.
 INSET = 4                                 # Metres each building stands back from its real outline, to widen the walkways.
@@ -126,7 +128,16 @@ SAUCERS = {'north': (10, 195), 'north_east': (160, 130), 'west': (-180, -20), 'b
 SAUCER_HEIGHT = 450
 # A saucer that is a goal and sleeps at its post: the flags and timer the original's worlds give one, at strength 1.
 SAUCER_FLAGS, SAUCER_ASLEEP = 0x11f9, 32767
-# Counts up when the world gains goals, so that a career saved before then is given them.
+# The two missions on foot. Where they start, on the long walk; where the wind has left the presents, in the order that going to
+# the nearest finds them; and where an empty saucer has landed, in the small car park at the south end, far from everybody.
+ON_FOOT, EYES = (-11, -28), 7.2           # A walking pilot's eyes are this high, in world units.
+LOST_PRESENTS = [(-18.5, 14), (61, 34), (61, -22), (34, -76), (-3, -100), (12, -160), (36, -192), (85, -206)]
+PARKED_SAUCER = (81, -341)
+# They only stand there until the game does something with them.
+STANDING = 0x0001
+# How far up the parked saucer's middle is, in world units, on legs under it: high enough to walk beneath.
+ON_LEGS = 20
+# Counts up when the world gains goals in the air, so that a career saved before then is given them.
 EDITION = 1
 FAR_FRONTS, FAR_SMALL = 1000, 700         # How far off shopfronts and small things give way to plainer models, ...
 DISTANT_FRONTS, DISTANT_SMALL = 3200, 2400   # ... and those to the plainest.
@@ -1204,6 +1215,26 @@ def walkers(site):
                             speed=2.4 * SCALE, start=runner * 0.9, time=0.14)
 
 
+def missions_on_foot(site):
+    """Checks that what the missions on foot are about lies clear of walls, people and the ways they walk, and the saucer far from anybody."""
+    walls = walls_on_the_ground(site)
+    people_at = site.standing + site.sat
+    for at in [ON_FOOT, *LOST_PRESENTS, PARKED_SAUCER]:
+        for west, south, east, north in walls:
+            assert math.hypot(max(west - at[0], 0, at[0] - east), max(south - at[1], 0, at[1] - north)) > 2, f'{at} is by a wall'
+        assert min(math.dist(at, other) for other in people_at) > (100 if at == PARKED_SAUCER else 4), f'somebody stands by {at}'
+    for name, (x, y, _), _ in site.scenery.pieces:
+        if name.startswith('car_'):           # 15 by 36 either side of its middle, and the saucer is 78 to its rim
+            east, north = (max(abs(PARKED_SAUCER[axis] * SCALE - at) - half, 0) for axis, at, half in ((0, x, 15), (1, y, 36)))
+            assert math.hypot(east, north) > 78 + 10, 'the parked saucer touches a car'
+    for at in LOST_PRESENTS:
+        for points, _ in WALKS:
+            for a, b in zip(points, points[1:] + points[:1]):
+                along = ((at[0] - a[0]) * (b[0] - a[0]) + (at[1] - a[1]) * (b[1] - a[1])) / math.dist(a, b) ** 2
+                along = min(max(along, 0), 1)
+                assert math.dist(at, [a[axis] + along * (b[axis] - a[axis]) for axis in (0, 1)]) > 1.5, f'people walk through the present at {at}'
+
+
 def mall():
     site = Site()
     fronts = shopfronts()
@@ -1223,11 +1254,12 @@ def mall():
     cafes(site)
     furnish(site)
     walkers(site)
+    missions_on_foot(site)
     return site.scenery
 
 
 def objects():
-    """The runway, from its west end, the control tower that makes it home, the aircraft beside it, and the saucers."""
+    """The runway, from its west end, the control tower that makes it home, the aircraft beside it, the saucers, and the presents."""
     result = []
 
     def add(kind, x, y, z, flags, timer=32000, attitude=(0, 0, 0)):
@@ -1247,10 +1279,76 @@ def objects():
     add('tower_doorway', tower[0], tower[1] - 20, 0, 0x11)
     for x, y in SAUCERS.values():
         add('objective_saucer', x * SCALE, y * SCALE, SAUCER_HEIGHT, SAUCER_FLAGS, timer=SAUCER_ASLEEP)
+    # What the missions on foot are about: a survey marker stands for each present, and a plain saucer for the one that has landed.
+    for x, y in LOST_PRESENTS:
+        add('survey_marker', x * SCALE, y * SCALE, 0, STANDING)
+    add('saucer', *(SCALE * axis for axis in PARKED_SAUCER), ON_LEGS, STANDING)
     return result, (ORIGIN[0] + start[0], ORIGIN[1] + start[1], start[2])
 
 
-# The mission, whose goals are the saucers themselves: it has no orb. Its direction and distance are to the middle of them.
+def present_model():
+    """One of the presents to find: bigger and brighter than any under the tree, with three balloons on strings from its bow, which
+    show over people's heads and parked cars, against the snow and the shops alike."""
+    model = kit.ObjectModel(f'{TITLE}: a present the wind has blown away, drawn in place of the original survey marker in this world alone',
+                            [(31, 'survey_marker')], [0x73cb], MODEL_SOURCE)
+    half, high, band = 11, 17, 2.6
+    sides = [((half, -half), (half, half)), ((half, half), (-half, half)), ((-half, half), (-half, -half)), ((-half, -half), (half, -half))]
+    for a, b in sides:
+        model.polygon(LIGHT_RED, [(*a, 0), (*b, 0), (*b, high), (*a, high)])
+        # the ribbon up the middle of each side, a little off it
+        middle = [((a[axis] + b[axis]) / 2) * 1.02 for axis in (0, 1)]
+        along = [(b[axis] - a[axis]) / (2 * half) * band for axis in (0, 1)]
+        model.polygon(YELLOW, [(middle[0] - along[0], middle[1] - along[1], 0), (middle[0] + along[0], middle[1] + along[1], 0),
+                               (middle[0] + along[0], middle[1] + along[1], high + 0.3), (middle[0] - along[0], middle[1] - along[1], high + 0.3)])
+    model.polygon(LIGHT_RED, [(half, -half, high), (half, half, high), (-half, half, high), (-half, -half, high)])
+    for x, y in ((half, band), (band, half)):
+        model.polygon(YELLOW, [(x, -y, high + 0.3), (x, y, high + 0.3), (-x, y, high + 0.3), (-x, -y, high + 0.3)])
+    for x, y in ((8, 3), (-8, -3)):
+        model.polygon(YELLOW, [(0, 0, high), (x, y, high + 2), (x * 0.8, y * 0.8, high + 7)])
+    for colour, (x, y, z) in ((YELLOW, (0, 9, 76)), (LIGHT_RED, (8, -7, 86)), (LIGHT_BLUE, (-8, -2, 98))):
+        model.line(BLACK, [(0, 0, high), (x, y, z - 9)])
+        model.disc(BLACK, 20, (x, y, z))
+        model.disc(colour, 18, (x, y, z))
+    return model
+
+
+def parked_saucer_model():
+    """The saucer that has landed, on three legs, with coloured lamps round its rim and its ladder down. Its middle is ON_LEGS up."""
+    model = kit.ObjectModel(f'{TITLE}: an empty saucer, landed, drawn in place of the original saucer in this world alone',
+                            [(50, 'saucer')], [0x6aa3], MODEL_SOURCE)
+    sides = 10                                                                   # For few polygons.
+    belly, rim, shoulder, dome, crown = (kit.ring(34, -4, sides=sides), kit.ring(78, 2, sides=sides), kit.ring(36, 11, sides=sides),
+                                         kit.ring(26, 20, sides=sides), kit.ring(10, 28, sides=sides))
+    for angle in (math.pi / 3, math.pi, 5 * math.pi / 3):
+        out = math.cos(angle), math.sin(angle)
+        across = -out[1] * 2.5, out[0] * 2.5
+        top, foot = [at * 42 for at in out], [at * 56 for at in out]
+        model.polygon(DARK_GREY, [(top[0] - across[0], top[1] - across[1], -2), (top[0] + across[0], top[1] + across[1], -2),
+                                  (foot[0] + across[0], foot[1] + across[1], -ON_LEGS), (foot[0] - across[0], foot[1] - across[1], -ON_LEGS)])
+        model.polygon(DARK_GREY, [(top[0] - out[0] * 3, top[1] - out[1] * 3, -2), (top[0] + out[0] * 3, top[1] + out[1] * 3, -2),
+                                  (foot[0] + out[0] * 3, foot[1] + out[1] * 3, -ON_LEGS), (foot[0] - out[0] * 3, foot[1] - out[1] * 3, -ON_LEGS)])
+        model.disc(DARK_GREY, 9, (*foot, 1.5 - ON_LEGS))
+    model.polygon(DARK_GREY, belly)
+    model.band(DARK_GREY, belly, rim)
+    model.band(LIGHT_GREY, rim, shoulder)
+    model.band(LIGHT_BLUE, shoulder, dome)
+    model.band(LIGHT_BLUE, dome, crown)
+    model.polygon(WHITE, crown)
+    model.line(BLACK, rim + rim[:1])
+    model.line(BLACK, shoulder + shoulder[:1])
+    for number in range(sides):
+        turn = 2 * math.pi * number / sides
+        model.disc((YELLOW, LIGHT_RED, LIGHT_GREEN)[number % 3], 8, (70 * math.cos(turn), 70 * math.sin(turn), 6))
+    # the ladder its crew left down, towards the way in from the mall
+    for side in (-4, 4):
+        model.line(BLACK, [(side, 36, -3), (side, 46, -ON_LEGS)])
+    for rung in range(1, 5):
+        at = rung / 5
+        model.line(BLACK, [(-4, 36 + 10 * at, -3 - (ON_LEGS - 3) * at), (4, 36 + 10 * at, -3 - (ON_LEGS - 3) * at)])
+    return model
+
+
+# The flown mission, whose goals are the saucers themselves: it has no orb. Its direction and distance are to the middle of them.
 MISSION = kit.Mission('Present Danger', None, tuple(SCALE * sum(place[axis] for place in SAUCERS.values()) / len(SAUCERS) for axis in (0, 1)),
                       (-1800, RUNWAY_Y * SCALE, SAUCER_HEIGHT, 0), 2, '''
   Five flying saucers are hovering over the car parks. They have heard
@@ -1262,6 +1360,28 @@ homing KLAs after you. Stay fast, and don't chase one between the shops.
   You start in the air, west of the runway, heading east. The first
 saucer is ahead, to your right.
   Only here to look round? Leave the saucers be, and they'll do the same.''', [])
+HEADING_NORTH = 90
+# The missions on foot, each with the number the game knows it by.
+ERRANDS = [
+    (1, kit.Mission('Lost Presents', None, tuple(SCALE * axis for axis in TREE), (*(SCALE * axis for axis in ON_FOOT), EYES, HEADING_NORTH), 1, '''
+  On foot. The wind has got in under the big tree, and blown eight
+presents all over the mall: along the walkways, by the shop windows,
+round the corners. Each has three balloons tied to it.
+  Walk up to one to pick it up. The screen says how many are left, and
+points the way to the nearest. Then take them all back to the tree.
+  Nothing will bother you, and there's no hurry, but a quicker round
+scores more.''', [])),
+    (2, kit.Mission('Parked Saucer', None, tuple(SCALE * axis for axis in PARKED_SAUCER),
+                    (*(SCALE * axis for axis in ON_FOOT), EYES, HEADING_NORTH), 1, '''
+  On foot. A flying saucer has landed in the small car park at the south
+end, right across the lane and without a ticket. It is empty, and nobody
+is near it.
+  The screen points the way. Walk up to it, plant the charge you carry,
+get clear, and set it off. Should it go off in the wrong place, you're
+given another.
+  Nothing will bother you. The saucers over the car parks sleep through
+it.''', [])),
+]
 # The first line, the sun, gravity, air, stars and atmosphere, is Morning's (the original's morning.twr) but for the sun,
 # small and pale through the snow, so that the aircraft flies as it does there; the rest is the mall's own. As in the
 # original's, a section for each of nine airfields follows, and the tower shows the fifth, the central one's.
@@ -1280,7 +1400,8 @@ presents. Or just explore.
 ------------------------------------------------------------------------
 
   The mall is south of the runway.
-''' + kit.mission_briefing(MISSION, (RUNWAY_WEST * SCALE + kit.RUNWAY_PIECE * RUNWAY_PIECES / 2, RUNWAY_Y * SCALE), ORIGIN) for airfield in range(kit.AIRFIELDS)) + '\f\n'
+''' + ''.join(kit.mission_briefing(mission, (RUNWAY_WEST * SCALE + kit.RUNWAY_PIECE * RUNWAY_PIECES / 2, RUNWAY_Y * SCALE), ORIGIN, errand)
+              for errand, mission in [(None, MISSION), *ERRANDS]) for airfield in range(kit.AIRFIELDS)) + '\f\n'
 
 
 def files():
@@ -1290,13 +1411,17 @@ def files():
         'snowmall.cct': kit.theatre(*objects(), SKY, GROUND, EDITION),
         'snowmall.twr': BRIEFING.replace('\n', '\r\n').encode('ascii'),
         'snowmall.scenery': '\n'.join(scenery).encode('ascii'),
+        'present.model': present_model().written().encode('ascii'),
+        'parked_saucer.model': parked_saucer_model().written().encode('ascii'),
     }
 
 
 SOURCES = {
-    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower, the aircraft and the five saucers of its mission',
-    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing, with its mission',
+    'snowmall.cct': 'the mall\'s objects: the runway in the north car park, its control tower, the aircraft, and its missions\' five saucers, eight presents and parked saucer',
+    'snowmall.twr': 'the mall\'s sky, atmosphere and briefing, with its missions',
     'snowmall.scenery': 'the mall\'s shops, walkways, car parks, roads, trees, cars, people and Christmas tree, under falling snow; its layout is from OpenStreetMap\'s data',
+    'present.model': 'a present to find, with balloons, drawn in place of the original survey marker in this world alone',
+    'parked_saucer.model': 'the saucer that has landed, on legs, drawn in place of the original saucer in this world alone',
 }
 
 
@@ -1308,7 +1433,8 @@ def provenance(contents):
                   'data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and '
                   'no real mall\'s, shop\'s or city\'s name, logo or sign is used. The briefing\'s first line, its sun, gravity, air, '
                   'stars and atmosphere, is Morning\'s, from the original\'s morning.twr, but for a smaller, paler sun. The objects place the original game\'s '
-                  'own object types, drawn with its own models, none of which is copied here.',
+                  'own object types, drawn with its own models, none of which is copied here, but for the presents and the parked saucer, which '
+                  'have models made here.',
         'layout': {'source': 'https://www.openstreetmap.org', 'attribution': '\u00a9 OpenStreetMap contributors',
                    'licence': 'Open Database License (ODbL) 1.0', 'licence_url': 'https://opendatacommons.org/licenses/odbl/1-0/',
                    'retrieved': '2026-12-27',
@@ -1356,9 +1482,20 @@ def draw_map(path):
     for (x, y), in (at([place]) for place in SAUCERS.values()):
         draw.ellipse([x - 13, y - 7, x + 13, y + 7], fill=(60, 160, 60), outline=(20, 70, 20))
         draw.ellipse([x - 6, y - 10, x + 6, y], fill=(120, 210, 120), outline=(20, 70, 20))
+    (x, y), = at([PARKED_SAUCER])
+    draw.ellipse([x - 14, y - 7, x + 14, y + 7], fill=(140, 150, 170), outline=(20, 20, 60))
+    draw.ellipse([x - 6, y - 10, x + 6, y], fill=(110, 170, 255), outline=(20, 20, 60))
+    (x, y), = at([ON_FOOT])
+    draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=(40, 70, 220), outline=(255, 255, 255))
+    label('PARKED SAUCER', PARKED_SAUCER[0] + 52, PARKED_SAUCER[1], (190, 220, 255))
     label('RUNWAY', (RUNWAY_WEST + east) / 2, RUNWAY_Y)
     label('SANTA\'S PAVILION', -6, -80, (255, 230, 120))
     label('THE TREE', 64, -205, (255, 230, 120))
+    # over the names, which would hide some
+    for (x, y), in (at([place]) for place in LOST_PRESENTS):
+        draw.rectangle([x - 5, y - 5, x + 5, y + 5], fill=(230, 40, 60), outline=(90, 0, 10))
+        draw.line([x - 5, y, x + 5, y], fill=(255, 220, 60), width=2)
+        draw.line([x, y - 5, x, y + 5], fill=(255, 220, 60), width=2)
     image.save(path, optimize=True)
 
 

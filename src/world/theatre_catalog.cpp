@@ -25,6 +25,11 @@ using embedded_asset = std::span<uint8_t const> (*)() noexcept;
 // COBWORKS' own models: its caged aliens and roaming vacuums
 std::array<embedded_asset, 2> constexpr cobworks_models{resources::cobworks_alien_model_asset, resources::cobworks_vacuum_model_asset};
 
+#ifndef N64
+// The mall's own: the presents to find, and the saucer that has landed
+std::array<embedded_asset, 2> constexpr snowmall_models{resources::snowmall_present_model_asset, resources::snowmall_parked_saucer_model_asset};
+#endif
+
 // A world made for the fork: its objects, its briefing, its scenery and its own models of original objects, embedded
 // beside the original's, and what takes its forcefields down.
 struct fork_world {
@@ -50,7 +55,11 @@ std::array<fork_world, 2> constexpr fork_worlds{
     .objects{resources::snowmall_world_asset},
     .briefing{resources::snowmall_briefing_asset},
     .scenery{resources::snowmall_scenery_asset},
+#ifdef N64
     .models{},
+#else
+    .models{snowmall_models},
+#endif
     .forcefields{forcefield_rule::any_orb},
   },
 };
@@ -64,6 +73,17 @@ saucer_grounds constexpr mall_grounds{
   .high{1'478'000, 1'492'800},
   .spacing{150'000},
 };
+
+#ifndef N64
+// The mall's too: its tree is at (64, -200) m from its middle, a metre there being 1,600 here.
+errand_places constexpr mall_errands{
+  .set{true},
+  .tree{1'052'400, 960'000},
+  .tree_reach{20'000},
+  .present_reach{2'400},
+  .blast_reach{12'000},
+};
+#endif
 
 fork_world const *made_for_fork(theatre_definition const &definition) noexcept {
   auto const found{std::ranges::find(fork_worlds, definition.dos_name, &fork_world::dos_name)};
@@ -185,7 +205,12 @@ theatre load_theatre(std::string_view const name) {
     }
     result.models = models;
     result.forcefields = fork->forcefields;
-    if(auto const posts{saucers_of(name)}; posts != saucer_posts::none) result.set_saucers(posts, mall_grounds);
+    if(auto const posts{saucers_of(name)}; posts != saucer_posts::none) {
+      result.set_saucers(posts, mall_grounds);
+#ifndef N64
+      result.set_errands(mall_errands);
+#endif
+    }
   }
   return result;
 }

@@ -16,7 +16,7 @@ import tempfile
 from PIL import Image
 
 from cobworks_stills import COMMON, RENDERERS as LOOKS, SIZE, caption, capture
-from make_snowmall import ORIGIN, SCALE, objects, shop_stretches, walls
+from make_snowmall import EYES, ORIGIN, PARKED_SAUCER, SCALE, objects, shop_stretches, walls
 from readme_screenshots import save
 
 WORLD = 'other_worlds/snowmall'
@@ -30,9 +30,17 @@ def camera(eye, at, fov=80, time=20):
     return [f'--eye={place(eye)}', f'--at={place(at)}', f'--fov={fov}', f'--advance={time}']
 
 
+def walker(eye, at, down=0):
+    """The player on foot, looking from one place to another, `down` degrees under level."""
+    heading = math.degrees(math.atan2(at[1] - eye[1], at[0] - eye[0])) % 360
+    return [f'--pilot={ORIGIN[0] + eye[0] * SCALE:g},{ORIGIN[1] + eye[1] * SCALE:g},{EYES:g}', f'--attitude={heading:.2f},{down},0']
+
+
 START = objects()[1]
 # A free flight's start, as cobworks_stills takes the store's.
 FREE_FLIGHT = ['--seed=7', f'--pilot={START[0]:g},{START[1] - 30:g},{START[2]:g}', '--advance=0.5', '--chase']
+# A mission on foot, as its briefing's start begins it.
+ON_FOOT = ['--seed=7', '--advance=0.5']
 # Each view: its name, what it shows, its camera, and what it starts from if not STANDING.
 STANDING = [argument for argument in COMMON if not argument.startswith('--advance')]
 VIEWS = [
@@ -58,6 +66,11 @@ VIEWS = [
     ('on-foot', 'the plaza at a walking pilot\'s height', camera((33, -178, 9), (68, -215, 50))),
     ('saucers', 'the mission\'s saucers over the north and north-east car parks', camera((-125, 215, 150), (20, 200, 300))),
     ('saucer', 'a saucer dozing over the west car park', camera((-215, -75, 330), (-180, -20, 430), 70)),
+    ('present', 'one of the presents to find, and the way to it', ['--fov=80'], [*ON_FOOT, '--mission=1', *walker((-15, 7.5), (-18.5, 14), 2)]),
+    ('lost-presents', 'where Lost Presents starts', ['--fov=80'], [*ON_FOOT, '--mission=1']),
+    ('parked-saucer', 'the parked saucer, from the lane beside it', ['--fov=80'], [*ON_FOOT, '--mission=2', *walker((68, -337.5), PARKED_SAUCER)]),
+    ('charge', 'the charge planted by the saucer', camera((72, -336.5, 13), (77, -339, 7), time=0.6),
+     ['--seed=7', '--mission=2', *walker((75.5, -338), PARKED_SAUCER), '--charge-at=0.1']),
     ('car-park', 'over the north car park and its runway, 150 up', camera((-125, 215, 150), (20, 225, 20))),
 ]
 

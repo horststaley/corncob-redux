@@ -97,6 +97,8 @@ game::touch_words pad_words() {
                      "  direction of the homing pointer on the bottom of your", "  view screen.  It is your responsibility to ensure", "  the van has a clear path."}},
     {ground_steering, {"  On the ground, you must steer your plane with the", "  rudder: drag RUDDER sideways.  To stop, pull the", "  throttle down to BRAKE and hold it there.",
                        "  MORE, then RADIO, turns these messages off."}},
+    {parked_saucer, {"                 Parked Saucer", "", "  The screen points to the empty saucer. Stand by it,", "  and tap PLANT to plant your charge. Get clear, then",
+                     "  tap BOOM to set it off."}},
   };
   return words;
 }

@@ -145,6 +145,57 @@ hud_drawing lay_out_hud(hud_readings const &readings, clip_rectangle const &view
   return drawing;
 }
 
+#ifndef N64
+hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view) {
+  /// In units of the original display's pixels as the view shows them, as the HUD is, but larger, to be read at a glance
+  double constexpr guide_line{2.2};
+  double constexpr guide_edge{2.6};
+  double constexpr height{13};
+  double constexpr top{15};
+  double constexpr second_line{26};                                            // From the middle of the words down to the arrow's.
+  double constexpr arrow{11};                                                  // From its middle to its tip.
+  double constexpr gap{8};
+  double const unit{std::min((view.right - view.left) / 640.0, (view.bottom - view.top) / 350.0)};
+  double const centre{(view.left + view.right) * 0.5};
+  double const first{view.top + top * unit};
+  hud_drawing drawing{
+    .strokes{},
+    .half_width{std::max(guide_line * unit, 1.0) * 0.5},
+    .edge{std::max(guide_edge * unit, 1.0)},
+    .guides{true},
+  };
+  double const grid{height / 6 * unit};
+  auto write{[&](std::string_view const text, double left, double const middle){
+    for(char const each : text) {
+      for(auto const &stroke : stroke_glyph(each)) {
+        for(size_t i{1}; i < stroke.size(); ++i) {
+          drawing.strokes.push_back({{left + stroke[i - 1].x * grid, middle + (stroke[i - 1].y - 3) * grid}, {left + stroke[i].x * grid, middle + (stroke[i].y - 3) * grid}});
+        }
+      }
+      left += (stroke_glyph_width(each) + letter_gap) * grid;
+    }
+  }};
+  write(guide.words, centre - lettering_width(guide.words) * grid * 0.5, first);
+  if(!guide.towards) return drawing;
+  auto const steps{grouped(guide.towards->steps) + (guide.towards->steps == 1 ? " STEP" : " STEPS")};
+  double const across{(2 * arrow + gap) * unit + lettering_width(steps) * grid};
+  double const middle{first + second_line * unit};
+  panel_point const pivot{centre - across * 0.5 + arrow * unit, middle};
+  write(steps, pivot.x + (arrow + gap) * unit, middle);
+  // up is straight ahead, and a bearing to the left turns it to the left
+  double const sine{std::sin(guide.towards->bearing)};
+  double const cosine{std::cos(guide.towards->bearing)};
+  auto turned{[&](double const ahead, double const left) -> panel_point {
+    return {pivot.x - (ahead * sine + left * cosine) * unit, pivot.y - (ahead * cosine - left * sine) * unit};
+  }};
+  auto const tip{turned(arrow, 0)};
+  for(auto const &[from, to] : {std::pair{tip, turned(-arrow, 0)}, std::pair{tip, turned(1, arrow * 0.75)}, std::pair{tip, turned(1, -arrow * 0.75)}}) {
+    drawing.strokes.push_back({from, to});
+  }
+  return drawing;
+}
+#endif
+
 void draw_hud(render::framebuffer &target, hud_drawing const &drawing, render::rgba_pixel const &colour, uint8_t const strength, bool const layered,
               int const first_row, int const last_row) {
   /// Each pixel takes its distance from the nearest stroke's edge, and from that how much of it the stroke covers and how

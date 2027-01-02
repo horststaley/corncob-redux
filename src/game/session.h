@@ -368,6 +368,44 @@ public:
   weapon_supply const &supply() const noexcept {
     return weapons.supply();
   }
+#ifndef N64
+  // Whether the briefing's start can be taken as things are: one in the air from an aircraft, an errand's from anywhere.
+  bool may_start_at(world::mission_start const &start) const noexcept {
+    return mode == player_mode::in_aircraft || (start.sends_on != world::errand::none && mode == player_mode::on_foot);
+  }
+  // The errand the player is on, whose guide the view shows; none in an aircraft, and once it is won.
+  world::errand on_errand() const noexcept {
+    return errands.on;
+  }
+private:
+  // The missions on foot, in a world that has them, for one player (session_errands.cpp).
+  struct errand_progress {
+    world::errand on{world::errand::none};
+    bool won{false};                                                           // One has been, in this flight.
+    std::array<std::optional<uint32_t>, 2> begun;                              // When each began, by the timer; its time is counted from then.
+    struct kept_object {
+      unsigned int index;
+      world::placed_object object;
+    };
+    std::vector<kept_object> things;                                           // What stands for them, and the saucers at their posts, as the flight began.
+  } errands;
+  void keep_errand_things();
+  void begin_errand(world::mission_start const &start);
+  void go_on_errand(world::errand which);
+  void leave_errand() noexcept;
+  void win_errand(world::errand which, resources::radio_notice news);
+  void send_saucers_back();
+  void bring_aircraft_home();
+  void advance_errands();
+  std::optional<graphics::walking_guide> errand_guide(maths::angle heading) const;
+#endif
+  // Whether nothing can hurt the player on foot: invulnerable, or on an errand, which cannot be lost.
+  bool unharmed_on_foot() const noexcept {
+#ifndef N64
+    if(errands.on != world::errand::none) return true;
+#endif
+    return invincible;
+  }
 };
 
 } // namespace corncob::game

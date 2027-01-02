@@ -187,6 +187,9 @@ session::session(resources::geometry_bank const &geometry, world::theatre theatr
     }
   }
   if(course) notice = "Slalom: +/- throttle; six markers, alternating sides; weapons disabled";
+#ifndef N64
+  keep_errand_things();
+#endif
 }
 
 void session::press(action const command) {
@@ -353,11 +356,11 @@ void session::find_surfaces() {
     }
     if(mode != player_mode::on_foot || object.type == world::object_type::crater || !within_xy(person.position)) continue;
     if(std::abs(static_cast<int64_t>(person.position.z) - object.position.z) >= object.collision_extents.z) continue;
-    if(has(definition, world::object_property::kills_person) && !invincible) {
+    if(has(definition, world::object_property::kills_person) && !unharmed_on_foot()) {
       fatal_contact = object.type;
       mode = player_mode::dead;
       notice = "Killed on foot";
-    } else if(has(definition, world::object_property::captures_person) && !invincible) {
+    } else if(has(definition, world::object_property::captures_person) && !unharmed_on_foot()) {
       mode = player_mode::captured;
       notice = "Captured";
     } else if(has(definition, world::object_property::walkable)) {
@@ -899,7 +902,7 @@ void session::update_person(input_state const &input, flight::time_step const st
   damp_fall_velocity(person.velocity, person.horizontal_damping, person.parachute ? 900 : 4800, step);
   if(person.position.z < floor) {
     int const descent{-static_cast<int>(person.velocity.z)};
-    if(descent >= 1800 && (person.parachute || descent >= 3200) && !invincible) {
+    if(descent >= 1800 && (person.parachute || descent >= 3200) && !unharmed_on_foot()) {
       mode = player_mode::dead;
       notice = "Fatal fall";
     } else {
@@ -1096,6 +1099,9 @@ void session::advance_step(input_state const &requested, flight::time_step const
     report(input, previous_objectives, step);
     if(woken && messages && !finished()) radio = resources::radio_notice::saucers_awake;
   });
+#ifndef N64
+  advance_errands();
+#endif
   judge(step);
   select(chosen);
 }
@@ -1491,6 +1497,9 @@ std::optional<world::placed_object> session::body(player_state const &state, boo
 }
 graphics::camera session::render_camera(bool const replacement_models) const {
   auto observer{camera()};
+#ifndef N64
+  if(!builder && !map) observer.guide = errand_guide(observer.attitude.heading);
+#endif
   // Only a drawn view carries the aircraft's dust and smoke: the simulation reads the camera for every object it
   // updates each step, and turning the wheels for each of those reads slowed it.
   if(!builder && !map) {
@@ -1738,6 +1747,10 @@ sortie_statistics session::results(bool const aborted) const {
   result.contacting_type = std::to_underlying(fatal_contact);
   result.elapsed_seconds = clock.elapsed();
   if(at_home() || mode == player_mode::returned) result.mark(sortie_status::home);
+#ifndef N64
+  // whoever has won an errand and is still on foot is among friends, as safe as at home
+  if(errands.won && mode == player_mode::on_foot) result.mark(sortie_status::home);
+#endif
   if(mode == player_mode::dead) {
     result.mark(sortie_status::killed);
   }
@@ -1768,6 +1781,7 @@ world::theatre session::snapshot() const {
   result.models = theatre.models;
   result.forcefields = theatre.forcefields;
   result.set_saucers(theatre.saucers, theatre.grounds);
+  result.set_errands(theatre.errands);
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
@@ -1790,6 +1804,12 @@ bool session::finished() const noexcept {
   return !match && out(*this) && (!other || out(*other));
 }
 void session::relocate(world::mission_start const &start) {
+#ifndef N64
+  if(start.sends_on != world::errand::none) {
+    begin_errand(start);
+    return;
+  }
+#endif
   continuous = {};
   /// DONEWMISS retains pitch/roll, assigns the intelligence start and launches with 5000 forward airflow
   if(mode != player_mode::in_aircraft) {
@@ -1822,6 +1842,10 @@ void session::relocate(world::mission_start const &start) {
 bool session::request_exit() {
   /// The first Escape away from base queues the original warning; a later Escape ends the sortie
   uint16_t constexpr warning_home_range{5200};
+#ifndef N64
+  // An errand keeps nobody from going, and its end is no place to be fetched from.
+  if(mode == player_mode::on_foot && (errands.won || errands.on != world::errand::none)) return true;
+#endif
   if(messages && !at_home(warning_home_range) && !exit_warned) {
     exit_warned = true;
     radio = mode == player_mode::in_aircraft ? resources::radio_notice::leave_aircraft : resources::radio_notice::leave_on_foot;

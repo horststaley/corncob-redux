@@ -115,7 +115,7 @@ void session::update_person_elapsed(input_state const &input, flight::time_step 
   }
   if(person.position.z < floor) {
     int const descent{-static_cast<int>(person.velocity.z)};
-    if(descent >= 1800 && (person.parachute || descent >= 3200) && !invincible) {
+    if(descent >= 1800 && (person.parachute || descent >= 3200) && !unharmed_on_foot()) {
       mode = player_mode::dead;
       notice = "Fatal fall";
     } else {

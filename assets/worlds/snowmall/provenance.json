@@ -1,6 +1,6 @@
 {
   "reference": "Stanfrost Shopping Center: GEN-245's open-air shopping centre at Christmas, under falling snow",
-  "origin": "Made for the horststaley/corncob-redux fork by tools/make_snowmall.py, which writes every file. The layout, where the buildings, walkways, car parks and roads are, follows a real open-air mall's, from OpenStreetMap's data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and no real mall's, shop's or city's name, logo or sign is used. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, but for a smaller, paler sun. The objects place the original game's own object types, drawn with its own models, none of which is copied here.",
+  "origin": "Made for the horststaley/corncob-redux fork by tools/make_snowmall.py, which writes every file. The layout, where the buildings, walkways, car parks and roads are, follows a real open-air mall's, from OpenStreetMap's data, simplified, turned and scaled. Everything else is original work: the names and signs are made up, and no real mall's, shop's or city's name, logo or sign is used. The briefing's first line, its sun, gravity, air, stars and atmosphere, is Morning's, from the original's morning.twr, but for a smaller, paler sun. The objects place the original game's own object types, drawn with its own models, none of which is copied here, but for the presents and the parked saucer, which have models made here.",
   "layout": {
     "source": "https://www.openstreetmap.org",
     "attribution": "© OpenStreetMap contributors",
@@ -13,21 +13,33 @@
   "files": [
     {
       "path": "snowmall.cct",
-      "source": "the mall's objects: the runway in the north car park, its control tower, the aircraft and the five saucers of its mission",
-      "bytes": 1519,
-      "sha256": "7d0bd3bc0b21469133e2f85c0283004ab4523c8603c05a66f63edfc71cc0a9c6"
+      "source": "the mall's objects: the runway in the north car park, its control tower, the aircraft, and its missions' five saucers, eight presents and parked saucer",
+      "bytes": 1726,
+      "sha256": "787d1cbb582a42d1dbb28eadccb2a7212ce8555a24558f59c78fb07fc28bc362"
     },
     {
       "path": "snowmall.twr",
-      "source": "the mall's sky, atmosphere and briefing, with its mission",
-      "bytes": 1413,
-      "sha256": "e958b6696de7f6b0911b4eec15cf26e172aafb3697cfcd98204291a9f9e35c05"
+      "source": "the mall's sky, atmosphere and briefing, with its missions",
+      "bytes": 2840,
+      "sha256": "04dc571991c3fc43d36e45260af770654cc2dd76ad5c37f719cccd0c17ab6529"
     },
     {
       "path": "snowmall.scenery",
       "source": "the mall's shops, walkways, car parks, roads, trees, cars, people and Christmas tree, under falling snow; its layout is from OpenStreetMap's data",
       "bytes": 2966551,
       "sha256": "f5e3adaf89999a226fec54a3d971f5964414b0e46a318ba1d22140e785ba5c16"
+    },
+    {
+      "path": "present.model",
+      "source": "a present to find, with balloons, drawn in place of the original survey marker in this world alone",
+      "bytes": 1331,
+      "sha256": "709142016da7b4cb6821a268f6a0016d67b4a4bfc59d965ec2ee37c003bd4309"
+    },
+    {
+      "path": "parked_saucer.model",
+      "source": "the saucer that has landed, on legs, drawn in place of the original saucer in this world alone",
+      "bytes": 4787,
+      "sha256": "86c4022b86c2d3f04c2916c6b67ceafead9175dda747455b31cda1da81bc931f"
     }
   ]
 }

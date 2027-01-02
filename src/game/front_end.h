@@ -248,7 +248,7 @@ private:
     bool narrow{false};                                                        // In small letters on a page of large ones, as a table too wide for those is.
   };
   std::vector<text_line> page_text;                                            // What a page to read has to say, as wide as it is: the tower's words,
-  std::vector<mission_box> mission_starts;                                     // and the boxes among them, for whoever is in an aircraft.
+  std::vector<mission_box> mission_starts;                                     // and the boxes among them: an errand's, and the others' for whoever is in an aircraft.
   bool may_start{true};
   std::optional<sortie_statistics> latest_result;
   struct career_announcement {
@@ -620,7 +620,7 @@ public:
   void finish_two_players();
   // Pauses a flight in its menu, which tells what is left to do in its world and what ending it as it stands would score.
   void show_menu(world::theatre const *flown_over = nullptr, sortie_statistics const &so_far = {});
-  // The tower's briefing of an airfield. Only from an aircraft may one start at a mission.
+  // The tower's briefing of an airfield. Only from an aircraft may one start at a mission, but for an errand on foot.
   void show_intelligence(world::theatre const &world, unsigned int airfield = tower_briefing::central_airfield, bool aboard = true);
   void show_current_score(sortie_statistics const &result, std::string_view practised = {});
   void show_boss();

@@ -1224,6 +1224,9 @@ void front_end::show_radio(resources::radio_notice const notice, render::framebu
     radio->lines[1].text = "  Call rescue: " + label(control_id::rescue);
   } else if(notice == resources::radio_notice::training) {
     radio->lines[1].text = "    F4: current control bindings";
+  } else if(notice == resources::radio_notice::parked_saucer) {
+    radio->lines[4].text += label(control_id::charge);
+    radio->lines[5].text += label(control_id::detonate);
   }
   if(on_phone()) say_on_touch(notice);
 

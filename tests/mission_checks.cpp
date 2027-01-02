@@ -874,7 +874,7 @@ void check_pictures(std::filesystem::path const &scratch) {
     shown.career.open_theatre("dusk", world::load_theatre("dusk"));
   }};
   std::array<picture, 57> constexpr pictures{{
-    {"every mission", "m", 0, "", 0x28a1e9142f0f6160, 0x92b530dde8ee9eb8},
+    {"every mission", "m", 0, "", 0xaad50746fd8f69bd, 0xe893558309bdbcec},
     {"a question about whoever flew last", "", 0, "", 0x123793067ad6a3ea, 0xf755bc93d84fa4c8},
     {"the main menu", "", 0, "", 0x556cd6863e79a1ac, 0xd58567109860c07},
     {"the main menu after a flight", "", 2, "", 0x6d8a8eb534085e82, 0xa400c2bb558b88e5},

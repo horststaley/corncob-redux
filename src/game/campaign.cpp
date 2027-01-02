@@ -7,6 +7,7 @@
 #include "maths/integer.h"
 #include "platform/storage.h"
 #include "resources/binary_reader.h"
+#include "world/errands.h"
 #include "world/saucer_posts.h"
 #include "world/theatre_catalog.h"
 
@@ -77,7 +78,7 @@ std::vector<std::filesystem::path> owned_theatres(std::filesystem::path const &d
 
 unsigned int remaining_objectives(world::theatre const &theatre) {
   /// INT's survey treats preset-complete anchors separately from objectives still available to the pilot
-  return static_cast<unsigned int>(std::ranges::count_if(theatre.objects, [](auto const &object){
+  return world::errands_left(theatre) + static_cast<unsigned int>(std::ranges::count_if(theatre.objects, [](auto const &object){
     if(!object.has(world::object_flag::present) || object.has(world::object_flag::objective_complete)) return false;
     using enum world::object_type;
     return object.type == generator_orb || object.type == destroyed_generator_orb || object.type == objective_saucer
@@ -87,9 +88,10 @@ unsigned int remaining_objectives(world::theatre const &theatre) {
 }
 
 world::theatre saved_world(std::span<uint8_t const> const data, world::theatre const &original) {
-  /// The live world after a THT file's header, with its saucers, if they have posts, back at them
+  /// The live world after a THT file's header, with its saucers, if they have posts, back at them, and its errands in order
   auto result{world::decode_theatre(data.subspan(theatre_header_bytes))};
   world::settle_saucers(result, original);
+  world::settle_errands(result, original);
   return result;
 }
 
@@ -452,7 +454,11 @@ std::optional<world::theatre> campaign_store::load_world(std::string_view const 
   if(!state().selected) {
     if(state().trainee_active_theatre && state().trainee_theatres[*state().trainee_active_theatre].definition == theatre) {
       auto result{state().trainee_theatres[*state().trainee_active_theatre].state};
-      if(result.saucers != world::saucer_posts::none) world::settle_saucers(result, world::load_theatre(theatre));
+      if(result.saucers != world::saucer_posts::none) {
+        auto const original{world::load_theatre(theatre)};
+        world::settle_saucers(result, original);
+        world::settle_errands(result, original);
+      }
       return result;
     }
     return std::nullopt;

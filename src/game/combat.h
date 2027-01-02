@@ -2,6 +2,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 #include "maths/random.h"
 #include "flight/aircraft.h"
 #include "game/statistics.h"
@@ -172,6 +173,26 @@ public:
   weapon_supply const &supply() const noexcept {
     return supplies[selected];
   }
+#ifndef N64
+private:
+  std::optional<maths::world_position> charge_blast;
+
+public:
+  // Where the planted charge that waits to be set off is; none if none does.
+  std::optional<maths::world_position> planted_charge() const noexcept;
+  // Whether a planted charge, waiting or set off, has yet to go off.
+  bool charge_out() const noexcept;
+  // Where a planted charge has gone off since last asked.
+  std::optional<maths::world_position> take_charge_blast() noexcept {
+    return std::exchange(charge_blast, std::nullopt);
+  }
+  // Takes back what is planted, and has the walking pilot carry a charge.
+  void carry_charge() noexcept;
+  // Blows up one of the world's own objects that stands for an errand, for good.
+  void burst(unsigned int index);
+  // Counts an errand as one of the sortie's objectives, with what its quick time adds to the score.
+  void count_errand(uint16_t quick_points) noexcept;
+#endif
 };
 
 bool objects_overlap(world::placed_object const &a, world::placed_object const &b) noexcept;

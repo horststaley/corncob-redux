@@ -6,15 +6,16 @@ its north car park and fly down its walkways, over its roofs, or land and walk.
 
 It has five big stores, some sixty shops with made-up names, a tall tree with
 twinkling lights in the plaza, Santa in a pavilion with a line of alien children
-waiting, and shoppers walking about. It has [one mission](#the-mission), and
-nothing here attacks until you hit one of its flying saucers.
+waiting, and shoppers walking about. It has [a mission to fly](#the-mission) and
+[two on foot](#the-missions-on-foot), and nothing here attacks until you hit one of
+its flying saucers.
 
 It is the world `other_worlds/snowmall`, last in the Other Worlds menu, with its
 own career files like any other world's; it is not one that completing the
 campaign needs. [tools/make_snowmall.py](../../tools/make_snowmall.py) writes it,
 in the same formats as [COBWORKS](../cobworks): its objects in a CCT, its
-briefing in a TWR, and its shops and snow as [world
-scenery](../world-scenery.md). [assets/worlds/snowmall/provenance.json](../../assets/worlds/snowmall/provenance.json)
+briefing in a TWR, its shops and snow as [world
+scenery](../world-scenery.md), and two [models](../replacement-models.md). [assets/worlds/snowmall/provenance.json](../../assets/worlds/snowmall/provenance.json)
 lists each file.
 
 ## The mission
@@ -91,9 +92,67 @@ edition, in a byte of the original's file that nothing reads, the first tile's
 storage flags: 1 since the mission, 0 before. That is how a save from before is
 known, and why it gets the saucers only once.
 
+## The missions on foot
+
+GEN-323 adds two more, for a walk instead of a flight. F2 lists them with Present
+Danger, in any order. "Start there" puts you on foot on the long walk near the
+mall's middle, wherever you were. An aircraft you were flying is parked at the
+airfield, and one that stood stays where it was: neither costs you an aircraft, points
+or a mark against the flight.
+
+**Lost Presents**: the wind has blown eight presents from under the big tree all
+over the mall. Each has three balloons, to tell it from the presents that are only
+scenery. Walk up to one to pick it up, and when you have all eight, walk back to the
+tree. A walk straight round takes about four and a half minutes.
+
+**Parked Saucer**: an empty saucer stands across the lane of the small south car park,
+with nobody near it. Walk up to it, plant the charge you carry, get clear, and set it
+off. Straight there and back a little takes about three and a half minutes. If a charge goes off in the wrong
+place, or is never set off, you are given another.
+
+At the top of the view, in gold, is what to do next, and an arrow that turns to point
+the way, with how many steps are left. A step is three quarters of a real metre.
+
+![Where Lost Presents starts](lost-presents.jpg)
+
+![One of the presents to find, and the way to it](present.jpg)
+
+![The parked saucer, from the lane beside it](parked-saucer.jpg)
+
+![The charge planted by the saucer](charge.jpg)
+
+- **Nothing attacks, and there is no way to lose.** There is no time limit. A win within ten
+  minutes adds up to 150 points, more the quicker it is, before the score is
+  multiplied as ever. A slower one still wins, with the mission's usual points.
+- **The saucers sleep through both.** While a mission on foot is under way, nothing
+  hits or wakes the five over the car parks. If you had woken them, "Start there" sends those that
+  are left back to their posts and to sleep, and takes away the KLAs they sent. Those
+  shot down stay down and still count, and those hit stay as badly hit.
+- **Time can pass fast** all the way. Even then a step is about a twentieth of a present's reach.
+- **Each is won by itself** and stays won in the career, told when you win, not when you
+  land. One left unfinished begins again whole on the next flight. A career saved
+  before these missions keeps all it had, and is given both.
+- **They can be met by chance.** A present you walk past is picked up, and begins Lost
+  Presents, as planting a charge by the saucer begins Parked Saucer. Boarding an aircraft puts the
+  guide away.
+- With two players there are no missions on foot.
+
+Which are won is kept where the [edition](#the-one-rule-the-mall-changes) is, one tile on: the
+second tile's storage flags, which nothing else reads. Each present is an object of the original's
+`survey_marker` type, and the parked saucer one of its `saucer`, drawn in this world alone
+from [present.model](../../assets/worlds/snowmall/present.model) and
+[parked_saucer.model](../../assets/worlds/snowmall/parked_saucer.model), by both
+renderers. Only the charge can burst the saucer.
+
+A briefing says that its mission is on foot with a fifth number after its
+start's heading, 1 or 2. No original briefing has one.
+[src/world/errands.h](../../src/world/errands.h) has the rules, and
+[tests/errands_checks.cpp](../../tests/errands_checks.cpp) plays both missions by the player's own
+controls.
+
 ## The layout
 
-![The mall's plan: the big stores in red, other shops in tan, car parks in blue-grey, garages in green-grey, walkways in light grey, the saucers' posts in green](map.png)
+![The mall's plan: the big stores in red, other shops in tan, car parks in blue-grey, garages in green-grey, walkways in light grey, the saucers' posts in green, the presents in red, the parked saucer in pale blue](map.png)
 
 Buildings, walkways, car parks and roads are where a real open-air mall's are,
 from OpenStreetMap's data: © [OpenStreetMap
@@ -215,9 +274,10 @@ Working out where the 77,000 flakes are, and which 14,000 or so show round the
 eye, takes about 0.7 ms of that, in either renderer. The rest is drawing them. The
 other work moves these figures from run to run by more than the snow costs.
 
-The CPU renderer draws about 1,940 polygons for the long-walk still and 2,490 for the
-overview. The checks' own views, much like them but at 640x350, take about 2,080 and
-2,680, and are held under 2,200 and 2,900.
+The CPU renderer draws about 2,090 polygons for the long-walk still and 2,700 for the
+overview, some 150 of them the presents and the parked saucer, which take no time that
+can be measured. The checks' own views, much like them but at 640x350, take about 2,230 and
+2,830, and are held under 2,300 and 2,900.
 The cockpit's mirror draws the view behind as well: the scripted flight below
 draws 5,140 to 6,690 a frame in all at 640x350, where COBWORKS's draws up to 7,200.
 Three things keep that down:
@@ -256,9 +316,9 @@ their paths.
 ## The Nintendo 64
 
 The [N64 port](../../ports/n64) flies White Sands alone, so the mall can't be
-chosen there. Its files are on the cartridge with the other worlds'. The saucers'
-setting is fixed at `none` when that port is compiled, so its program is the same
-with it as without.
+chosen there. Its files are on the cartridge with the other worlds', but for the two
+models. The saucers' setting is fixed at `none` when that port is compiled, and the
+missions on foot are left out, so its program is the same with them as without.
 
 ## Pictures
 

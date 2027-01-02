@@ -395,6 +395,9 @@ void combat::detonate(unsigned int const index) {
   auto &object{theatre.objects[index]};
   auto const source{object};
   if(source.type == world::object_type::bomb) {
+#ifndef N64
+    if(source.has(world::object_flag::special)) charge_blast = maths::world_position{source.position};
+#endif
     explosion(source.position, 0x60);
     scatter(source, (source.flags & 2u) != 0 ? 5 : 15, fragment_pattern::incendiary, tick_step);
     object.flags = 0;
@@ -408,6 +411,10 @@ void combat::detonate(unsigned int const index) {
       crater_arm_timer = static_cast<uint16_t>(full_lifetime - 100u);
       object.timer = (source.flags & 2u) != 0 ? static_cast<uint16_t>(full_lifetime >> 4) : full_lifetime;
       object.flags = source.flags & 0x911u;
+#ifndef N64
+      // A planted charge's crater stays for good, but for one left on an errand, which snows over as a bomb's does.
+      if(theatre.saucers == world::saucer_posts::undisturbed) object.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
+#endif
       object.pose = world::model_pose::blast_crater;
     }
   } else {
@@ -445,6 +452,10 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
   }
   if(!object.has(world::object_flag::collision_callback)) return original_partner;
   using enum world::object_type;
+#ifndef N64
+  // Nothing touches them while the player is on an errand.
+  if(object.type == objective_saucer && theatre.saucers == world::saucer_posts::undisturbed) return original_partner;
+#endif
   // One hit wakes every saucer at its post.
   if(object.type == objective_saucer && theatre.saucers == world::saucer_posts::asleep) theatre.set_saucers(world::saucer_posts::awake);
   // Slalom changes these collision handlers as well as their geometry: trees are inert; BMRTIM calls GMDEST for the farm.
@@ -978,5 +989,43 @@ unsigned int combat::stored_objects() const noexcept {
   /// Distinguish persistent theatre records from the fixed transient pools
   return scenery_count;
 }
+
+#ifndef N64
+std::optional<maths::world_position> combat::planted_charge() const noexcept {
+  for(auto const &object : theatre.objects) {
+    if(object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special)
+      && (object.flags & 4u) != 0) return maths::world_position{object.position};
+  }
+  return std::nullopt;
+}
+bool combat::charge_out() const noexcept {
+  return std::ranges::any_of(theatre.objects, [](world::placed_object const &object){
+    return object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special);
+  });
+}
+void combat::carry_charge() noexcept {
+  for(auto &object : theatre.objects) {
+    if(object.type == world::object_type::bomb && object.has(world::object_flag::special)) object.flags = 0;
+  }
+  supplies[selected].charge_available = true;
+}
+void combat::burst(unsigned int const index) {
+  /// Several blasts across its width, its debris and its pieces; all of them harmless to whoever watches
+  auto &object{theatre.objects.at(index)};
+  auto const source{object};
+  object.flags = 0;
+  theatre.mark_slot(index, true);
+  for(vec2<int32_t> const &off : {vec2<int32_t>{0, 0}, vec2<int32_t>{4500, 1500}, vec2<int32_t>{-3500, 3500}, vec2<int32_t>{-1000, -5000}}) {
+    explosion({maths::dword(static_cast<int64_t>(source.position.x) + off.x), maths::dword(static_cast<int64_t>(source.position.y) + off.y), source.position.z}, 0x20);
+  }
+  scatter(source, 12, fragment_pattern::upward, tick_step);
+  shatter(source, 12, false);
+  impact_sound();
+}
+void combat::count_errand(uint16_t const quick_points) noexcept {
+  ++statistics.objectives_completed;
+  statistics.quick_points = static_cast<uint16_t>(statistics.quick_points + quick_points);
+}
+#endif
 
 } // namespace corncob::game

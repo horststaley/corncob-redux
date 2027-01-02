@@ -1075,6 +1075,9 @@ struct scene_renderer::frame_state {
   std::optional<std::vector<sharp_instruments::shape>> sharp_marks;
   std::shared_ptr<sharp_instruments const> sharp_dials;
   hud_drawing hud;                                                             // The third-person view's HUD, if the frame shows it.
+#ifndef N64
+  render::rgba_pixel hud_colour{hud_green};
+#endif
   std::optional<clip_rectangle> mirror_bounds;                                 // Where its rear-view mirror goes, if it shows one,
   render::framebuffer mirror{.pixels{}};                                       // and the mirror's picture, exactly that size.
   double scale{1.0};
@@ -1757,6 +1760,9 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
     // the frame's own output shows only what the processor draws, and elsewhere nothing. A backend that draws the
     // cockpit too takes the panel's own pixels instead, when the processor draws nothing else around and over them.
     state.backend_cockpit = backend->draws_cockpit_itself() && !hud && !settings.sharp_instruments;
+#ifndef N64
+    state.backend_cockpit = state.backend_cockpit && !observer.guide;
+#endif
     if(!state.backend_cockpit) {
       for(auto const &view : views) {
         for(int y{view.bounds.top}; y < view.bounds.bottom; ++y) {
@@ -1900,6 +1906,11 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   state.sharp_dials = sharp_dials;
   state.hud = {};
   if(hud) state.hud = lay_out_hud(read_hud(telemetry->aircraft), views.front().bounds, hud_sight, settings.gunsight_size, state.mirror_bounds.has_value());
+#ifndef N64
+  if(observer.guide && !observer.map_mode) state.hud = lay_out_guide(*observer.guide, views.front().bounds);
+  auto const &lettering{state.hud.guides ? guide_gold : hud_green};
+  state.hud_colour = indexed.monochrome ? render::rgba_pixel{255, 255, 255} : lettering;
+#endif
   state.palette = palette;
   render::mark_frame(render::frame_part::cockpit);
   return true;
@@ -2037,7 +2048,11 @@ bool scene_renderer::finish_frame(frame_state &state, render::framebuffer &outpu
       }
     }
     // The HUD goes over everything, fading with the palette; a kept frame's goes into its layer, for the card to blend.
+#ifdef N64
     draw_hud(target, state.hud, indexed.monochrome ? render::rgba_pixel{255, 255, 255} : hud_green, state.palette_brightness, state.kept, top, bottom);
+#else
+    draw_hud(target, state.hud, state.hud_colour, state.palette_brightness, state.kept, top, bottom);
+#endif
   });
   render::mark_frame(render::frame_part::cockpit);
   // The indexed frame outlives the frame, and is handed on; it must not keep pointing at its view_colour.

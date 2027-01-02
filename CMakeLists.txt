@@ -223,6 +223,7 @@ add_library(corncob_core STATIC
   src/game/session_duel.cpp
   src/game/dogfight.cpp
   src/game/session_elapsed.cpp
+  src/game/session_errands.cpp
   src/game/split_screen.cpp
   src/game/two_players.cpp
   src/game/session.h
@@ -334,6 +335,7 @@ add_library(corncob_core STATIC
   src/world/training.cpp
   src/world/training.h
   src/world/airfields.cpp
+  src/world/errands.cpp
   src/world/saucer_posts.cpp
   src/world/theatre_catalog.cpp
   src/world/world.cpp
@@ -386,6 +388,8 @@ embed_resource(cobworks_vacuum_model worlds/cobworks/vacuum.model)
 embed_resource(snowmall_world worlds/snowmall/snowmall.cct)
 embed_resource(snowmall_briefing worlds/snowmall/snowmall.twr)
 embed_resource(snowmall_scenery worlds/snowmall/snowmall.scenery)
+embed_resource(snowmall_present_model worlds/snowmall/present.model)
+embed_resource(snowmall_parked_saucer_model worlds/snowmall/parked_saucer.model)
 
 
 # The optional GPU world renderer loads OpenGL from whichever context it is given, so it links no GL library.
@@ -580,6 +584,10 @@ if(BUILD_TESTING)
   corncob_check(forcefield_rule_checks forcefield_rules)
   corncob_check(saucer_posts_checks saucer_posts "${PROJECT_BINARY_DIR}/saucer-posts-checks" rules)
   add_test(NAME saucer_posts_flights COMMAND saucer_posts_checks "${PROJECT_BINARY_DIR}/saucer-posts-checks" flights)
+  corncob_check(errands_checks errands "${PROJECT_BINARY_DIR}/errands-checks" rules)
+  foreach(part IN ITEMS starts presents fast saucer)
+    add_test(NAME errands_${part} COMMAND errands_checks "${PROJECT_BINARY_DIR}/errands-checks" ${part})
+  endforeach()
   corncob_check(gl_dialect_checks gl_dialect)
   target_link_libraries(gl_dialect_checks PRIVATE corncob_gpu)
   corncob_check(gpu_checks gpu_renderer_settings settings "${PROJECT_BINARY_DIR}/gpu-checks")

@@ -790,7 +790,7 @@ auto main(int const argc, char const *const argv[])->int {
     }
     if(front.in_flight()) game->resume_from_tower();
     if(front.take_map()) game->press(corncob::game::action::toggle_map);
-    if(auto const relocation{front.take_relocation()}; relocation && game->player() == corncob::game::player_mode::in_aircraft) game->relocate(*relocation);
+    if(auto const relocation{front.take_relocation()}; relocation && game->may_start_at(*relocation)) game->relocate(*relocation);
     double const now{glfwGetTime()};
     double const elapsed{std::min(now - previous_time, 0.1)};
     previous_time = now;

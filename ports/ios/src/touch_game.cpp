@@ -1261,7 +1261,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   }
   if(s.walked < 0 && s.walking_live()) s.walked = 0;
   if(front.take_map()) s.game->press(game::action::toggle_map);
-  if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
+  if(auto const relocation{front.take_relocation()}; relocation && s.game->may_start_at(*relocation)) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};
   s.previous_time = now;
   s.hand_time += elapsed;

@@ -91,6 +91,9 @@ score_factors calculate_score_factors(sortie_statistics const &statistics, score
     score = maths::dword(static_cast<int64_t>(score)
       + maths::word((q + 1) * (statistics.kla_kills[q] + statistics.vehicle_kills[q])));
   }
+#ifndef N64
+  score = maths::dword(static_cast<int64_t>(score) + statistics.quick_points);
+#endif
   return {
     .present{present_factor},
     .mission{sortie_factor},

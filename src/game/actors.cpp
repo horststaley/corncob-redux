@@ -274,7 +274,7 @@ void actors::update_saucer(world::placed_object &object, actor_context const &co
     return;
   }
   if(object.type == world::object_type::objective_saucer && object.timer >= 32'700) {
-    if(theatre.saucers == world::saucer_posts::asleep) {
+    if(theatre.saucers == world::saucer_posts::asleep || theatre.saucers == world::saucer_posts::undisturbed) {
       object.timer = 32'767;
       return;
     } else if(theatre.saucers == world::saucer_posts::awake || (object.flags & 0x4000u) == 0) {
