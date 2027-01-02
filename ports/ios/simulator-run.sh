@@ -12,7 +12,7 @@
 # with the app's icon; and simulator-send.sh's sending of sessions. On that
 # iPhone, the iPhone Duo, an iPad and a small iPhone: screenshots of the buttons in the main menu, before a flight and with
 # one paused, and in flight and on foot, with their pop-out shut and open, and the screen each gives the app in each run's
-# log; on the iPhone and the iPad, also of the flight sliders in use. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
+# log; on the iPhone and the iPad, also of the flight sliders in use, and on the iPhone of a mission on foot. The Duo's are taken folded, on its outer screen, and then unfolded, on its inner one, by the devicehubctl that DEVICEHUBCTL names (github.com/ChrisThoma/devicehubctl), as simctl has no way to unfold it; with
 # no DEVICEHUBCTL the Duo stays folded and no finger taps, and a devicehubctl that can't unfold it, or can't tap, fails the
 # unfolded runs, or the finger's, alone.
 # Unfolded, the walking hand walks there too, and a hold to each side rolls the aircraft. Each run's
@@ -604,6 +604,8 @@ PYTHON
     made+=("$role")
   elif part controls; then
     controls "controls-$role"
+    # Lost Presents begun from the mission page, with the buttons on foot and, clear of them, what the mission says.
+    take "controls-$role-lost-presents" 300 13 --theatre=other_worlds/snowmall --renderer=gpu --press=enter@5,f2@6,pagedown@7,enter@8,enter@10 --seconds=1200 --no-sound --no-music
   fi
   if part home; then
     # The home screen, with the app's icon and name among the simulator's own apps, once the app has ended: an app the

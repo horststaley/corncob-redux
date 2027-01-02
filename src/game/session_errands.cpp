@@ -65,7 +65,6 @@ void session::begin_errand(world::mission_start const &start) {
     theatre.objects[index] = object;
     theatre.mark_slot(index, false);
   }
-  send_saucers_back();
   errands.begun[place_of(start.sends_on)].reset();
   go_on_errand(start.sends_on);
   refresh_enemies();
@@ -73,6 +72,8 @@ void session::begin_errand(world::mission_start const &start) {
   if(messages) radio = start.sends_on == world::errand::lost_presents ? resources::radio_notice::lost_presents : resources::radio_notice::parked_saucer;
 }
 void session::go_on_errand(world::errand const which) {
+  /// Nothing attacks on an errand, so saucers that were awake go back to sleep, however it came to begin
+  send_saucers_back();
   auto &begun{errands.begun[place_of(which)]};
   if(!begun) begun = fast_ticks;
   errands.on = which;
@@ -84,11 +85,14 @@ void session::leave_errand() noexcept {
   if(theatre.saucers == world::saucer_posts::undisturbed) theatre.set_saucers(world::saucer_posts::asleep);
 }
 void session::win_errand(world::errand const which, resources::radio_notice const news) {
+  /// The other, if the player had begun it too, goes on
   auto const begun{errands.begun[place_of(which)].value_or(fast_ticks)};
   weapons.count_errand(quick_points(fast_ticks - begun));
   world::finish_errand(theatre, which);
   errands.won = true;
   leave_errand();
+  if(auto const other{which == world::errand::lost_presents ? world::errand::parked_saucer : world::errand::lost_presents};
+    errands.begun[place_of(other)] && !world::errand_done(theatre, other)) go_on_errand(other);
   notice = "Mission complete";
   if(messages) radio = news;
 }
@@ -151,10 +155,8 @@ void session::advance_errands() {
     return;
   }
   using enum world::errand;
-  // With the saucers flying, only the briefing's start, which sends them back, leads to an errand's guide.
-  bool const peaceful{theatre.saucers != world::saucer_posts::awake};
   auto met{[&](world::errand const which){
-    if(errands.on == none && peaceful) go_on_errand(which);
+    if(errands.on == none) go_on_errand(which);
     else if(!errands.begun[place_of(which)]) errands.begun[place_of(which)] = fast_ticks;
   }};
   if(!remote && world::take_present(theatre, person.position)) {
@@ -164,10 +166,12 @@ void session::advance_errands() {
     if(first && messages && errands.on == lost_presents) radio = resources::radio_notice::lost_presents;
   }
   if(!remote && !world::errand_done(theatre, lost_presents) && world::presents_left(theatre) == 0 && world::at_tree(theatre, person.position)) {
+    met(lost_presents);
     win_errand(lost_presents, resources::radio_notice::presents_home);
   }
   if(auto const planted{weapons.planted_charge()}; planted && errands.on != parked_saucer && world::blast_reaches(theatre, *planted)) met(parked_saucer);
   if(auto const blast{weapons.take_charge_blast()}; blast && world::blast_reaches(theatre, *blast)) {
+    met(parked_saucer);
     weapons.burst(*world::parked_saucer(theatre));
     win_errand(parked_saucer, resources::radio_notice::saucer_burst);
   }

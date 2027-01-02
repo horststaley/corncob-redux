@@ -325,4 +325,8 @@ struct walk_layout {
 // come and go.
 walk_layout lay_out_walk(menu_place const &area);
 
+// How far down the game's view, which fills `clear`, a mission on foot has its guide, as a part of the view's height: below the
+// row and the hint of the controls laid out on area, and where a radio box, while one is up, is over all of it.
+double guide_from_top(menu_place const &clear, menu_place const &area);
+
 } // namespace corncob::ios

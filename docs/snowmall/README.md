@@ -110,8 +110,9 @@ with nobody near it. Walk up to it, plant the charge you carry, get clear, and s
 off. Straight there and back a little takes about three and a half minutes. If a charge goes off in the wrong
 place, or is never set off, you are given another.
 
-At the top of the view, in gold, is what to do next, and an arrow that turns to point
-the way, with how many steps are left. A step is three quarters of a real metre.
+Along the top of the view, in gold on a dark plate, is what to do next, an arrow that turns to point the
+way, and how many steps are left. A step is three quarters of a real metre. With touch
+buttons it is lower, under their top row and its hint, and a radio box covers all of it.
 
 ![Where Lost Presents starts](lost-presents.jpg)
 
@@ -125,11 +126,11 @@ the way, with how many steps are left. A step is three quarters of a real metre.
   minutes adds up to 150 points, more the quicker it is, before the score is
   multiplied as ever. A slower one still wins, with the mission's usual points.
 - **The saucers sleep through both.** While a mission on foot is under way, nothing
-  hits or wakes the five over the car parks. If you had woken them, "Start there" sends those that
-  are left back to their posts and to sleep, and takes away the KLAs they sent. Those
-  shot down stay down and still count, and those hit stay as badly hit.
+  hits or wakes the five over the car parks. If you had woken them, a mission on foot that
+  begins sends those that are left back to their posts and to sleep, and takes away the KLAs
+  they sent. Those shot down stay down and still count, and those hit stay as badly hit.
 - **Time can pass fast** all the way. Even then a step is about a twentieth of a present's reach.
-- **Each is won by itself** and stays won in the career, told when you win, not when you
+- **Each is won by itself**, and the other goes on if you had begun it. It stays won in the career, told when you win, not when you
   land. One left unfinished begins again whole on the next flight. A career saved
   before these missions keeps all it had, and is given both.
 - **They can be met by chance.** A present you walk past is picked up, and begins Lost

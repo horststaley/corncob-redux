@@ -205,18 +205,66 @@ void guide_layout_checks() {
       auto const all{extent(alone.strokes)};
       double const reach{alone.half_width + alone.edge};
       double const middle{(view.left + view.right) * 0.5};
-      require(alone.guides && all.left - reach > view.left && all.right + reach < view.right && all.top - reach >= view.top && all.bottom < view.bottom * 0.15, "a guide's words aren't along the top of the view");
+      require(alone.guides && all.left - reach > view.left && all.right + reach < view.right && all.top - reach >= view.top && all.bottom + reach <= view.top + graphics::guide_depth * std::min(view.right / 640.0, view.bottom / 350.0), "a guide's words aren't along the top of the view");
       require(std::abs(all.left + all.right - 2 * middle) < view.right * 0.02, "a guide's words aren't in the middle");
       for(int turn{-3}; turn != 5; ++turn) {
         double const bearing{turn * quarter / 2};
         auto const guide{graphics::lay_out_guide({.words{words}, .towards{{.bearing{bearing}, .steps{1'234}}}}, view)};
-        require(guide.strokes.size() > alone.strokes.size() + 3 && extent(guide.strokes).bottom + reach < view.bottom * 0.2, "a guide hasn't its arrow and its steps, or reaches down the view");
-        // the shaft, from the tip, is the first of the arrow's three strokes, which come last
-        auto const &shaft{guide.strokes[guide.strokes.size() - 3]};
+        auto const line{extent(guide.strokes)};
+        require(guide.strokes.size() > alone.strokes.size() + 3 && line.left - reach > view.left && line.right + reach < view.right && line.top - reach >= view.top
+          && line.bottom + reach <= view.top + graphics::guide_depth * std::min(view.right / 640.0, view.bottom / 350.0), "a guide hasn't its arrow and its steps, or leaves its line");
+        for(auto const &[drawn, within] : {std::pair{&alone, all}, std::pair{&guide, line}}) {
+          auto const &plate{*drawn->plate};
+          double const half{drawn->plate_half_width};
+          require(plate.from.x - half * 0.5 <= within.left && plate.to.x + half * 0.5 >= within.right && plate.from.y - half < within.top && plate.from.y + half > within.bottom,
+                  "a guide's plate isn't behind all of it");
+          require(plate.from.x - half - 1.5 > view.left && plate.to.x + half + 1.5 < view.right && plate.from.y - half - 1.5 >= view.top - 1e-9
+            && plate.from.y + half + 1.5 <= view.top + graphics::guide_depth * std::min(view.right / 640.0, view.bottom / 350.0) + 1e-9, "a guide's plate leaves its line");
+        }
+        // as far down as it is asked to be, and otherwise the same
+        auto const lower{graphics::lay_out_guide({.words{words}, .towards{{.bearing{bearing}, .steps{1'234}}}, .from_top{0.25}}, view)};
+        require(lower.strokes.size() == guide.strokes.size() && std::abs(extent(lower.strokes).top - line.top - view.bottom * 0.25) < 1e-6 && extent(lower.strokes).left == line.left, "a guide isn't as far down as it is asked to be");
+        // the shaft, from the tip, is the first stroke after the words
+        auto const &shaft{guide.strokes[alone.strokes.size()]};
         double const length{std::hypot(shaft.to.x - shaft.from.x, shaft.to.y - shaft.from.y)};
         require(std::abs((shaft.to.x - shaft.from.x) / length - std::sin(bearing)) < 1e-6 && std::abs((shaft.to.y - shaft.from.y) / length - std::cos(bearing)) < 1e-6, "a guide's arrow points elsewhere");
       }
     }
+  }
+}
+
+void guide_drawing_checks() {
+  /// The gold is whole, and whatever is round it is dark, over snow, a lit window or a red awning; and the layer over views kept on
+  /// the graphics card, blended as the card blends it, looks as drawing over the frame does
+  auto const guide{graphics::lay_out_guide({.words{"PRESENTS LEFT: 8"}, .towards{{.bearing{0.4}, .steps{57}}}, .from_top{0.25}}, {0, 0, 956, 440})};
+  auto const near{[](uint8_t const a, uint8_t const b){return std::abs(a - b) <= 1;}};
+  for(auto const &behind : {render::rgba_pixel{255, 255, 255}, render::rgba_pixel{255, 255, 85}, render::rgba_pixel{255, 85, 85}}) {
+    render::framebuffer direct{.width{956}, .height{440}, .pixels{std::vector<render::rgba_pixel>(956 * 440, behind)}};
+    graphics::draw_hud(direct, guide, graphics::guide_gold, 255, false, 0, 440);
+    render::framebuffer layer{.width{956}, .height{440}, .pixels{std::vector<render::rgba_pixel>(956 * 440, render::rgba_pixel{0, 0, 0, 0})}};
+    for(int top{0}; top < 440; top += 37) graphics::draw_hud(layer, guide, graphics::guide_gold, 255, true, top, top + 37);
+    unsigned int gold{0};
+    for(size_t i{0}; i != direct.pixels.size(); ++i) {
+      auto const &pixel{direct.pixels[i]};
+      auto const &over{layer.pixels[i]};
+      require(near(pixel.red, graphics::hud_blend(behind.red, over.red, over.alpha)) && near(pixel.green, graphics::hud_blend(behind.green, over.green, over.alpha))
+        && near(pixel.blue, graphics::hud_blend(behind.blue, over.blue, over.alpha)), "a layered guide differs from one drawn over the frame");
+      if(same_colour(pixel, graphics::guide_gold)) ++gold;
+      double const x{static_cast<double>(i % 956) + 0.5};
+      double const y{static_cast<double>(i / 956) + 0.5};
+      bool const on_plate{x > guide.plate->from.x && x < guide.plate->to.x && std::abs(y - guide.plate->from.y) < guide.plate_half_width - 1};
+      double nearest{1e9};
+      for(auto const &stroke : guide.strokes) {
+        double const dx{stroke.to.x - stroke.from.x};
+        double const dy{stroke.to.y - stroke.from.y};
+        double const squared{dx * dx + dy * dy};
+        double const along{squared > 0 ? std::clamp(((x - stroke.from.x) * dx + (y - stroke.from.y) * dy) / squared, 0.0, 1.0) : 0.0};
+        nearest = std::min(nearest, std::hypot(x - stroke.from.x - along * dx, y - stroke.from.y - along * dy));
+      }
+      if(on_plate && nearest > guide.half_width + 0.5) require(pixel.red < 130 && pixel.green < 130 && pixel.blue < 130, "the picture shows too light round a guide's letters");
+      if(!on_plate && (std::abs(y - guide.plate->from.y) > guide.plate_half_width + 1.5)) require(same_colour(pixel, behind), "a guide's plate goes beyond its edge");
+    }
+    require(gold > 300, "a guide's letters aren't whole over its plate");
   }
 }
 
@@ -585,6 +633,7 @@ int main(int argc, char const *const argv[]) {
     reading_checks();
     layout_checks();
     guide_layout_checks();
+  guide_drawing_checks();
     mirror_layout_checks();
     drawing_checks();
     std::filesystem::remove_all(scratch);

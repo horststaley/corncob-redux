@@ -33,7 +33,9 @@ struct hud_drawing {
   double half_width{0};                                                        // Half the width of every stroke, in frame pixels.
   double edge{0};                                                              // How far beyond a stroke its dark edge fades out, in frame pixels.
 #ifndef N64
-  bool guides{false};                                                          // A walker's guide, in its own colour.
+  bool guides{false};                                                          // A walker's guide, in its own colour,
+  std::optional<hud_stroke> plate{};                                           // which goes over a dark, half-clear plate: one wide stroke
+  double plate_half_width{0};                                                  // of this half width.
 #endif
 };
 
@@ -68,12 +70,17 @@ struct walking_guide {
     unsigned int steps{0};
   };
   std::optional<way> towards;
+  double from_top{0};                                                          // How much of the view's height is above it, below what a touch screen has there.
 };
+double constexpr guide_depth{26};                                              // How deep it is, in the original display's pixels as the view shows them.
 // The guide's gold, which shows against snow, sky and shops with the dark edge round it.
 render::rgba_pixel constexpr guide_gold{255, 214, 40};
+// Its plate, as dark and as clear as the one that a touch screen's hint has.
+render::rgba_pixel constexpr guide_plate{26, 26, 26};
+double constexpr guide_plate_cover{0.6};
 
-// Lays the guide out in the middle of a view, along its top: its words, and under them an arrow that turns to point the way,
-// beside how many steps off it is.
+// Lays the guide out in a line across the middle of a view, along its top or as far down as it says: its words, then an arrow
+// that turns to point the way, and how many steps off it is, all on one plate.
 hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view);
 #endif
 

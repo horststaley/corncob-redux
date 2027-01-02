@@ -125,7 +125,8 @@ public:
   touch_game &operator=(touch_game const &) = delete;
 
   // The 3D view's size, the screen's area clear of its rounded corners and notch in pixels, unless --resolution says.
-  void set_view_size(render::video_size pixels);
+  // A mission on foot has its guide this far down it, as a part of its height, clear of the buttons.
+  void set_view_size(render::video_size pixels, double guide_from_top = 0);
   // The screen that the menus' newer pages fill.
   void set_menu_screen(graphics::menu_screen const &screen);
   // A key of a hardware keyboard, or an on-screen button standing for one, by its GLFW code.

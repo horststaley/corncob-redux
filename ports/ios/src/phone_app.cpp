@@ -101,7 +101,9 @@ void phone_app::resized() {
   if(!game) return;
   auto const area{clear_pixels()};
   double const shrink{std::min(1.0, 1920.0 / std::max(area.width, 1.0))};
-  game->set_view_size({static_cast<unsigned int>(area.width * shrink), static_cast<unsigned int>(area.height * shrink)});
+  auto const screen{system.screen()};
+  game->set_view_size({static_cast<unsigned int>(area.width * shrink), static_cast<unsigned int>(area.height * shrink)},
+                      options.no_controls ? 0.0 : guide_from_top(screen.clear, screen.reach));
 }
 
 void phone_app::attempt(auto const &work) {

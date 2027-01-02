@@ -504,4 +504,10 @@ walk_layout lay_out_walk(menu_place const &area) {
   return places;
 }
 
+double guide_from_top(menu_place const &clear, menu_place const &area) {
+  double constexpr box{0.15};                                                  // The radio box's top is 48 of its picture's 350 down.
+  auto const hint{lay_out_walk(area).hint};
+  return std::max((hint.top + hint.height + gap / 2 - clear.top) / std::max(clear.height, 1.0), box);
+}
+
 } // namespace corncob::ios

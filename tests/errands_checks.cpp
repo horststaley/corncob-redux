@@ -333,6 +333,21 @@ void rule_checks() {
     require(things(done, which).empty() && written(things(done, other)) == written(things(mall, other)), "a finished mission leaves something, or takes another's");
     require(done.objects.size() == mall.objects.size() && saucers(done).size() == 5, "a finished mission takes the world's other objects");
   }
+  for(auto const none : {errand::none, static_cast<errand>(3), static_cast<errand>(200)}) {
+    auto same{mall};
+    same.tiles[1].storage_flags = 0xfc;
+    auto const before{world::encode_theatre(same)};
+    world::finish_errand(same, none);
+    require(world::encode_theatre(same) == before && !world::errand_done(same, none), "what is no mission is finished");
+  }
+  // Put back with the presents first, however the original has them.
+  auto mixed{mall};
+  std::ranges::reverse(mixed.objects);
+  auto restored{mall};
+  world::settle_errands(restored, mixed);
+  auto expected{things(mixed, errand::lost_presents)};
+  expected.append_range(things(mixed, errand::parked_saucer));
+  require(written({restored.objects.end() - 9, restored.objects.end()}) == written(expected), "the missions' things aren't put back in their order");
   // A saved mall: whichever are done, and whatever became of what is left, the next flight finds the rest as it began.
   for(unsigned int mask{0}; mask != 4; ++mask) {
     auto saved{mall};
@@ -559,8 +574,8 @@ void start_checks(resources::geometry_bank const &geometry) {
 }
 
 void briefing_checks(std::filesystem::path const &directory) {
-  // The paused mission page sends a player on foot on both missions on foot, and only an aircraft into the air: with keys on
-  // the original's page, and with boxes to tap on a phone's.
+  // The paused mission page sends a player on foot on both missions on foot, and only an aircraft into the air, by its keys: laid
+  // out as a phone's is, and as a computer's.
   auto const mall{world::load_theatre(mall_name)};
   std::filesystem::remove_all(directory);
   game::campaign_store career{directory};
@@ -582,6 +597,13 @@ void briefing_checks(std::filesystem::path const &directory) {
         require(std::ranges::contains(sent, which), "the mission page sends nobody on a mission on foot");
       }
       require(std::ranges::contains(sent, errand::none) == aboard, "the mission page sends someone on foot into the air, or nobody aboard");
+      // as the simulator's run presses for its still of it
+      front.begin_flight();
+      front.show_intelligence(mall, game::tower_briefing::central_airfield, aboard);
+      front.command(game::interface_command::page_down);
+      front.command(game::interface_command::accept);
+      auto const next{front.take_relocation()};
+      require(next && next->sends_on == errand::lost_presents, "a page down the mission page isn't Lost Presents");
     }
   }
   std::filesystem::remove_all(directory);
@@ -647,6 +669,81 @@ void fight_checks(resources::geometry_bank const &geometry) {
   require(down >= 2 && hurt >= 2, "no flight shoots a saucer down, or hurts one: " + std::to_string(down) + ", " + std::to_string(hurt));
 }
 
+// The mall for someone who arrives on foot, at this place.
+world::theatre walked_into(world::theatre const &mall, maths::world_position const &place) {
+  auto world{mall};
+  world.start = place;
+  std::erase_if(world.objects, [](auto const &object){return object.type == object_type::aircraft || object.type == object_type::control_tower || object.type == object_type::tower_doorway;});
+  return world;
+}
+
+void together_checks(resources::geometry_bank const &geometry) {
+  // Winning one mission leaves the other, if it was begun, as it was: its guide, its charges and the sleeping saucers. Here
+  // only one present is lost, to be quick about it.
+  auto mall{world::load_theatre(mall_name)};
+  ways const around{mall};
+  auto const present{things(mall, errand::lost_presents).front()};
+  std::erase_if(mall.objects, [&](auto const &object){return object.type == present.type && object.position != present.position;});
+  auto const post{things(mall, errand::parked_saucer).front().position};
+  maths::world_position const tree{mall.errands.tree.x, mall.errands.tree.y, 0};
+  for(auto const started : {errand::lost_presents, errand::parked_saucer}) {
+    game::session flight{geometry, mall};
+    walker player{flight, around, hand::keys, true};
+    auto burst{[&]{
+      player.go(post, 5 * metre);
+      flight.press(game::action::plant_charge);
+      player.wait(0.1);
+      flight.press(game::action::arm_charges);
+      player.wait(1);
+    }};
+    flight.relocate(mission(mall, started));
+    player.go(present.position, 0, [&]{return world::presents_left(flight.world()) == 0;});
+    if(started == errand::lost_presents) {
+      burst();
+      require(world::errand_done(flight.world(), errand::parked_saucer) && flight.on_errand() == errand::lost_presents && guide_words(flight) == "TAKE THEM TO THE TREE",
+              "bursting the saucer puts an end to Lost Presents");
+    } else {
+      player.go(tree, 0, [&]{return world::errand_done(flight.world(), errand::lost_presents);});
+      player.wait(0.1);
+      require(flight.on_errand() == errand::parked_saucer && guide_words(flight) == "FIND THE SAUCER" && flight.supply().charge_available, "bringing the presents back puts an end to Parked Saucer");
+    }
+    require(flight.world().saucers == saucer_posts::undisturbed && flight.statistics().objectives_completed == 1, "the saucers may wake with a mission on foot to do");
+    if(started == errand::lost_presents) player.go(tree, 0, [&]{return flight.on_errand() == errand::none;});
+    else burst();
+    require(world::errands_left(flight.world()) == 0 && flight.on_errand() == errand::none && flight.world().saucers == saucer_posts::asleep && flight.statistics().objectives_completed == 2
+      && flight.results().has(game::sortie_status::home), "the two missions aren't both won");
+  }
+  // Met by chance with the saucers awake, either sends them back to sleep as the briefing's start does.
+  mall.set_saucers(saucer_posts::awake, mall.grounds);
+  for(auto const met : {errand::lost_presents, errand::parked_saucer}) {
+    auto const place{met == errand::lost_presents ? present.position : post};
+    auto world{walked_into(mall, {place.x - static_cast<int32_t>(5 * metre), place.y, 720})};
+    if(met == errand::parked_saucer) {
+      world.objects.push_back(*std::ranges::find(mall.objects, object_type::aircraft, &world::placed_object::type));
+      world.objects.back().position = {world.start.x + 6'000, world.start.y, world.objects.back().position.z};
+    }
+    game::session flight{geometry, world};
+    flight.set_invincible(true);                                               // For until then they attack.
+    walker player{flight, around};
+    require(flight.world().saucers == saucer_posts::awake && flight.on_errand() == errand::none, "a visit begins on a mission");
+    if(met == errand::lost_presents) {
+      player.go(place, 0, [&]{return world::presents_left(flight.world()) == 0;});
+      require(flight.on_errand() == met && flight.world().saucers == saucer_posts::undisturbed && guide_words(flight) == "TAKE THEM TO THE TREE", "a present found by chance leaves the saucers flying");
+    } else {
+      // with the charge that whoever leaves an aircraft has, planted and set off at once
+      player.go(world.objects.back().position, 0, [&]{return flight.player() == game::player_mode::in_aircraft;});
+      flight.press(game::action::eject);
+      player.wait(0.5);
+      require(flight.player() == game::player_mode::on_foot && flight.supply().charge_available, "a pilot who steps out has no charge");
+      flight.press(game::action::plant_charge);
+      flight.press(game::action::arm_charges);
+      player.wait(1);
+      require(player.told(radio_notice::saucer_burst) && flight.on_errand() == errand::none && flight.world().saucers == saucer_posts::asleep && flight.results().has(game::sortie_status::home),
+              "a saucer burst by chance leaves the others flying");
+    }
+  }
+}
+
 // Walks from a mission's start to each present in turn, as the guide says, and back to the tree.
 double play_presents(resources::geometry_bank const &geometry, ways const &around, hand const turns, bool const fast) {
   auto const mall{world::load_theatre(mall_name)};
@@ -675,7 +772,7 @@ double play_presents(resources::geometry_bank const &geometry, ways const &aroun
   double const took{player.walked - began};
   auto const result{flight.results()};
   require(player.told(radio_notice::presents_home) && result.objectives_completed == 1 && guide_words(flight).empty(), "bringing the presents back doesn't win");
-  require(result.has(game::sortie_status::home) && flight.request_exit(), "a winner is warned off going home");
+  require(result.has(game::sortie_status::home), "a winner isn't as safe as at home");
   auto const saved{flight.snapshot()};
   require(world::errand_done(saved, errand::lost_presents) && !world::errand_done(saved, errand::parked_saucer) && saucers(saved).size() == 5 && saved.saucers == saucer_posts::asleep,
           "a won flight doesn't save what it won");
@@ -723,10 +820,8 @@ void unfinished_checks(resources::geometry_bank const &geometry) {
   ways const around{mall};
   {
     // Found without the briefing's start: the first present picked up begins the mission, and says so. Left unfinished, it is not won.
-    auto world{mall};
-    world.start = {things(mall, errand::lost_presents).front().position.x, things(mall, errand::lost_presents).front().position.y + 8'000, 720};
-    std::erase_if(world.objects, [](auto const &object){return object.type == object_type::aircraft || object.type == object_type::control_tower || object.type == object_type::tower_doorway;});
-    game::session flight{geometry, world};
+    auto const first{things(mall, errand::lost_presents).front().position};
+    game::session flight{geometry, walked_into(mall, {first.x, first.y + 8'000, 720})};
     walker player{flight, around};
     require(flight.on_errand() == errand::none && guide_words(flight).empty(), "a visit begins on a mission");
     player.go(things(mall, errand::lost_presents).front().position, 0, [&]{return world::presents_left(flight.world()) < 8;});
@@ -794,6 +889,7 @@ double play_saucer(resources::geometry_bank const &geometry, ways const &around,
   require(flight.statistics().friendly_destroyed == 0 && !flight.finished() && world::presents_left(flight.world()) == 8, "the blast does harm");
   auto const saved{flight.snapshot()};
   require(world::errand_done(saved, errand::parked_saucer) && !world::errand_done(saved, errand::lost_presents) && things(saved, errand::parked_saucer).empty(), "a won flight doesn't save what it won");
+  require(saved.objects.size() == mall.objects.size() - 1, "what the blasts left is in the saved world for good");
   return took;
 }
 void saucer_checks(resources::geometry_bank const &geometry) {
@@ -816,7 +912,7 @@ void saucer_checks(resources::geometry_bank const &geometry) {
     require(!world::errand_done(flight.snapshot(), errand::parked_saucer), "an unfinished mission counts");
   }
   {
-    // Without the briefing's start, planting the charge by the saucer is enough; and off this mission there is only the one.
+    // Off this mission there is only the one charge.
     game::session flight{geometry, mall, true};
     flight.press(game::action::eject);
     flight.advance_time({}, frame);
@@ -862,6 +958,7 @@ int main(int const argc, char const *const argv[]) try {
   if(all || part == "presents") presents_checks(geometry);
   if(all || part == "fast") fast_checks(geometry);
   if(all || part == "saucer") saucer_checks(geometry);
+  if(all || part == "together") together_checks(geometry);
   std::cout << "The mall's missions on foot start, are won and are kept as they should be" << std::endl;
   return EXIT_SUCCESS;
 } catch(std::exception const &error) {

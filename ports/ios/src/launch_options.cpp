@@ -105,7 +105,7 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
       options.raw_tilt = true;
     } else if(name == "press") {
       needs_value();
-      // KEY@SECONDS, comma-separated: enter, escape, space, up, down, left, right, or a letter.
+      // KEY@SECONDS, comma-separated: enter, escape, space, f2, pagedown, up, down, left, right, or a letter.
       for(auto rest{value}; !rest.empty();) {
         auto const comma{rest.find(',')};
         auto const item{rest.substr(0, comma)};
@@ -117,6 +117,8 @@ launch_options parse_launch_options(std::span<std::string const> const arguments
         if(key_name == "enter") code = platform::key::enter;
         else if(key_name == "escape") code = platform::key::escape;
         else if(key_name == "space") code = platform::key::space;
+        else if(key_name == "f2") code = platform::key::function(2);
+        else if(key_name == "pagedown") code = platform::key::page_down;
         else if(key_name == "up") code = platform::key::up;
         else if(key_name == "down") code = platform::key::down;
         else if(key_name == "left") code = platform::key::left;

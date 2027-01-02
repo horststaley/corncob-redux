@@ -1,18 +1,20 @@
 #include "errands.h"
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
-#include <utility>
 
 namespace corncob::world {
 
 namespace {
 
+std::array constexpr every_errand{errand::lost_presents, errand::parked_saucer};
 size_t constexpr done_tile{1};                                                 // The first tile's storage byte is the world's edition.
 
 uint8_t done_bit(errand const which) noexcept {
-  return which == errand::none ? uint8_t{0} : static_cast<uint8_t>(1u << (std::to_underlying(which) - 1u));
+  return which == errand::lost_presents ? uint8_t{1} : which == errand::parked_saucer ? uint8_t{2} : uint8_t{0};
 }
 int64_t gap(int32_t const a, int32_t const b) noexcept {
   /// How far apart two coordinates are, and no more than lets two gaps' squares be added; the whole world is far smaller
@@ -41,13 +43,13 @@ bool errand_done(theatre const &theatre, errand const which) noexcept {
 unsigned int errands_left(theatre const &theatre) noexcept {
   if(!theatre.errands.set) return 0;
   unsigned int left{0};
-  for(auto const which : {errand::lost_presents, errand::parked_saucer}) {
+  for(auto const which : every_errand) {
     if(!errand_done(theatre, which)) ++left;
   }
   return left;
 }
 void finish_errand(theatre &theatre, errand const which) noexcept {
-  if(!theatre.errands.set || which == errand::none) return;
+  if(!theatre.errands.set || done_bit(which) == 0) return;
   theatre.tiles[done_tile].storage_flags |= done_bit(which);
   for(auto &object : theatre.objects) {
     if(stands_for(theatre, object, which)) object.flags = 0;
@@ -104,9 +106,9 @@ void settle_errands(theatre &saved, theatre const &original) {
   if(!original.errands.set) return;
   saved.set_errands(original.errands);
   std::erase_if(saved.objects, [&](placed_object const &object){return errand_of(saved, object) != errand::none;});
-  for(auto const &object : original.objects) {
-    auto const which{errand_of(original, object)};
-    if(which != errand::none && !errand_done(saved, which)) saved.objects.push_back(object);
+  for(auto const which : every_errand) {
+    if(errand_done(saved, which)) continue;
+    std::ranges::copy_if(original.objects, std::back_inserter(saved.objects), [&](placed_object const &object){return errand_of(original, object) == which;});
   }
   saved.empty_slots.clear();
 }

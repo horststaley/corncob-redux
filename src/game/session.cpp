@@ -1748,8 +1748,8 @@ sortie_statistics session::results(bool const aborted) const {
   result.elapsed_seconds = clock.elapsed();
   if(at_home() || mode == player_mode::returned) result.mark(sortie_status::home);
 #ifndef N64
-  // whoever has won an errand and is still on foot is among friends, as safe as at home
-  if(errands.won && mode == player_mode::on_foot) result.mark(sortie_status::home);
+  // whoever has won an errand and is still on foot is among friends, as safe as at home, unless they have woken the saucers since
+  if(errands.won && mode == player_mode::on_foot && theatre.saucers != world::saucer_posts::awake) result.mark(sortie_status::home);
 #endif
   if(mode == player_mode::dead) {
     result.mark(sortie_status::killed);
@@ -1782,9 +1782,17 @@ world::theatre session::snapshot() const {
   result.forcefields = theatre.forcefields;
   result.set_saucers(theatre.saucers, theatre.grounds);
   result.set_errands(theatre.errands);
+#ifndef N64
+  bool const on_errands{std::ranges::any_of(errands.begun, [](auto const &begun){return begun.has_value();})};
+#endif
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
+#ifndef N64
+    // what an errand's blasts leave is gone by the next flight, as nothing would clear it from a saved world
+    if(on_errands && i >= weapons.stored_objects() && (object.type == world::object_type::shard || object.type == world::object_type::shard_2
+      || (object.type == world::object_type::crater && !object.has(world::object_flag::special)))) continue;
+#endif
     if(i >= weapons.stored_objects() && (definition.properties & std::to_underlying(world::object_property::temporary)) != 0) continue;
     if(auto const *const owner{flown_by(i)}) {
       auto retained{object};
@@ -1842,10 +1850,6 @@ void session::relocate(world::mission_start const &start) {
 bool session::request_exit() {
   /// The first Escape away from base queues the original warning; a later Escape ends the sortie
   uint16_t constexpr warning_home_range{5200};
-#ifndef N64
-  // An errand keeps nobody from going, and its end is no place to be fetched from.
-  if(mode == player_mode::on_foot && (errands.won || errands.on != world::errand::none)) return true;
-#endif
   if(messages && !at_home(warning_home_range) && !exit_warned) {
     exit_warned = true;
     radio = mode == player_mode::in_aircraft ? resources::radio_notice::leave_aircraft : resources::radio_notice::leave_on_foot;
