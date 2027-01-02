@@ -15,6 +15,9 @@ double constexpr behind{1.0 + maximum_order * order_step + 1e-4};
 // The rounding of a plane's depth, worked out in single precision from the view's centre in single precision, for each
 // unit of its terms.
 double constexpr plane_rounding{1e-6};
+// The least an edge's length squared may be, for an edge 1e-150 of a pixel long. From about 1e-162 down the square rounds to
+// 0, and the length with it; this keeps well clear of that.
+double constexpr least_squared{1e-300};
 } // anonymous namespace
 
 void covered_tiles::clear(graphics::clip_rectangle const &view_bounds) {
@@ -55,6 +58,15 @@ void covered_tiles::cover(graphics::perspective_view const &view, std::span<grap
     winding = area > 0 ? 1.0 : -1.0;
   }
   if(winding == 0) return;
+  // An edge whose length came out as 0 would be given no margin, so an outline with one anywhere near as short covers
+  // nothing. One from a corner to the same place needs no margin.
+  for(std::size_t i{0}; i != count; ++i) {
+    auto const &p{corners[i]};
+    auto const &q{corners[(i + 1) % count]};
+    double const x{q.x - p.x};
+    double const y{q.y - p.y};
+    if(x * x + y * y < least_squared && (x != 0 || y != 0)) return;
+  }
   // A tile's pixels' centres run from `first` to `last`; the view may end partway through its last tile.
   auto first{[](int const start, int const index){return start + index * tile + 0.5;}};
   auto last{[](int const start, int const end, int const index){return std::min(start + (index + 1) * tile, end) - 0.5;}};
@@ -119,10 +131,12 @@ void covered_tiles::cover(graphics::perspective_view const &view, std::span<grap
 bool covered_tiles::hides(graphics::clip_rectangle const &pixels, float const reach) const noexcept {
   if(pixels.left >= pixels.right || pixels.top >= pixels.bottom) return true;
   int const width{(pixels.right - 1 - bounds.left) / tile - (pixels.left - bounds.left) / tile + 1};
-  float const *tiles{look().at(pixels.left, pixels.top)};
-  for(int rows{(pixels.bottom - 1 - bounds.top) / tile - (pixels.top - bounds.top) / tile + 1}; rows != 0; --rows, tiles += across) {
+  int const rows{(pixels.bottom - 1 - bounds.top) / tile - (pixels.top - bounds.top) / tile + 1};
+  float const *const tiles{look().at(pixels.left, pixels.top)};
+  for(int j{0}; j != rows; ++j) {
+    float const *const row_tiles{tiles + static_cast<std::size_t>(j) * static_cast<std::size_t>(across)};
     for(int i{0}; i != width; ++i) {
-      if(!(reach < tiles[i])) return false;
+      if(!(reach < row_tiles[i])) return false;
     }
   }
   return true;
