@@ -351,6 +351,53 @@ void rounding_checks(chance &random) {
   require(covered > 1'000'000, "few tiles were covered");
 }
 
+void short_edge_checks() {
+  /// An outline with an edge too short to have a length covers nothing, while one that only repeats a corner, as clipping
+  /// leaves some, covers what it does without it
+  perspective_view const view{.bounds{0, 0, 16, 1}, .focal_x{75}, .focal_y{75}, .centre_x{8}, .centre_y{0.5}, .rear{false}, .pixel_scale{1.0}};
+  std::array<std::array<float, 3>, 3> const planes{{{1, 0, 0}, {1, 0, 0}, {1, 0, 0}}};
+  graphics::projected_point const tip{0, 0.5, 1};
+  auto covers{[&](graphics::projected_point const &last, float const anchor){
+    gpu::covered_tiles tiles;
+    tiles.clear(view.bounds);
+    tiles.cover(view, std::array{tip, graphics::projected_point{16, -0.0009, 1}, graphics::projected_point{16, 1.0009, 1}, tip, last}, planes, anchor);
+    return std::pair{*tiles.look().at(0, 0) > 0, *tiles.look().at(8, 0) > 0};
+  }};
+  for(float const anchor : {0.0f, 1.0f}) {
+    require(covers(tip, anchor) == std::pair{false, true}, "a repeated corner changed what an outline covers");
+    for(double const length : {1e-200, 1e-170, 1e-162, 1e-155, 5e-324}) {
+      require(covers({length, 0.5, 1}, anchor) == std::pair{false, false}, "an outline with an edge too short to measure covers a tile");
+    }
+  }
+}
+
+void rectangle_checks() {
+  /// A rectangle is hidden where all its pixels are, and an empty one always is: among them {8, 8, 16, 16}, wholly hidden at
+  /// the view's last tile without starting at its first
+  for(graphics::clip_rectangle const bounds : {graphics::clip_rectangle{0, 0, 16, 16}, graphics::clip_rectangle{3, 5, 24, 27}}) {
+    auto const view{view_of(bounds, false)};
+    for(int const middle : {bounds.left, bounds.left + 8}) {
+      gpu::covered_tiles tiles;
+      tiles.clear(bounds);
+      // Everything from `middle` rightwards.
+      auto corner{[](int const x, int const y){return graphics::projected_point{static_cast<double>(x), static_cast<double>(y), 1};}};
+      tiles.cover(view, std::array{corner(middle, bounds.top), corner(bounds.right, bounds.top), corner(bounds.right, bounds.bottom), corner(middle, bounds.bottom)}, {}, 1);
+      auto const look{tiles.look()};
+      for(int top{bounds.top}; top != bounds.bottom; ++top) {
+        for(int bottom{top}; bottom <= bounds.bottom; ++bottom) {
+          for(int left{bounds.left}; left != bounds.right; ++left) {
+            bool every{true};
+            for(int right{left}; right <= bounds.right; ++right) {
+              if(right != left) for(int y{top}; y != bottom; ++y) every = every && look.hides(right - 1, y, 0.5f);
+              require(tiles.hides({left, top, right, bottom}, 0.5f) == every, "a rectangle isn't hidden just where all its pixels are");
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 void slit_checks() {
   /// Outlines that go straight back along themselves at a corner, which polygon_fringe_checks' own rarely do, though they
   /// turn one way at every other: an edge within them is nearest to some pixel, which takes its coverage and depth
@@ -388,6 +435,8 @@ int main() try {
   order_checks();
   pass_checks();
   rounding_checks(random);
+  short_edge_checks();
+  rectangle_checks();
   slit_checks();
   require(total.kept < total.whole * 3 / 4, "few hidden fringes were left out");
   std::cout << "Of " << total.whole << " fringe pixels, " << total.kept << " kept\n";
