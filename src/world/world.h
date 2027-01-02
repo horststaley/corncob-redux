@@ -265,7 +265,8 @@ struct theatre {
 #endif
   // What flying saucers circle: the airfield, as the original's do, or the middle of their own grounds.
   vec2<int32_t> saucers_circle() const noexcept {
-    return saucers == saucer_posts::awake ? grounds.middle : vec2<int32_t>{start.x, start.y};
+    if(saucers == saucer_posts::awake) return vec2<int32_t>{grounds.middle};
+    return {start.x, start.y};
   }
   // Whether a place is past the edges of the grounds that woken saucers keep to; never in a world whose saucers have none.
   bool past_saucers(maths::world_position const &position) const noexcept {
