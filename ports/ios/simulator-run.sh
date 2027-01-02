@@ -3,7 +3,7 @@
 # flown by a made-up tilt while the throttle opens, logging frame times and what the tilt does to the aircraft, after a
 # flight that isn't measured, and flown twice with the session's record on and twice with it off, to set their frame
 # times side by side, with a screenshot of each renderer's; a shaky hand's flight, raw and steadied, measuring how much
-# the tilt shakes the stick and the aircraft; a walking hand on foot, logging how the pilot turns, looks and strafes, with
+# the tilt shakes the stick and the aircraft; a walking hand on foot, logging that only keys and the stick move the pilot, with
 # stills of it; stills of GEN-49's White Sands landing with each renderer at set moments, as the capture tool takes them; a
 # short session played through a menu and back, and one that crashes, each read by read-telemetry.py; a finger, by the
 # devicehubctl below, that taps Options on the main menu and drags them, and one that drags the rudder, the brakes and the
@@ -204,28 +204,22 @@ sliders() {
   done
 }
 
-# The walking hand as NAME: it steps out of an aircraft with the screen held left side down for half a second more, holds it
-# level, turns the pilot left, then right, resting a few degrees to that side after each, looks up, then down, back to level
-# after each, turns round to the right with the screen, then left, which turns nobody, pushes the right side of the screen
-# away and holds it, then the left, turns right and left by the arrow keys and strafes by the stick, held level, and says
-# of each of its stretches whether the pilot did as meant. Then it tilts the screen from 10 degrees back to 45 and strafes
-# the pilot back into the aircraft. Its session says the centre was taken on a screen QUARTERS quarter turns from the body:
-# as the flight started, on stepping out, and on climbing back in, that last one from the screen tilted back 45 degrees again.
+# The walking hand as NAME: it steps out of an aircraft, and holds the screen level, tilted to the left and the right, tipped
+# back and forward and lying on its side, none of which turns the pilot or moves the view; then it turns them right and left by
+# the arrow keys and strafes by the stick, and says of each of its stretches whether the pilot did as meant. Then it lies down,
+# the screen 70 degrees over to the right, and strafes the pilot back into the aircraft. Its session says the centre was taken
+# on a screen QUARTERS quarter turns from the body: as the flight started, and on climbing back in, from the lean then.
 walk_by_hand() {
   local name=$1 quarters=$2 meant
-  take "$name" 190 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=140 --no-sound --no-music
+  take "$name" 140 0 --telemetry=on --theatre=white_sands --renderer=gpu --simulate-tilt=walk --seconds=90 --no-sound --no-music
   (( unhinged )) && return
   # The console's lines end in a carriage return, so the line's end isn't matched.
   meant=$(grep -c '^walking hand, .*: as meant' "$out/$name.log")
-  (( meant == 18 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 18 stretches went as meant"; failed=1; }
-  # Turned round, the pilot isn't; and pushed away nearly upright, the swing strengthens the lean.
-  recorded "$name" 'walk source=made_up .* swing=[12][0-9]\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$'
-  recorded "$name" 'walk source=made_up .* lean_turn=0\.0 swing_turn=[1-9][0-9.]* by=tilt$'
-  recorded "$name" 'walk source=made_up .* by=key$'
+  (( meant == 11 )) || { echo "::error::$name: ${meant:-0} of the walking hand's 11 stretches went as meant"; failed=1; }
+  recorded "$name" 'walk source=none by=key$'
   recorded "$name" 'pilot heading=[0-9.]+$'
   recorded "$name" "tilt event=centre cause=flight .* quarters=$quarters x="
-  recorded "$name" "tilt event=centre cause=stepped_out .* quarters=$quarters x="
-  recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7"
+  recorded "$name" "tilt event=centre cause=boarded .* quarters=$quarters x=.* z=-0\\.7[0-9]* lean=4"
 }
 
 # A finger on the screen of the run NAME, once it is up and its log has a line that begins as LINE says: it touches and drags
@@ -505,14 +499,12 @@ PYTHON
     fly_shaky steadied
   fi
   if part walking; then
-    # The walking hand, its pilot stepping out of an aircraft with the screen held left side down and tilted back less
-    # than it flew, then level. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked
-    # to its moment, whatever pauses and slow frames came first: on starting to walk, turning left, turning right, back
-    # level after looking up and down, and with the right side pushed away; and the first two drawn by the CPU too, to set
-    # beside the GPU's.
+    # The walking hand. Then stills of it, each from a walk of its own, taken by the app once the pilot has walked to its
+    # moment, whatever pauses and slow frames came first: on starting to walk; with the screen tilted to the left, and lying on
+    # its side, each the same view as the first; and after strafing away from the aircraft; and the first and the last drawn by
+    # the CPU too, to set beside the GPU's.
     walk_by_hand walking-tilt 0
-    recorded walking-tilt 'walk source=made_up roll=-?[0-9.]+ pitch=-?[0-9.]+ tilt=-[0-9.]+ lean=-[0-9.]+ turn=-[1-9][0-9.]* look='
-    for moment in start@2 turning-left@10 turning-right@20 level@45 pushed-right@58 start-cpu@2 turning-left-cpu@10; do
+    for moment in start@2 tilted-left@8 lying@24 strafed@40 start-cpu@2 strafed-cpu@40; do
       still="walking-${moment%@*}"
       renderer=gpu
       [[ $still == *-cpu ]] && renderer=cpu

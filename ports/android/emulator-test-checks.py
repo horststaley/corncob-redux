@@ -223,12 +223,10 @@ elif "am start" in line:
                           + ("8.200 event name=liftoff speed=50\\n8.300 event name=touchdown speed=50\\n" if how == "bounces as it lands" else "")
                           + ("8.400 context scene=white_sands:dead:cockpit:cpu page=none player=dead remote=0\\n9.000 frames n=60 scene=white_sands:dead:cockpit:cpu\\n" if how == "dies as it lands" else ""))
             if "--simulate-tilt=walk" in line:
-                gone = {"walks the wrong way": 3, "walks but part of the way": 18}.get(how)
-                into.write("".join("walking hand, stretch %d: turned: %s\\n" % (at, "NOT as meant" if at == gone else "as meant") for at in range(1, 19) if gone != 18 or at < 9))
-                played = ("4.900 walk source=made_up roll=0.0 pitch=0.0 tilt=0.0 lean=0.0 turn=%s look=0.0 swing=22.5 lean_turn=0.0 swing_turn=%s\\n" % (("9.0", "9.0 by=tilt") if how == "turns round with the phone" else ("0.0", "0.0 by=none"))
-                          + ("" if how == "ignores a push" else "5.000 walk source=made_up roll=0.0 pitch=0.0 tilt=7.0 lean=3.0 turn=9.0 look=0.0 swing=-25.0 lean_turn=0.0 swing_turn=9.0 by=tilt\\n")
-                          + "5.100 walk source=made_up roll=0.0 by=key\\n"
-                          "5.200 tilt event=centre cause=stepped_out quarters=0\\n" + ("" if how == "walks and stays out" else "8.000 tilt event=centre cause=boarded quarters=0\\n"))
+                gone = {"walks the wrong way": 3, "walks but part of the way": 11}.get(how)
+                into.write("".join("walking hand, stretch %d: turned: %s\\n" % (at, "NOT as meant" if at == gone else "as meant") for at in range(1, 12) if gone != 11 or at < 9))
+                played = (("" if how == "ignores the keys" else "5.100 walk source=none by=key\\n")
+                          + ("" if how == "walks and stays out" else "8.000 tilt event=centre cause=boarded quarters=0\\n"))
             session.write_text("0.000 session format=1 began=2026-12-28T00:00:00Z\\n0.001 app version=1 build=1 uuid=-\\n0.002 device model=x kind=Android os=Android version=15 simulator=1\\n"
                                "0.003 layout screen=411x914 view=914x411\\n0.900 context scene=%s:flying:cockpit:%s page=none\\n" % (scene, drawing) + flown + played + "9.000 end\\n")
 elif "wm size" in line and front.exists() and front.read_text() == "game":
@@ -311,9 +309,8 @@ CASES = (
     ("stands still", 1, "its picture stands still", "mall"),
     ("plays", 0, "every part passed", "walking"),
     ("walks the wrong way", 1, "not so: the pilot did as was meant: stretch 3: turned: NOT as meant", "walking"),
-    ("walks but part of the way", 1, "not so: 18 stretches of the walk were measured, not 8", "walking"),
-    ("turns round with the phone", 1, "that turning round with the phone turned nobody", "walking"),
-    ("ignores a push", 1, "that a side pushed away, held nearly upright, turned the pilot", "walking"),
+    ("walks but part of the way", 1, "not so: 11 stretches of the walk were measured, not 8", "walking"),
+    ("ignores the keys", 1, "that a key turned the pilot", "walking"),
     ("walks and stays out", 1, "that the pilot climbed back in", "walking"),
     ("lets the player fly the landing", 1, "not so: landing has no buttons to fly by", "landing"),
     ("plays", 0, "every part passed", "folding"),

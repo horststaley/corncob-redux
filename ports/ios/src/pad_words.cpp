@@ -7,14 +7,10 @@ namespace {
 using control = game::touch_words::control;
 using enum game::touch_words::shape;
 
-// How the device flies and walks by its tilt. Kept apart, as these change with the tilt itself.
+// How the device flies by its tilt.
 control const flight_tilt{tilt, "TILT", "Turn the device like a wheel to roll. Tip its top towards you to climb, away to dive."};
-std::vector<control> const walking_tilt{
-  {tilt, "TURN", "Or tilt to a side, or push one side away, and hold: you keep turning until level."},
-  {tilt, "LOOK", "Or tip its top well towards you to look up, away to look down."},
-};
 control const level{button, "LEVEL", "Makes the way you hold the device now the middle of the tilt."};
-control const walking_level{button, "LEVEL", "Levels a view you tilted or dragged, and makes how you now hold the device the middle."};
+control const walking_level{button, "LEVEL", "Levels a view you dragged up or down."};
 control const menu{button, "MENU", "Pauses, for the options and to end the sortie."};
 control const more{button, "MORE", "Opens and closes the rest of the buttons, below:"};
 
@@ -35,7 +31,7 @@ game::touch_words pad_words() {
     {round, "BOMB", "Drops a bomb. The number is how many are left."},
     {button, "FLAPS", "Lowers the flaps to fly slowly, and raises them."},
     {button, "AUTO", "The autopilot."},
-    {button, "FAST", "Time passes faster while you hold it."},
+    {round, "FAST", "Time passes faster while you hold it."},
     {button, "VIEW", "The cockpit, or the camera behind the aircraft."},
     menu,
     more,
@@ -57,16 +53,13 @@ game::touch_words pad_words() {
   words.walking = {
     {round, "WALK", "The stick at the left thumb: push it the way to go. It starts wherever your thumb lands."},
     {round, "DRAG", "Drag a finger on the picture to turn, and to look up and down."},
-  };
-  words.walking.insert(words.walking.end(), walking_tilt.begin(), walking_tilt.end());
-  words.walking.insert(words.walking.end(), {
     walking_level,
     {round, "FIRE", "The pistol, for as long as you hold it. Move that finger to aim."},
     {round, "JUMP", "Jumps."},
     {round, "PLANT", "Plants your charge. It is dim once you have none."},
     {round, "BOOM", "Sets off the charge you planted. It shows while one waits."},
     {round, "DROP", "Drops through what you stand on. It shows while you can."},
-    {button, "FAST", "You walk faster while you hold it."},
+    {round, "FAST", "You walk faster while you hold it."},
     {button, "VIEW", "Your own eyes, or the camera behind you."},
     menu,
     more,
@@ -79,7 +72,7 @@ game::touch_words pad_words() {
     {button, "MISSION", "The tower's briefing."},
     {button, "SCORE", "What the flight has scored so far."},
     {button, "HELP", "This page."},
-  });
+  };
   // In place of the lines the original has, one fewer than its box holds.
   words.radio = {
     {choose_mission, {"  MORE, then MISSION, has your", "  missions, or fly from here."}},

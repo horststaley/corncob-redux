@@ -12,8 +12,8 @@
 #include "launch_options.h"
 #include "platform/key_codes.h"
 #include "render/framebuffer.h"
-#include "tilt.h"
-#include "walking_tilt.h"
+#include "tilt_centre.h"
+#include "walking_steering.h"
 
 namespace corncob::metal {
 class chip_watch;
@@ -35,8 +35,8 @@ struct hands {
   bool missile{false};
   bool brakes{false};
   std::optional<tilt_reading> tilt;                                           // None while the device measures no tilt.
-  bool tilts{false};                                                           // Whether tilt is on, measured or not.
-  unsigned int centres{0};                                                     // How many centres the tilt has been measured from, with tilt off too, but for LEVEL's.
+  bool tilts{false};                                                           // Whether tilt is on and the device can measure it, also in a
+                                                                               // frame that has no reading.
   bool keyboard{false};                                                        // A hardware keyboard connected.
   bool controller{false};                                                      // A controller connected, with its stick below.
   float stick_x{0};                                                            // -1 to 1: right rolls right.
@@ -78,7 +78,7 @@ struct shown_frame {
   bool settings{false};                                                        // The main menu, a paused flight's too, where settings may be changed.
   bool naming{false};                                                          // Typing a name or number, rather than keys of a page.
   bool stepped_out{false};                                                     // The pilot left an aircraft since the last frame,
-  bool boarded{false};                                                         // or climbed into one from on foot.
+  bool boarded{false};                                                         // or climbed into one from on foot, or took one by remote control.
   // In flight, for the buttons: whether on foot, the controls that apply, those that are on, such as the flaps, whether
   // the view is from outside, and whether the mission, score and help pages that F2, F3 and F4 show can be.
   bool walking{false};
@@ -87,10 +87,8 @@ struct shown_frame {
   bool chasing{false};
   bool pages{false};
   double walked{0};                                                            // The seconds on foot that passed in this frame, none while paused.
-  // How far a finger's drag moved the view on foot in this frame, up and down too, and the tilt turned it, each way counted, in
-  // degrees.
-  double dragged{0};
-  double tilted{0};
+  double dragged{0};                                                           // How far a finger's drag moved the view on foot in this frame, up and
+                                                                               // down too, each way counted, in degrees.
   // What a finger asked of the view in a frame that took no time, as a flight's first does: the pad's to ask for again.
   view_drag undone{};
   flight_readings readings;                                                    // In flight, for the flight controls.
@@ -176,8 +174,6 @@ public:
   // The made-up hand's gravity now, for a run whose tilt the app reads as it does the device's: in the device's axes, its
   // screen in landscape right and mounted as its body. None for other runs.
   std::optional<tilt_vec3> hand_gravity() const;
-  // How fast that hand turns now, in radians a second about each of the same axes.
-  tilt_vec3 hand_rotation() const;
   // When, in seconds of that hand's own clock.
   double hand_time() const noexcept;
   // The way the walking hand pushes the pad's stick, if it does.

@@ -159,6 +159,7 @@ private:
   std::filesystem::path documents;
   std::unique_ptr<touch_game> game;
   tilt_centre centre;
+  unsigned int levels{0};                                                      // How often LEVEL was pressed on foot.
   tilt_steps stepper;
   controller gamepad;
   // The hardware keys whose presses the on-screen keyboard took, whose releases it takes too.
@@ -221,7 +222,7 @@ private:
   double sensitivity();
   std::string sensitivity_label();
   std::optional<motion_sample> measured();
-  void show_hint(shown_frame const &shown, hands const &held);
+  void show_hint(shown_frame const &shown);
   pad_scene scene_of(shown_frame const &shown);
   frame_area clear_pixels();
   frame_area frame_pixels();

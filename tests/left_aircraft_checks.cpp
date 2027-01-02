@@ -204,7 +204,7 @@ void check_destroyed(geometry_bank const &geometry) {
 }
 
 void check_keys(geometry_bank const &geometry) {
-  /// The keys and the tilt turn the pilot, and their view, as fast with the aircraft gone as beside it, in fast forward too
+  /// The keys and a finger's drag turn the pilot, and their view, as fast with the aircraft gone as beside it, in fast forward too
   auto degrees{[](maths::angle const angle){return maths::word(angle) * 360.0 / 65'536.0;}};
   for(bool const gone : {false, true}) {
     for(bool const fast : {false, true}) {
@@ -214,12 +214,12 @@ void check_keys(geometry_bank const &geometry) {
       if(gone) one.expire();
       double now{0};
       session.update_frame(now, {});
-      // A second of each: right and up by key, then a swivel to the left and a tilt back, a degree and half a degree a frame.
-      for(bool const tilting : {false, true}) {
+      // A second of each: right and up by key, then a drag to the left and down, a degree and half a degree a frame.
+      for(bool const dragging : {false, true}) {
         auto const before{session.camera().attitude};
         for(unsigned int frame{0}; frame != 60; ++frame) {
           game::input_state input;
-          if(tilting) {
+          if(dragging) {
             input.look_yaw = 182;
             input.look_pitch = 91;
           } else {
@@ -230,8 +230,8 @@ void check_keys(geometry_bank const &geometry) {
         auto const after{session.camera().attitude};
         double const turned{degrees(static_cast<maths::angle>(after.heading - before.heading))};
         double const looked{degrees(static_cast<maths::angle>(before.pitch - after.pitch))};
-        require(std::abs(turned - (tilting ? 60 : -game::key_turn_rate)) < 1.5 && std::abs(looked - (tilting ? -30 : game::key_look_rate)) < 1.5,
-                std::format("{} turned the view {:+.1f} and {:+.1f} degrees{}{}", tilting ? "the tilt" : "keys", turned, looked, gone ? " with the aircraft gone" : "", fast ? " in fast forward" : ""));
+        require(std::abs(turned - (dragging ? 60 : -game::key_turn_rate)) < 1.5 && std::abs(looked - (dragging ? -30 : game::key_look_rate)) < 1.5,
+                std::format("{} turned the view {:+.1f} and {:+.1f} degrees{}{}", dragging ? "a drag" : "keys", turned, looked, gone ? " with the aircraft gone" : "", fast ? " in fast forward" : ""));
         require(session.viewing_on_foot() && session.camera().attitude.heading == session.pilot().attitude.heading && session.walked_freely(), "the view isn't the pilot's own");
       }
     }

@@ -273,6 +273,7 @@ def summarise(session):
     centres = [fields for _, fields in session.kind("tilt") if fields.get("event") == "centre"]
     # The centre a session began with, taken before it.
     carried = [fields for _, fields in session.kind("tilt") if fields.get("event") == "carried"]
+    # Since GEN-321 climbing in may take the lean then, as LEVEL does, where it is far from the level before; builds before kept what LEVEL took.
     leaning = [fields for fields in centres if "lean" in fields and fields.get("cause") != "level"]
     turns = [fields for _, fields in session.kind("tilt") if fields.get("event") == "turn"]
     # Builds up to 149.1 found the unfolded Duo's turn by gravity, and said so each time it changed.
@@ -282,7 +283,7 @@ def summarise(session):
     print(f"  tilt centred {len(centres)} times" + (" (" + ", ".join(f"{cause} {count}" for cause, count in causes.most_common()) + ")" if causes else "")
           + (f", last held {centres[-1].get('orientation')}" if centres else "")
           + (f"; {len(carried)} time{'s' if len(carried) > 1 else ''} a session began with the centre already in force" if carried else "")
-          + (f"; {len(leaning)} of its centres kept the lean LEVEL took" if leaning else "")
+          + (f"; {len(leaning)} of its centres other than LEVEL's had a lean for level" if leaning else "")
           + (f"; its centre kept {sum(kept.values())} times (" + ", ".join(f"{cause} {count}" for cause, count in kept.most_common()) + ")" if kept else "")
           + f"; turned over {len(turns)} times"
           + (f"; the screen found turned from the body by {', '.join(screen_turns)} quarter turns" if screen_turns else ""))
@@ -305,7 +306,7 @@ def summarise(session):
     for _, fields in session.kind("walk"):
         walks[fields.get("source", "?")].append(fields)
     # Since GEN-237 each says which of a key and the tilt turned the pilot, the tilt's swivel or swing included; since GEN-285 a finger's
-    # drag too, with how far.
+    # drag too, with how far; and since GEN-321 the tilt turns nobody on foot, and every one has no source.
     turners = collections.Counter(fields["by"] for samples in walks.values() for fields in samples if "by" in fields)
     if turners:
         print("  turned on foot, in seconds sampled: " + ", ".join(f"by {by.replace('+', ' and ')} {count}" for by, count in sorted(turners.items())))

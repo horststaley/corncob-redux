@@ -718,7 +718,7 @@ if(BUILD_TESTING)
   # The iOS game's tilt to fly, in plain C, and the turn of the screen it is measured on, built and checked on every platform.
   corncob_check(tilt_checks ios_tilt)
   target_sources(tilt_checks PRIVATE ports/ios/src/made_up_tilt.cpp ports/ios/src/made_up_tilt.h ports/ios/src/screen_turn.cpp ports/ios/src/screen_turn.h
-    ports/ios/src/tilt.c ports/ios/src/tilt.h ports/ios/src/tilt_centre.cpp ports/ios/src/tilt_centre.h ports/ios/src/walking_tilt.cpp ports/ios/src/walking_tilt.h tests/tilt_neither_landscape.c)
+    ports/ios/src/tilt.c ports/ios/src/tilt.h ports/ios/src/tilt_centre.cpp ports/ios/src/tilt_centre.h ports/ios/src/walking_steering.cpp ports/ios/src/walking_steering.h tests/tilt_neither_landscape.c)
   # As the app builds it: no fused multiply-adds, which its spec assumes.
   set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The iOS menus' buttons that change a setting: where they are, and which touches count.
@@ -737,7 +737,7 @@ if(BUILD_TESTING)
   corncob_check(pad_checks ios_pad)
   target_sources(pad_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/controller.h ports/ios/src/flight_controls.cpp ports/ios/src/flight_controls.h
     ports/ios/src/menu_settings.cpp ports/ios/src/menu_settings.h ports/ios/src/pad.cpp ports/ios/src/pad.h ports/ios/src/touch_game.h ports/ios/src/launch_options.h
-    ports/ios/src/tilt.h ports/ios/src/walking_tilt.h ports/ios/src/weapon_outline.cpp ports/ios/src/weapon_outline.h)
+    ports/ios/src/tilt.h ports/ios/src/walking_steering.h ports/ios/src/weapon_outline.cpp ports/ios/src/weapon_outline.h)
   set_source_files_properties(ports/ios/src/pad.cpp PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
   # The Android app's own parts that are plain C++: its keys, its controllers, its threads, and how the buttons are drawn.
   corncob_check(android_checks android_parts)
@@ -764,13 +764,13 @@ if(BUILD_TESTING)
     corncob_check(phone_app_checks ios_phone_app "${PROJECT_BINARY_DIR}/phone-app-checks" app "${PROJECT_SOURCE_DIR}/ports/ios")
     target_sources(phone_app_checks PRIVATE ports/ios/src/controller.cpp ports/ios/src/flight_controls.cpp ports/ios/src/launch_options.cpp ports/ios/src/made_up_tilt.cpp
       ports/ios/src/menu_settings.cpp ports/ios/src/pad.cpp ports/ios/src/pad_words.cpp ports/ios/src/phone_app.cpp ports/ios/src/phone_app.h ports/ios/src/screen_turn.cpp ports/ios/src/telemetry.cpp
-      ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_tilt.cpp src/metal/chip_watch.cpp
+      ports/ios/src/tilt.c ports/ios/src/tilt_centre.cpp ports/ios/src/touch_game.cpp ports/ios/src/walking_steering.cpp src/metal/chip_watch.cpp
       ports/android/src/fingers.cpp ports/android/src/fingers.h tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
     # Fingers as Android tells of them, on the pages that the simulator's finger walks through as well.
     add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers "${PROJECT_SOURCE_DIR}/ports/ios")
-    # Walking by tilt, on a screen each way up and each way mounted.
+    # The walking hand, whose tilt does nothing on foot, on a screen each way up and each way mounted.
     foreach(mounted IN ITEMS right left turned turned-over)
       add_test(NAME ios_phone_app_walk_${mounted} COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" ${mounted})
     endforeach()

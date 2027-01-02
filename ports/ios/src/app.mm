@@ -721,7 +721,7 @@ public:
 - (std::optional<corncob::ios::motion_sample>)motion {
   CMDeviceMotion *const now{motion.deviceMotion};
   if(!now) return std::nullopt;
-  return corncob::ios::motion_sample{{now.gravity.x, now.gravity.y, now.gravity.z}, now.timestamp, {now.rotationRate.x, now.rotationRate.y, now.rotationRate.z}};
+  return corncob::ios::motion_sample{{now.gravity.x, now.gravity.y, now.gravity.z}, now.timestamp};
 }
 
 // Whether the screen may be mounted turned from the device's body, in whose axes Core Motion measures: a phone's screen

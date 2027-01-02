@@ -35,10 +35,10 @@ NSTimeInterval uptime() {
   return NSProcessInfo.processInfo.systemUptime;
 }
 
-// What VoiceOver says for a button: its label, or more where that is a sign or cut short.
-NSString *spoken(pad_key const &key) {
+// What VoiceOver says for a button, on foot or not: its label, or more where that is a sign or cut short.
+NSString *spoken(pad_key const &key, bool const walking) {
   switch(key.id.button) {
-  case pad_button::recentre: return @"Level the tilt";
+  case pad_button::recentre: return walking ? @"Level the view" : @"Level the tilt";
   case pad_button::up: return @"Up";
   case pad_button::down: return @"Down";
   case pad_button::left: return @"Left";
@@ -250,7 +250,7 @@ NSString *spoken(pad_key const &key) {
 }
 
 - (void)showHint {
-  /// What it says changes only as it shows, or as the tilt is turned on or off
+  /// What it says is set as it shows
   auto const words{model.hinted()};
   bool const shows{!words.empty()};
   if(shows && words != hinted) {
@@ -316,7 +316,7 @@ NSString *spoken(pad_key const &key) {
   }
   if(hinting) add(hint.text, hint.frame, UIAccessibilityTraitStaticText);
   for(auto const &key : model.keys()) {
-    CorncobPadElement *const element{add(spoken(key), rectangle(key.frame), UIAccessibilityTraitButton | (key.lit ? UIAccessibilityTraitSelected : UIAccessibilityTraitNone))};
+    CorncobPadElement *const element{add(spoken(key, model.walking().has_value()), rectangle(key.frame), UIAccessibilityTraitButton | (key.lit ? UIAccessibilityTraitSelected : UIAccessibilityTraitNone))};
     if(!key.label.empty()) continue;
     control_id const id{key.id.control};
     element.said = ^NSString *{

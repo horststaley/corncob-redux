@@ -277,7 +277,8 @@ struct button_grid {
   menu_place whole() const;
 };
 // For so many buttons of a size, smaller where the rows would otherwise not fit.
-button_grid lay_out_grid(menu_place const &place, std::size_t count, double size, double gap);
+// Across, its middle is the place's, or about another, as near as the place lets it be.
+button_grid lay_out_grid(menu_place const &place, std::size_t count, double size, double gap, std::optional<double> about = std::nullopt);
 
 // What the sliders are held at, without a finger, for stills of them: the throttle about half open and the rudder fully
 // right, or the brakes on.
@@ -298,8 +299,10 @@ struct flight_layout {
   menu_place missile;
   menu_place cannon;
   menu_place bomb;
-  std::array<menu_place, 7> row;                                               // Along the top: LEVEL, FLAPS, AUTO, FAST, MORE, VIEW and MENU.
+  menu_place fast;                                                             // Round too, by the missile and the cannon.
+  std::array<menu_place, 6> row;                                               // Along the top: LEVEL, FLAPS, AUTO, MORE, VIEW and MENU.
   menu_place between;                                                          // What the pop-out may fill,
+  double middle;                                                               // about where across,
   double cell;                                                                 // and the size of its buttons.
 };
 
@@ -315,9 +318,11 @@ struct walk_layout {
   menu_place drop;
   menu_place plant;
   menu_place boom;
-  std::array<menu_place, 5> row;                                               // Along the top, where flight has them: LEVEL, FAST, MORE, VIEW and MENU.
+  menu_place fast;                                                             // By JUMP and DROP as it is by the missile and the cannon.
+  std::array<menu_place, 4> row;                                               // Along the top, where flight has them: LEVEL, MORE, VIEW and MENU.
   menu_place hint;                                                             // The line that says how to turn,
   menu_place between;                                                          // what the pop-out may fill,
+  double middle;                                                               // about where across,
   double cell;                                                                 // and the size of its buttons.
 };
 
