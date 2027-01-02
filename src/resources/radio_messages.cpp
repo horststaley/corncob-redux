@@ -23,7 +23,7 @@ std::vector<std::string> errand_words(radio_notice const notice) {
     return {"           Every present is back!", "", "  All eight are under the big tree again, just in time", "  for Christmas. Well done!", "",
             "  Stay and look round for as long as you like."};
   case radio_notice::saucer_burst:
-    return {"            That saucer won't be back!", "", "  The car park is clear, nobody was anywhere near, and", "  the saucers up there slept right through it.",
+    return {"            That saucer won't be back!", "", "  The car park is clear, and nobody was anywhere near.",
             "  Well done! Stay and look round for as long as you", "  like."};
   case radio_notice::errand_over:
     return {"            You have done that one!", "", "  It is won, and stays won. Another theater, opened", "  new, has it to do again."};

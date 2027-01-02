@@ -159,7 +159,6 @@ hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view
     .strokes{},
     .half_width{std::max(guide_line * unit, 1.0) * 0.5},
     .edge{std::max(guide_edge * unit, 1.0)},
-    .guides{true},
   };
   double const grid{height / 6 * unit};
   auto const steps{guide.towards ? grouped(guide.towards->steps) + (guide.towards->steps == 1 ? " STEP" : " STEPS") : std::string{}};
@@ -198,9 +197,7 @@ hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view
   drawing.plate->to.x = left;
   return drawing;
 }
-#endif
 
-#ifndef N64
 namespace {
 
 // One clear pixel over another, as one that looks the same over any picture as the two would.

@@ -807,8 +807,12 @@ void fast_checks(resources::geometry_bank const &geometry) {
           game::input_state input;
           input.walk_forward = true;
           double clock{0};
-          for(unsigned int n{0}; n != static_cast<unsigned int>(2.0 / interval); ++n) flight.update_frame(clock += interval, input, true);
-          require(!std::ranges::contains(things(flight.world(), errand::lost_presents), present.position, &world::placed_object::position), "a walker goes through a present at fast forward without picking it up");
+          bool taken{false};
+          for(unsigned int n{0}; !taken && n != static_cast<unsigned int>(2.0 / interval); ++n) {
+            flight.update_frame(clock += interval, input, true);
+            taken = !std::ranges::contains(things(flight.world(), errand::lost_presents), present.position, &world::placed_object::position);
+          }
+          require(taken, "a walker goes through a present at fast forward");
         }
       }
     }

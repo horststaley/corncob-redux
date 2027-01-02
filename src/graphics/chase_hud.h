@@ -33,8 +33,7 @@ struct hud_drawing {
   double half_width{0};                                                        // Half the width of every stroke, in frame pixels.
   double edge{0};                                                              // How far beyond a stroke its dark edge fades out, in frame pixels.
 #ifndef N64
-  bool guides{false};                                                          // A walker's guide, in its own colour,
-  std::optional<hud_stroke> plate{};                                           // which goes over a dark, half-clear plate: one wide stroke
+  std::optional<hud_stroke> plate{};                                           // A walker's guide alone has a dark, half-clear plate behind it: one wide stroke
   double plate_half_width{0};                                                  // of this half width.
 #endif
 };

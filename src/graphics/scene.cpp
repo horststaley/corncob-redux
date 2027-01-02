@@ -1908,7 +1908,7 @@ bool scene_renderer::draw_frame(world::theatre const &theatre, camera const &obs
   if(hud) state.hud = lay_out_hud(read_hud(telemetry->aircraft), views.front().bounds, hud_sight, settings.gunsight_size, state.mirror_bounds.has_value());
 #ifndef N64
   if(observer.guide && !observer.map_mode) state.hud = lay_out_guide(*observer.guide, views.front().bounds);
-  auto const &lettering{state.hud.guides ? guide_gold : hud_green};
+  auto const &lettering{state.hud.plate ? guide_gold : hud_green};
   state.hud_colour = indexed.monochrome ? render::rgba_pixel{255, 255, 255} : lettering;
 #endif
   state.palette = palette;

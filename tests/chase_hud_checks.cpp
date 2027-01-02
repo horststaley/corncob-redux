@@ -205,7 +205,7 @@ void guide_layout_checks() {
       auto const all{extent(alone.strokes)};
       double const reach{alone.half_width + alone.edge};
       double const middle{(view.left + view.right) * 0.5};
-      require(alone.guides && all.left - reach > view.left && all.right + reach < view.right && all.top - reach >= view.top && all.bottom + reach <= view.top + graphics::guide_depth * std::min(view.right / 640.0, view.bottom / 350.0), "a guide's words aren't along the top of the view");
+      require(alone.plate && all.left - reach > view.left && all.right + reach < view.right && all.top - reach >= view.top && all.bottom + reach <= view.top + graphics::guide_depth * std::min(view.right / 640.0, view.bottom / 350.0), "a guide's words aren't along the top of the view");
       require(std::abs(all.left + all.right - 2 * middle) < view.right * 0.02, "a guide's words aren't in the middle");
       for(int turn{-3}; turn != 5; ++turn) {
         double const bearing{turn * quarter / 2};

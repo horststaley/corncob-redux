@@ -991,21 +991,27 @@ unsigned int combat::stored_objects() const noexcept {
 }
 
 #ifndef N64
+namespace {
+
+// A charge somebody planted, which has yet to go off.
+bool is_charge(world::placed_object const &object) noexcept {
+  return object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special);
+}
+
+} // anonymous namespace
+
 std::optional<maths::world_position> combat::planted_charge() const noexcept {
   for(auto const &object : theatre.objects) {
-    if(object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special)
-      && (object.flags & 4u) != 0) return maths::world_position{object.position};
+    if(is_charge(object) && (object.flags & 4u) != 0) return maths::world_position{object.position};
   }
   return std::nullopt;
 }
 bool combat::charge_out() const noexcept {
-  return std::ranges::any_of(theatre.objects, [](world::placed_object const &object){
-    return object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special);
-  });
+  return std::ranges::any_of(theatre.objects, is_charge);
 }
 void combat::carry_charge() noexcept {
   for(auto &object : theatre.objects) {
-    if(object.type == world::object_type::bomb && object.has(world::object_flag::special)) object.flags = 0;
+    if(is_charge(object)) object.flags = 0;
   }
   supplies[selected].charge_available = true;
 }

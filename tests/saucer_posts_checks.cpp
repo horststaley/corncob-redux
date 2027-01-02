@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -490,10 +491,10 @@ unsigned int count(game::session const &flight, object_type const type) {
   return static_cast<unsigned int>(std::ranges::count_if(flight.world().objects, [&](auto const &object){return object.type == type && object.has(world::object_flag::present);}));
 }
 
-void staying_checks(resources::geometry_bank const &geometry) {
+void staying_checks(resources::geometry_bank const &geometry, std::initializer_list<uint32_t> const seeds) {
   // Awake, they fly over the mall for as long as the flight lasts: apart, over the roofs, without a jump, and back once past
   // its edges, which their sway from side to side takes them over by 500 or so.
-  for(uint32_t const seed : {7'919u, 15'838u, 23'757u, 31'676u}) {
+  for(uint32_t const seed : seeds) {
     auto awake{world::load_theatre(mall_name)};
     auto const grounds{awake.grounds};
     awake.set_saucers(saucer_posts::awake);
@@ -708,7 +709,9 @@ int main(int const argc, char const *const argv[]) try {
   if(directory.filename() != "saucer-posts-checks") throw std::invalid_argument{"saucer_posts_checks needs its own directory, saucer-posts-checks"};
   std::string_view const part{argc > 2 ? argv[2] : ""};
   resources::geometry_bank const geometry{resources::engine_data_asset()};
-  if(part != "flights") {
+  bool const all{part.empty()};
+  if(!all && !std::ranges::contains(std::array<std::string_view, 5>{"rules", "visits", "stays", "stays_on", "fights"}, part)) throw std::invalid_argument{"saucer_posts_checks has no such part"};
+  if(all || part == "rules") {
     setting_checks(geometry);
     grounds_checks();
     waking_checks(geometry);
@@ -716,14 +719,18 @@ int main(int const argc, char const *const argv[]) try {
     settling_checks();
     career_checks(directory);
   }
-  if(part != "rules") {
+  // The flights, in parts that take about as long as one another.
+  if(all || part == "visits") {
     peace_checks(geometry);
-    staying_checks(geometry);
+    telling_checks(geometry);
+    losing_checks(geometry);
+  }
+  if(all || part == "stays") staying_checks(geometry, {7'919, 15'838});
+  if(all || part == "stays_on") staying_checks(geometry, {23'757, 31'676});
+  if(all || part == "fights") {
     leaving_checks(geometry);
     winning_checks(geometry);
     lasting_checks(geometry);
-    telling_checks(geometry);
-    losing_checks(geometry);
   }
   std::cout << "The mall's saucers sleep, wake, burst and come back as they should, and every other world's as the original's" << std::endl;
   return EXIT_SUCCESS;

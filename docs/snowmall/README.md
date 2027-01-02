@@ -112,7 +112,7 @@ place, or is never set off, you are given another.
 
 Along the top of the view, in gold on a dark plate, is what to do next, an arrow that turns to point the
 way, and how many steps are left. A step is three quarters of a real metre. With touch
-buttons it is lower, under their top row and its hint, and a radio box covers all of it.
+buttons it is lower, under their top row and its hint, and a radio box covers all of it. Without them the box is below the line.
 
 ![Where Lost Presents starts](lost-presents.jpg)
 
