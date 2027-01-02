@@ -768,6 +768,8 @@ if(BUILD_TESTING)
       ports/android/src/fingers.cpp ports/android/src/fingers.h tests/no_renderer/port_renderer.h)
     set_source_files_properties(ports/ios/src/tilt.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
     target_include_directories(phone_app_checks PRIVATE ports/ios/src tests/no_renderer)
+    # What a mission on foot says, with the touch buttons and without: apart, as the app's own checks take long enough in Debug.
+    add_test(NAME ios_phone_app_mission COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" mission "${PROJECT_SOURCE_DIR}/ports/ios")
     # Fingers as Android tells of them, on the pages that the simulator's finger walks through as well.
     add_test(NAME android_fingers COMMAND phone_app_checks "${PROJECT_BINARY_DIR}/phone-app-checks" fingers "${PROJECT_SOURCE_DIR}/ports/ios")
     # The walking hand, whose tilt does nothing on foot, on a screen each way up and each way mounted.

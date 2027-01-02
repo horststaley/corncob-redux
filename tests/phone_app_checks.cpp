@@ -2039,10 +2039,10 @@ void check_fingers(std::filesystem::path const &within) {
 
 int main(int const argc, char *const argv[]) {
   std::string_view const part{argc == 3 || argc == 4 ? argv[2] : ""};
-  bool const walks_pages{part == "app" || part == "fingers"};
+  bool const reads_script{part == "app" || part == "fingers" || part == "mission"};
   auto const mounted{std::ranges::find(mountings, part, &mounting::name)};
-  if(walks_pages ? argc != 4 : argc != 3 || mounted == mountings.end()) {
-    std::cerr << "Usage: " << argv[0] << " FOLDER app|fingers IOS_PORT\n       " << argv[0] << " FOLDER right|left|turned|turned-over\n";
+  if(reads_script ? argc != 4 : argc != 3 || mounted == mountings.end()) {
+    std::cerr << "Usage: " << argv[0] << " FOLDER app|fingers|mission IOS_PORT\n       " << argv[0] << " FOLDER right|left|turned|turned-over\n";
     return EXIT_FAILURE;
   }
   std::filesystem::path const within{argv[1]};
@@ -2080,8 +2080,9 @@ int main(int const argc, char *const argv[]) {
     check_stuck_on_foot(within);
     check_sound(within);
     check_captures(within);
-    for(bool const buttons : {true, false}) check_errand_still(within, std::filesystem::path{argv[3]} / "simulator-run.sh", buttons);
     for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);
+  } else if(part == "mission") {
+    for(bool const buttons : {true, false}) check_errand_still(within, std::filesystem::path{argv[3]} / "simulator-run.sh", buttons);
   } else if(part == "fingers") {
     check_fingers(within);
     for(bool const android : {false, true}) check_questions(within, android);
