@@ -273,7 +273,7 @@ def summarise(session):
     centres = [fields for _, fields in session.kind("tilt") if fields.get("event") == "centre"]
     # The centre a session began with, taken before it.
     carried = [fields for _, fields in session.kind("tilt") if fields.get("event") == "carried"]
-    # Builds from GEN-321 take the lean then on climbing in, as LEVEL does; those before kept there what LEVEL had taken.
+    # Since GEN-321 climbing in may take the lean then, as LEVEL does, where it is far from the level before; builds before kept what LEVEL took.
     leaning = [fields for fields in centres if "lean" in fields and fields.get("cause") != "level"]
     turns = [fields for _, fields in session.kind("tilt") if fields.get("event") == "turn"]
     # Builds up to 149.1 found the unfolded Duo's turn by gravity, and said so each time it changed.

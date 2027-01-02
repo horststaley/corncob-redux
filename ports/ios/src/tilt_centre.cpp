@@ -47,7 +47,7 @@ void tilt_centre::shown(tilt_moment const &moment, double const now) {
       notes.push_back(std::format("event=kept cause={} away={:.1f}", only_radio ? "radio" : "menu", paused));
     }
   }
-  // Any other was for a hold on foot. LEVEL takes the next one as climbing in does.
+  // Any other was for a hold on foot, and LEVEL takes the whole of the next one.
   if(moment.boarded && due != cause::level) due = cause::boarded;
   if(moment.flying) last_used = now;
   only_radio = moment.flying || (only_radio && moment.radio);
@@ -64,11 +64,9 @@ bool tilt_centre::on_another(tilt_screen const &screen) const {
 
 void tilt_centre::take(tilt_vec3 const &held, tilt_screen const &screen) {
   quarters = screen.quarters;
-  bool const whole{*due == cause::level || *due == cause::boarded};
-  if(whole) {
-    lean = tilt_deflection(held, screen.orientation, {held.x, 0, held.z}).roll;
-    if(!(std::abs(lean) * degrees > least_lean)) lean = 0;
-  }
+  double const held_at{tilt_deflection(held, screen.orientation, {held.x, 0, held.z}).roll};
+  bool const whole{*due == cause::level || (*due == cause::boarded && std::abs(held_at - lean) * degrees > least_lean)};
+  if(whole) lean = std::abs(held_at) * degrees > least_lean ? held_at : 0;
   reference = tilt_recentre(whole ? held : leaning(held, lean, screen.orientation), tilt_default_reference(screen.orientation));
   taken_in = screen.orientation;
   tilt_steady_reset(&steady);

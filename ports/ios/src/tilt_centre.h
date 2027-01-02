@@ -43,17 +43,18 @@ struct tilt_moment {
 
 // Where the tilt is measured from. Side to side that is true level, so that a device held level never turns or banks;
 // fore and aft it is how the device is held as a flight starts, kept through radio messages and short pauses. A pause of a
-// minute or more, or another screen, as when a foldable folds, takes it as a flight's start does. LEVEL makes the whole attitude
-// held the centre, side to side too, until the next is taken; and so does climbing into an aircraft, or taking one by remote
-// control, as on foot the device may be held in any way, and the stick is to stay where it is. A lean of more than 12 degrees
-// that either took, as when lying down, is kept as the level of the centres after it, until the next flight, a pause of a minute
-// or more, climbing in or LEVEL again.
+// minute or more, or another screen, as when a foldable folds, takes it as a flight's start does, and so does climbing into an
+// aircraft, or taking one by remote control. LEVEL makes the whole attitude held the centre, side to side too, until the next
+// is taken; and a lean of more than 12 degrees that it took, as when lying down, is kept as the level of the centres after it,
+// until the next flight, a pause of a minute or more or LEVEL again. On foot the device may be held in any way, so climbing in
+// with it more than 12 degrees to a side of the level in force takes the whole attitude as LEVEL does, and the stick stays in
+// the middle; nearer, as held carelessly, that level stays.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.
   static double constexpr long_pause{60.0};
-  // Degrees of lean to a side beyond which one taken whole is how the player lies, rather than a bank or a
-  // careless hold.
+  // Degrees of lean to a side, from true level or on climbing in from the level in force, beyond which it is how the player
+  // lies, rather than a bank or a careless hold.
   static double constexpr least_lean{12.0};
 
   // LEVEL was pressed at now, in flight or in its map: the next reading is from the attitude then held, and a pause

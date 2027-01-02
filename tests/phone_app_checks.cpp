@@ -965,7 +965,7 @@ void check_held_anyhow(std::filesystem::path const &within) {
   step_out();
   steps(300);
   check(run.walking() && run.phone.settings["walkingHints"] == 1, "EJECT steps out, which is a walk");
-  for(auto const &[over, leant] : {std::pair{75.0, 20.0}, {-10.0, 5.0}, {0.0, -50.0}}) {
+  for(auto const &[over, leant] : {std::pair{75.0, 20.0}, {-30.0, 5.0}, {0.0, -50.0}}) {
     roll = over;
     back = leant;
     steps(60);

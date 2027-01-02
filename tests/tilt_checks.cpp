@@ -737,9 +737,9 @@ void hint_checks() {
 }
 
 void centre_checks() {
-  /// Left and right are from true level however the device was held as the centre was taken, but by LEVEL and on climbing in,
-  /// which take the whole hold; the fore-and-aft centre is a flight's start's, kept through radio messages and short pauses, and
-  /// taken again on climbing in, after a long pause or on another screen, each with why
+  /// Left and right are from true level however the device was held as the centre was taken, but by LEVEL, or on climbing in lying
+  /// down; the fore-and-aft centre is a flight's start's, kept through radio messages and short pauses, and taken again on
+  /// climbing in, after a long pause or on another screen, each with why
   // held()'s roll tilts the screen back a little too, by under a third of a degree at 8.5.
   auto const near{[](double const value, double const meant){return std::abs(value - meant) < 0.5;}};
   auto const at{[&](tilt_angles const &tilt, double const roll, double const pitch){return near(tilt.roll, roll) && near(tilt.pitch, pitch);}};
@@ -765,8 +765,8 @@ void centre_checks() {
       require(carried && carried->starts_with("event=carried cause=flight orientation=") && carried->contains(" y=0.000 "), "the centre in force isn't told of as it was taken");
       device.frame(held(-8.5, 25), {.flying{true}, .boarded{true}});
       device.frame(held(-8.5, 25), {.flying{true}});
-      require(at(device.fly(-8.5, 25), 0, 0) && device.taken() == 2 && device.last().starts_with("event=centre cause=boarded") && !device.last().contains(" lean="),
-              "climbing in held otherwise didn't centre on it: " + device.last());
+      require(at(device.fly(0, 25), 0, 0) && device.taken() == 2 && device.last().starts_with("event=centre cause=boarded"),
+              "climbing in held otherwise didn't centre on it, from true level: " + device.last());
       // Climbing in as a radio message comes up, the flight goes on from the hold then, not by the centre before.
       auto const kept{device.kept()};
       device.frame(held(0, 25), {.radio{true}, .boarded{true}});
@@ -774,7 +774,7 @@ void centre_checks() {
       auto const aboard{device.frame(held(-8.5, 50), {.flying{true}})};
       require(aboard && !aboard->measured, "climbing in as a radio message came, the old centre flew");
       device.frame(held(-8.5, 50), {.flying{true}});
-      require(at(device.fly(-8.5, 50), 0, 0) && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded"),
+      require(at(device.fly(0, 50), 0, 0) && device.taken() == 3 && device.last().starts_with("event=centre cause=boarded"),
               "climbing in as a radio message came kept the centre: " + device.last());
       require(device.kept() == kept, "a centre that was due is told of as kept");
       // Back from a long pause the first frame isn't flown by the old centre, and the next takes the hold as a start does.
@@ -801,7 +801,7 @@ void centre_checks() {
       device.start(12, 50);
       auto const next{device.fly(12, 50)};
       require(near(next.pitch, 0) && next.roll > 5, "the next flight kept LEVEL's centre");
-      // A lean of over 12 degrees that LEVEL took stays the level through a radio message, and climbing in takes the lean then.
+      // A lean of over 12 degrees that LEVEL took stays the level through a radio message, and climbing in with about it; one farther off takes the hold then.
       for(int const side : {1, -1}) {
         auto const press{[&](double const roll, double const back){
           device.centre.level(device.now);
@@ -835,7 +835,7 @@ void centre_checks() {
         auto const slight{press(10.0 * side, 30)};
         require(at(slight, 0, 0) && !device.last().contains(" lean="), "a slight lean is told of as kept: " + device.last());
         change(0, 45, {.flying{true}, .boarded{true}});
-        require(at(device.fly(0, 45), 0, 0) && device.last().contains("0.000 z="), "a slight lean of LEVEL's was carried: " + device.last());
+        require(at(device.fly(0, 45), 0, 0) && device.last().contains(" y=0.000 "), "a slight lean of LEVEL's was carried: " + device.last());
         // Nor is one past a minute away, even one in which the centre was already due, or the next flight.
         press(lying, 30);
         device.frame(held(0, 30), {.radio{true}, .boarded{true}});
@@ -1115,26 +1115,54 @@ void centre_checks() {
 }
 
 void boarding_checks() {
-  /// However the device is held and was held on foot, lying down included, climbing in leaves the stick in the middle: from the
-  /// first frame aboard, and with no LEVEL pressed
+  /// Climbing in, held within 12 degrees to a side of the level in force, true level or a lean that LEVEL kept, leaves that level
+  /// and takes fore and aft alone, to the bit as a flight's start or another screen does; held farther off, as when lying on a
+  /// side, it takes the whole hold, and the stick is in the middle from the first frame aboard
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     for(bool const unfolded : {false, true}) {
-      for(double const before : {0.0, 75.0, -75.0}) {
-        for(double const roll : {-90.0, -60.0, -30.0, -5.0, 0.0, 5.0, 30.0, 60.0, 90.0}) {
-          for(double const back : {-60.0, -10.0, 15.0, 45.0, 80.0}) {
-            auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
-            device.start(before, 20);
-            if(before != 0) device.centre.level(device.now);
-            device.fly(before, 20);
-            // On foot, held otherwise.
-            for(int frame{0}; frame != 30; ++frame) device.frame(held(20, 60), {.flying{true}});
-            device.frame(held(roll, back), {.flying{true}, .boarded{true}});
-            for(int frame{0}; frame != 60; ++frame) {
-              auto const reading{device.frame(held(roll, back), {.flying{true}})};
-              require(reading.has_value(), "no tilt aboard");
-              auto const stick{tilt_shape(reading->deflection, 1)};
-              require(stick.x == 0 && stick.y == 0,
-                      std::format("climbing in held {} to the side and {} back, {} before, the stick went to {} {}", roll, back, before, stick.x, stick.y));
+      for(double const level : {0.0, 40.0, -40.0, 75.0, -75.0}) {
+        for(double const off : {0.0, 3.0, 8.0, 11.9, 12.1, 30.0, 60.0, 90.0, 130.0}) {
+          for(int const side : {1, -1}) {
+            for(double const back : {-60.0, -10.0, 15.0, 45.0, 80.0}) {
+              // Held so that gravity's share across the screen is that of this lean, which tilting back would take from.
+              double const lean{level + off * side};
+              if(std::abs(lean) > 90) continue;
+              auto const exactly{[&](double const to){
+                auto const upright{held(0, back)};
+                double const along{std::cos(to * pi / 180)};
+                return tilt_vec3{upright.x * along, -std::sin(to * pi / 180), upright.z * along};
+              }};
+              auto const ready{[&]{
+                auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
+                device.start(0, 20);
+                if(level != 0) device.centre.level(device.now);
+                for(int frame{0}; frame != 20; ++frame) device.frame(exactly(level), {.flying{true}});
+                return device;
+              }};
+              auto const how{std::format("climbing in held {} to the side and {} back, {} the level before", lean, back, level)};
+              auto device{ready()};
+              // On foot, held otherwise.
+              for(int frame{0}; frame != 30; ++frame) device.frame(held(20, 60), {.flying{true}});
+              device.frame(exactly(lean), {.flying{true}, .boarded{true}});
+              auto const first{device.frame(exactly(lean), {.flying{true}})};
+              require(first && first->measured && device.last().starts_with("event=centre cause=boarded"), how + ": no centre was taken");
+              if(off > ios::tilt_centre::least_lean) {
+                for(int frame{0}; frame != 60; ++frame) {
+                  auto const stick{tilt_shape(device.frame(exactly(lean), {.flying{true}})->deflection, 1)};
+                  require(stick.x == 0 && stick.y == 0, std::format("{}: the stick went to {} {}", how, stick.x, stick.y));
+                }
+                require(device.last().contains(" lean=") == (std::abs(lean) > ios::tilt_centre::least_lean), how + ": its lean isn't kept as LEVEL's is: " + device.last());
+                continue;
+              }
+              // The same hold taken by another screen, which keeps the level too.
+              auto other{ready()};
+              other.screen.width += 1;
+              auto const kept{other.frame(exactly(lean), {.flying{true}})};
+              require(other.last().starts_with("event=centre cause=screen") && kept && kept->measured, how + ": another screen takes no centre");
+              require(first->deflection.roll == kept->deflection.roll && first->deflection.pitch == kept->deflection.pitch,
+                      std::format("{}: the tilt is {} {}, and by the level before {} {}", how, first->deflection.roll, first->deflection.pitch, kept->deflection.roll, kept->deflection.pitch));
+              require(std::abs(first->deflection.roll * 180 / pi - off * side) < 0.01 && std::abs(first->deflection.pitch) < 1e-9,
+                      std::format("{}: the level moved, or fore and aft isn't the hold's", how));
             }
           }
         }

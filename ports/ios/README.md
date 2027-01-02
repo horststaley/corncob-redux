@@ -18,20 +18,22 @@ Hold the device in landscape, tilted back towards you as you would hold it to
 read. How far back you hold it as a flight starts is the stick's fore-and-aft
 centre; from side to side the centre is true level, so a device held level
 never banks or turns, however it was held at the start. The centre stays
-through radio messages and short pauses. Flying on after a minute or more in the
-menus, paused, in the map or away takes it again, as at a flight's start: by then
-you have most likely put the device down or sat otherwise, and the old centre
-could put you straight into a dive. If you press **LEVEL** in the map, the minute
-counts from then.
+through radio messages and short pauses. Climbing into an aircraft takes it
+again, as at a flight's start, and so does flying one by **REMOTE** from on foot.
+So does flying on after a minute or more in the menus, paused, in the map or
+away: by then you have most likely put the device down or sat otherwise, and the
+old centre could put you straight into a dive. If you press **LEVEL** in the map,
+the minute counts from then.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
-too, until the next is taken. Climbing into an aircraft does the same by itself,
-and so does flying one by **REMOTE** from on foot: however you hold the device
-then, lying down included, the stick starts in the middle. If you lie down or
-lean in flight, press **LEVEL** once, and again after changing position. A lean
-of more than 12 degrees that **LEVEL** or climbing in takes stays your level
-through radio messages and folding or unfolding, until you climb in again, the
-next flight starts, you are away for a minute or more, or you press **LEVEL**
-again. A smaller lean lasts only until the next centre is taken. From the centre:
+too, until the next is taken. If you play lying down or leaning, press
+**LEVEL** once a flight, and again after changing position: a lean of more than
+12 degrees that it takes stays your level through radio messages, climbing in and
+folding or unfolding, until the next flight starts, you are away for a minute or
+more, or you press it again. A smaller lean lasts only until the next centre is
+taken. If you climb in, or take an aircraft by **REMOTE**, with the device more
+than 12 degrees to a side of your level, as when you have lain down or sat up on
+foot, that whole hold becomes the centre, as if you had pressed **LEVEL**, so the
+stick starts in the middle. From the centre:
 
 - turn the screen like a steering wheel to roll: clockwise rolls right;
 - tilt the top edge away from you to push the nose down, and towards you to
