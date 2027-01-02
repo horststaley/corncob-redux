@@ -26,7 +26,7 @@ refuse '`' 'a backtick'
 refuse '\*\*' 'two asterisks together'
 refuse '__' 'two underscores together'
 refuse '[^\t\x20-\x7e]' "a character that isn't printable ASCII or a tab"
-size=$(wc -c < "$file")
+size=$(LC_ALL=C.UTF-8 wc -m < "$file")
 if ((size > most)); then
   echo "::error file=$file::$file has $size characters, more than $most: $why. Put some of it in a script beside the file." >&2
   wrong=1
