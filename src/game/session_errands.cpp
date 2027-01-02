@@ -79,6 +79,13 @@ void session::go_on_errand(world::errand const which) {
   errands.on = which;
   if(theatre.saucers == world::saucer_posts::asleep) theatre.set_saucers(world::saucer_posts::undisturbed);
 }
+void session::meet_errand(world::errand const which) {
+  if(errands.on == world::errand::none) go_on_errand(which);
+  else if(!errands.begun[place_of(which)]) errands.begun[place_of(which)] = fast_ticks;
+}
+void session::plan_burst() {
+  if(theatre.errands.set && !other && !recording && !builder && world::blast_reaches(theatre, person.position)) meet_errand(world::errand::parked_saucer);
+}
 void session::leave_errand() noexcept {
   /// What has been found stays found until the flight ends, and its time runs on
   errands.on = world::errand::none;
@@ -155,24 +162,21 @@ void session::advance_errands() {
     return;
   }
   using enum world::errand;
-  auto met{[&](world::errand const which){
-    if(errands.on == none) go_on_errand(which);
-    else if(!errands.begun[place_of(which)]) errands.begun[place_of(which)] = fast_ticks;
-  }};
   if(!remote && world::take_present(theatre, person.position)) {
     bool const first{!errands.begun[place_of(lost_presents)]};
-    met(lost_presents);
+    meet_errand(lost_presents);
     notice = "You have a present";
     if(first && messages && errands.on == lost_presents) radio = resources::radio_notice::lost_presents;
   }
   if(!remote && !world::errand_done(theatre, lost_presents) && world::presents_left(theatre) == 0 && world::at_tree(theatre, person.position)) {
-    met(lost_presents);
+    meet_errand(lost_presents);
     win_errand(lost_presents, resources::radio_notice::presents_home);
   }
-  if(auto const planted{weapons.planted_charge()}; planted && errands.on != parked_saucer && world::blast_reaches(theatre, *planted)) met(parked_saucer);
+  // One that waits by the saucer since before an aircraft was boarded takes the player back to that errand.
+  if(auto const planted{weapons.planted_charge()}; planted && world::blast_reaches(theatre, *planted)) meet_errand(parked_saucer);
   if(auto const blast{weapons.take_charge_blast()}; blast && world::blast_reaches(theatre, *blast)) {
-    met(parked_saucer);
-    weapons.burst(*world::parked_saucer(theatre), *blast);
+    meet_errand(parked_saucer);
+    weapons.burst(*world::parked_saucer(theatre));
     win_errand(parked_saucer, resources::radio_notice::saucer_burst);
   }
   // On this errand there is always another charge, once the last has gone off or its time has run out.

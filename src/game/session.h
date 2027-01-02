@@ -392,6 +392,10 @@ private:
   void keep_errand_things();
   void begin_errand(world::mission_start const &start);
   void go_on_errand(world::errand which);
+  // One begun by what the player does, not from the briefing; the one they are on goes on.
+  void meet_errand(world::errand which);
+  // A charge about to be planted in reach of the parked saucer begins that errand, so that it is planted on it.
+  void plan_burst();
   void leave_errand() noexcept;
   void win_errand(world::errand which, resources::radio_notice news);
   void send_saucers_back();

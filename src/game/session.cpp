@@ -301,7 +301,11 @@ void session::press(action const command) {
     if(armed && flying) weapons.drop_bomb(aircraft, fast_ticks, {});
     break;
   case action::plant_charge:
-    if(armed && mode == player_mode::on_foot) weapons.plant_charge(person.position);
+    if(!armed || mode != player_mode::on_foot) break;
+#ifndef N64
+    if(weapons.supply().charge_available) plan_burst();
+#endif
+    weapons.plant_charge(person.position);
     break;
   case action::arm_charges:
     if(armed) weapons.arm_charges();
@@ -1786,7 +1790,7 @@ world::theatre session::snapshot() const {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
 #ifndef N64
-    // what an errand's blasts leave is gone by the next flight, as nothing would clear it from a saved world
+    // what an errand leaves is gone by the next flight, as nothing would clear it from a saved world: combat.h has the rule
     if(weapons.from_errand(i) && (object.type == world::object_type::shard || object.type == world::object_type::shard_2 || object.type == world::object_type::crater)) continue;
 #endif
     if(i >= weapons.stored_objects() && (definition.properties & std::to_underlying(world::object_property::temporary)) != 0) continue;

@@ -176,11 +176,17 @@ public:
 #ifndef N64
 private:
   std::optional<maths::world_position> charge_blast;
-  std::vector<uint8_t> from_errands;                                           // Over the objects: whether each came of an errand.
-  std::optional<bool> cause_from_errand;                                       // Whether what brings about the things made now did; none if nothing does.
+  // One rule says which wreckage and craters are saved with the world: all, as ever, but for what was fired, planted or broken
+  // while the player was on an errand, and whatever comes of that. So each object made since the flight began is marked as it
+  // is made: like the shot, charge or blast that brings it about, or, if nothing does, by whether the player is on an errand.
+  // No mark is ever changed, and session::snapshot leaves out the marked pieces and craters.
+  std::vector<uint8_t> from_errands;                                           // Over the objects: each one's mark.
+  std::optional<bool> cause_from_errand;                                       // The mark of what brings about the things made now; none if nothing does.
 
-  // While it lasts, what is made comes of an errand just if this object did, whatever the player is on by then. One of the
-  // world's own objects brings nothing about.
+  // Keeps where a charge planted on an errand goes off, as it does.
+  void note_blast(unsigned int index) noexcept;
+
+  // While it lasts, this object is what brings about the things made. One of the world's own brings nothing about.
   class caused_by {
     combat &owner;
     std::optional<bool> before;
@@ -197,16 +203,16 @@ public:
   std::optional<maths::world_position> planted_charge() const noexcept;
   // Whether a planted charge, waiting or set off, has yet to go off.
   bool charge_out() const noexcept;
-  // Where a planted charge has gone off since last asked.
+  // Where a charge planted on an errand has gone off since last asked.
   std::optional<maths::world_position> take_charge_blast() noexcept {
     return std::exchange(charge_blast, std::nullopt);
   }
-  // Whether what is now at this index came of an errand: fired, planted or broken on one, or by something that was.
+  // Whether what is now at this index was fired, planted or broken on an errand, or comes of something that was.
   bool from_errand(unsigned int index) const noexcept;
   // Takes back what is planted, and has the walking pilot carry a charge.
   void carry_charge() noexcept;
-  // Blows up one of the world's own objects that stands for an errand, for good, by the charge that has gone off here.
-  void burst(unsigned int index, maths::world_position const &blast);
+  // Blows up one of the world's own objects that stands for an errand, for good.
+  void burst(unsigned int index);
   // Counts an errand as one of the sortie's objectives, with what its quick time adds to the score.
   void count_errand(uint16_t quick_points) noexcept;
 #endif

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <iostream>
 #include <iterator>
 #include <numbers>
@@ -770,8 +771,8 @@ std::pair<size_t, size_t> debris(world::theatre const &theatre) {
 }
 
 void debris_checks(resources::geometry_bank const &geometry) {
-  // What is bombed and shot from an aircraft is saved as it lies, whether a mission on foot was begun before or comes after,
-  // and so is what a charge planted before one leaves: only what such a mission's own shots and charges leave is left out.
+  // What is bombed and shot from an aircraft is saved as it lies, whether a mission on foot was begun before, comes after or
+  // starts with a bomb in the air.
   auto const mall{world::load_theatre(mall_name)};
   ways const around{mall};
   auto const plane{*std::ranges::find(mall.objects, object_type::aircraft, &world::placed_object::type)};
@@ -793,8 +794,30 @@ void debris_checks(resources::geometry_bank const &geometry) {
     game::session flight{geometry, mall, true};
     flight.set_invincible(true);
     auto const left{raid(flight)};
+    flight.relocate(mission(mall, errand::parked_saucer));
+    require(flight.on_errand() == errand::parked_saucer && debris(flight.snapshot()) == left, "a mission on foot keeps what a raid before it left from being saved");
+    // with what its own charge leaves beside that, and then the next flight of the saved mall
+    flight.press(game::action::plant_charge);
+    flight.press(game::action::arm_charges);
+    for(double time{0}; time < 2; time += frame) flight.advance_time({}, frame);
+    require(debris(flight.world()).first == left.first + 1 && debris(flight.snapshot()) == left, "a raid and a mission's charge in one flight aren't told apart");
+    require(debris(game::session{geometry, flight.snapshot(), true}.snapshot()) == left, "what a raid left is lost on the next flight");
+  }
+  {
+    // a bomb still falling as the mission starts
+    game::session flight{geometry, mall, true};
+    flight.set_invincible(true);
+    auto start{mall.missions.front()};
+    start.position = {tower.position.x - 60'000, tower.position.y, 8'000};
+    start.heading = 0;
+    flight.relocate(start);
+    flight.press(game::action::drop_bomb);
+    for(double time{0}; time < 0.2; time += frame) flight.advance_time({}, frame);
+    require(debris(flight.world()).first == 0, "a bomb is down at once");
     flight.relocate(mission(mall, errand::lost_presents));
-    require(flight.on_errand() == errand::lost_presents && debris(flight.snapshot()) == left, "a mission on foot keeps what a raid before it left from being saved");
+    for(double time{0}; time < 6; time += frame) flight.advance_time({}, frame);
+    auto const left{debris(flight.world())};
+    require(flight.on_errand() == errand::lost_presents && left.first == 1 && debris(flight.snapshot()) == left, "the crater of a bomb dropped before a mission on foot isn't saved");
   }
   auto const present{things(mall, errand::lost_presents).front().position};
   auto world{walked_into(mall, {present.x - static_cast<int32_t>(5 * metre), present.y, 720})};
@@ -812,43 +835,108 @@ void debris_checks(resources::geometry_bank const &geometry) {
   player.wait(0.1);
   require(flight.on_errand() == errand::none, "a mission on foot goes on in an aircraft");
   raid(flight);
-  // a charge set off far from the saucer, and how the world and the saved one look then
-  auto const set_off{[](game::session &planting, walker &planter){
-    planting.press(game::action::arm_charges);
-    planter.wait(2);
-    auto const left{debris(planting.world())};
-    require(left.first == 1, "a charge leaves no crater, or several");
-    return std::pair{left, debris(planting.snapshot())};
-  }};
-  {
-    // planted on a mission, and set off once an aircraft was boarded and left again
-    game::session planting{geometry, world};
-    walker planter{planting, around};
-    planting.relocate(mission(mall, errand::parked_saucer));
-    planting.press(game::action::plant_charge);
-    planter.wait(0.1);
-    require(guide_words(planting) == "TOO FAR OFF: SET IT OFF", "a charge planted at a mission's start is in reach of the saucer");
-    planter.go(boarded, 0, [&]{return planting.player() == game::player_mode::in_aircraft;});
-    planting.press(game::action::eject);
-    planter.wait(0.5);
-    require(planting.player() == game::player_mode::on_foot && planting.on_errand() == errand::none, "a pilot who steps out is on a mission");
-    auto const [left, saved]{set_off(planting, planter)};
-    require(saved == std::pair<size_t, size_t>{}, "what a mission's charge left is saved, set off after it");
+}
+
+void overlap_checks(resources::geometry_bank const &geometry, bool const near_saucer, bool const every) {
+  // What a charge leaves, whichever way it overlaps with the missions: with a present found (f), "Start there" (s) or an
+  // aircraft boarded and left (b) before it is planted, between that and its going off, and after; at once or later; at a
+  // walk and with FAST; far from the parked saucer and beside it. One rule says what is saved: nothing of a charge planted
+  // on a mission, and everything of any other. Planting beside the saucer begins its mission. All 216 orders take long in
+  // Debug, so unless every one is wanted, each pairing of what comes before with what comes between is tried once, with the
+  // rest in turn.
+  auto const mall{world::load_theatre(mall_name)};
+  auto const start{mission(mall, errand::parked_saucer)};
+  require(start.position == mission(mall, errand::lost_presents).position, "the missions don't start at one place");
+  std::array<vec2<int>, 3> constexpr places{{{4, 0}, {5, -6}, {-6, -6}}};       // In metres from there, in the open.
+  unsigned int pairing{0};
+  unsigned int kept{0};
+  unsigned int dropped{0};
+  unsigned int bare{0};
+  unsigned int pieces_kept{0};
+  unsigned int pieces_dropped{0};
+  // the player's aircraft and three of the presents are about the missions' start; a blast that reaches all over the mall
+  // puts the whole of it beside the saucer
+  auto world{walked_into(mall, {start.position.x, start.position.y + 6'000, 720})};
+  std::vector<maths::world_position> presents;
+  for(auto &object : world.objects) {
+    if(world::errand_of(world, object) == errand::lost_presents && presents.size() != places.size()) {
+      auto const &place{places[presents.size()]};
+      object.position = {start.position.x + static_cast<int32_t>(place.x * metre), start.position.y + static_cast<int32_t>(place.y * metre), object.position.z};
+      presents.push_back(object.position);
+    }
   }
-  {
-    // planted beside the aircraft the player came in, which it blows to pieces, and set off on a mission begun since
-    auto const beside{walked_into(mall, {present.x, present.y + static_cast<int32_t>(5 * metre), 720})};
-    game::session planting{geometry, beside, true};
-    walker planter{planting, around};
-    planting.press(game::action::eject);
-    planter.wait(0.5);
-    planting.press(game::action::plant_charge);
-    planter.wait(0.1);
-    planter.go(present, 0, [&]{return world::presents_left(planting.world()) < all;});
-    require(planting.on_errand() == errand::lost_presents, "a present found after a charge is planted doesn't begin its mission");
-    auto const [left, saved]{set_off(planting, planter)};
-    require(left.second != 0 && saved == left, "what a charge planted before a mission on foot left isn't saved, or it blew nothing to pieces");
+  if(near_saucer) {
+    auto wide{world.errands};
+    wide.blast_reach = 1'000'000'000;
+    world.set_errands(wide);
   }
+  ways const around{world};
+  for(std::string_view const before : {"", "f", "s", "fs", "fb", "sb"}) {
+    ++pairing;                                                               // So that a row doesn't repeat the one before.
+    for(std::string_view const between : {"at once", "", "f", "b", "fb", "bf"}) {
+      ++pairing;
+      for(std::string_view const after : {"", "f", "s"}) {
+        for(bool const fast : {false, true}) {
+          unsigned int const turn{pairing % 6};
+          if(!every && (after != std::array<std::string_view, 3>{"", "f", "s"}[turn / 2] || fast != (turn % 2 != 0))) continue;
+          std::string const order{std::format("{}, planted, {}, set off, {}{}{}", before, between, after, fast ? ", FAST" : "", near_saucer ? ", by the saucer" : "")};
+          game::session flight{geometry, world, true};
+          walker player{flight, around, hand::keys, fast};
+          bool on{false};                                                    // on a mission, by the rule
+          size_t found{0};
+          auto const leave{[&]{
+            flight.press(game::action::eject);
+            player.wait(0.5);
+            require(flight.player() == game::player_mode::on_foot && flight.supply().charge_available, "a pilot who steps out has no charge: " + order);
+          }};
+          auto const happen{[&](std::string_view const events){
+            for(char const event : events) {
+              if(event == 'f') {
+                player.go(presents.at(found++), 0, [&]{return world::presents_left(flight.world()) == 8 - found;});
+                on = true;
+              } else if(event == 's') {
+                flight.relocate(start);
+                on = on || !world::errand_done(flight.world(), errand::parked_saucer);
+              } else {
+                // off a little way first, as nobody climbs back in until they have been
+                player.go({start.position.x, start.position.y - static_cast<int32_t>(5 * metre), 0}, metre);
+                auto const &aircraft{flight.craft()};
+                player.go(maths::world_position{aircraft.position}, 0, [&]{return flight.player() == game::player_mode::in_aircraft;});
+                player.wait(0.1);
+                require(flight.on_errand() == errand::none, "a mission on foot goes on in an aircraft: " + order);
+                on = false;
+                leave();
+              }
+            }
+            player.wait(0.1);
+          }};
+          leave();
+          happen(before);
+          require((flight.on_errand() != errand::none) == on, "a mission on foot is on, or isn't, as it shouldn't be: " + order);
+          flight.press(game::action::plant_charge);
+          bool const of_mission{on || near_saucer};
+          require((flight.on_errand() != errand::none) == of_mission, "planting a charge begins a mission far from the saucer, or doesn't beside it: " + order);
+          if(between != "at once") happen(between);
+          require(debris(flight.world()) == std::pair<size_t, size_t>{}, "something lies about before the charge goes off: " + order);
+          flight.press(game::action::arm_charges);
+          player.wait(1.5);
+          auto const left{debris(flight.world())};
+          // one that touches the player's own aircraft goes off without a crater, as in the original
+          require(left.first <= 1 && world::errand_done(flight.world(), errand::parked_saucer) == near_saucer, "a charge leaves no crater, or the saucer bursts far from it, or not beside it: " + order);
+          on = flight.on_errand() != errand::none;
+          happen(after);
+          // a mission's crater may have snowed over by now
+          require(of_mission || debris(flight.world()) == left, "what a charge left doesn't lie there: " + order);
+          require(debris(flight.snapshot()) == (of_mission ? std::pair<size_t, size_t>{} : left), (of_mission ? "what a mission's charge left is saved: " : "what another charge left isn't saved: ") + order);
+          if(left.first != 0) ++(of_mission ? dropped : kept);
+          else ++bare;
+          if(left.second != 0) ++(of_mission ? pieces_dropped : pieces_kept);
+        }
+      }
+    }
+  }
+  require((kept != 0 && pieces_kept != 0) != near_saucer && dropped != 0 && bare != 0 && pieces_dropped != 0,
+          std::format("too few charges are tried: {} craters kept and {} dropped, {} without one, and pieces of {} kept and of {} dropped", kept, dropped, bare, pieces_kept, pieces_dropped));
 }
 
 // A win after this many seconds scores a point more for every four it is short of ten minutes.
@@ -1076,6 +1164,11 @@ int main(int const argc, char const *const argv[]) try {
     debris_checks(geometry);
     unfinished_checks(geometry);
   }
+  if(part == "overlaps") {
+    for(bool const near_saucer : {false, true}) overlap_checks(geometry, near_saucer, true);
+  }
+  if(all || part == "overlaps_away") overlap_checks(geometry, false, false);
+  if(all || part == "overlaps_beside") overlap_checks(geometry, true, false);
   if(all || part == "presents") presents_checks(geometry);
   if(all || part == "fast") fast_checks(geometry);
   if(all || part == "saucer") saucer_checks(geometry);

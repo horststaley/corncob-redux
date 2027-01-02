@@ -411,7 +411,7 @@ void combat::detonate(unsigned int const index) {
 #endif
   if(source.type == world::object_type::bomb) {
 #ifndef N64
-    if(source.has(world::object_flag::special)) charge_blast = maths::world_position{source.position};
+    note_blast(index);
 #endif
     explosion(source.position, 0x60);
     scatter(source, (source.flags & 2u) != 0 ? 5 : 15, fragment_pattern::incendiary, tick_step);
@@ -792,6 +792,9 @@ void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step
 #endif
     object.flags &= 0x7fffu;
     if(object.timer == 0 || (object.timer & 0x8000u) != 0) {
+#ifndef N64
+      note_blast(i);                                                           // One that the player's own aircraft touches goes off so, and leaves no crater.
+#endif
       if((static_cast<uint16_t>(object.motion.gravity) & 0xff00u) != 0) explosion(object.position, 0x20);
       object.flags = 0;
       continue;
@@ -1030,6 +1033,11 @@ combat::caused_by::caused_by(combat &owner, unsigned int const index) noexcept :
 combat::caused_by::~caused_by() {
   owner.cause_from_errand = before;
 }
+void combat::note_blast(unsigned int const index) noexcept {
+  /// One whose time runs out before it is set off counts for nothing
+  auto const &object{theatre.objects[index]};
+  if(is_charge(object) && (object.flags & 4u) == 0 && from_errand(index)) charge_blast = maths::world_position{object.position};
+}
 std::optional<maths::world_position> combat::planted_charge() const noexcept {
   for(auto const &object : theatre.objects) {
     if(is_charge(object) && (object.flags & 4u) != 0) return maths::world_position{object.position};
@@ -1048,7 +1056,7 @@ void combat::carry_charge() noexcept {
   }
   supplies[selected].charge_available = true;
 }
-void combat::burst(unsigned int const index, maths::world_position const &blast) {
+void combat::burst(unsigned int const index) {
   /// Several blasts across its width, its debris and its pieces; all of them harmless to whoever watches
   auto &object{theatre.objects.at(index)};
   auto const source{object};
@@ -1060,13 +1068,6 @@ void combat::burst(unsigned int const index, maths::world_position const &blast)
   scatter(source, 12, fragment_pattern::upward, tick_step);
   shatter(source, 12, false);
   impact_sound();
-  // The charge's crater snows over like any other left on an errand, though it may have been planted before there was one.
-  for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) {
-    auto &crater{theatre.objects[i]};
-    if(crater.type != world::object_type::crater || crater.position.x != blast.x || crater.position.y != blast.y) continue;
-    crater.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
-    from_errands[i] = true;
-  }
 }
 void combat::count_errand(uint16_t const quick_points) noexcept {
   ++statistics.objectives_completed;
