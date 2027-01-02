@@ -172,7 +172,7 @@ void session::advance_errands() {
   if(auto const planted{weapons.planted_charge()}; planted && errands.on != parked_saucer && world::blast_reaches(theatre, *planted)) met(parked_saucer);
   if(auto const blast{weapons.take_charge_blast()}; blast && world::blast_reaches(theatre, *blast)) {
     met(parked_saucer);
-    weapons.burst(*world::parked_saucer(theatre));
+    weapons.burst(*world::parked_saucer(theatre), *blast);
     win_errand(parked_saucer, resources::radio_notice::saucer_burst);
   }
   // On this errand there is always another charge, once the last has gone off or its time has run out.

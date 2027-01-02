@@ -188,8 +188,8 @@ public:
   }
   // Takes back what is planted, and has the walking pilot carry a charge.
   void carry_charge() noexcept;
-  // Blows up one of the world's own objects that stands for an errand, for good.
-  void burst(unsigned int index);
+  // Blows up one of the world's own objects that stands for an errand, for good, by the charge that has gone off here.
+  void burst(unsigned int index, maths::world_position const &blast);
   // Counts an errand as one of the sortie's objectives, with what its quick time adds to the score.
   void count_errand(uint16_t quick_points) noexcept;
 #endif

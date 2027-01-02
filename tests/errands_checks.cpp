@@ -713,6 +713,16 @@ void together_checks(resources::geometry_bank const &geometry) {
     require(world::errands_left(flight.world()) == 0 && flight.on_errand() == errand::none && flight.world().saucers == saucer_posts::asleep && flight.statistics().objectives_completed == 2
       && flight.results().has(game::sortie_status::home), "the two missions aren't both won");
   }
+  {
+    // However slow, it is won, with nothing for the time it took.
+    game::session flight{geometry, mall};
+    walker player{flight, around, hand::keys, true};
+    flight.relocate(mission(mall, errand::lost_presents));
+    while(player.walked < 601) player.step({}, true);
+    player.go(present.position, 0, [&]{return world::presents_left(flight.world()) == 0;});
+    player.go(tree, 0, [&]{return flight.on_errand() == errand::none;});
+    require(flight.statistics().objectives_completed == 1 && flight.statistics().quick_points == 0, "a slow win doesn't count, or scores as a quick one does");
+  }
   // Met by chance with the saucers awake, either sends them back to sleep as the briefing's start does.
   mall.set_saucers(saucer_posts::awake, mall.grounds);
   for(auto const met : {errand::lost_presents, errand::parked_saucer}) {
@@ -740,8 +750,17 @@ void together_checks(resources::geometry_bank const &geometry) {
       player.wait(1);
       require(player.told(radio_notice::saucer_burst) && flight.on_errand() == errand::none && flight.world().saucers == saucer_posts::asleep && flight.results().has(game::sortie_status::home),
               "a saucer burst by chance leaves the others flying");
+      require(std::ranges::none_of(flight.snapshot().objects, [](auto const &object){return object.type == object_type::crater || object.type == object_type::shard || object.type == object_type::shard_2;}),
+              "what a charge set off at once left is in the saved world for good");
     }
   }
+}
+
+// A win after this many seconds scores a point more for every four it is short of ten minutes.
+void quick_win(game::sortie_statistics const &result, double const took) {
+  auto slow{result};
+  slow.quick_points = 0;
+  require(std::abs(result.quick_points - (600 - took) / 4) < 1.5 && game::calculate_score(result) > game::calculate_score(slow), "a quick win doesn't score as it should: " + std::to_string(result.quick_points));
 }
 
 // Walks from a mission's start to each present in turn, as the guide says, and back to the tree.
@@ -773,6 +792,7 @@ double play_presents(resources::geometry_bank const &geometry, ways const &aroun
   auto const result{flight.results()};
   require(player.told(radio_notice::presents_home) && result.objectives_completed == 1 && guide_words(flight).empty(), "bringing the presents back doesn't win");
   require(result.has(game::sortie_status::home), "a winner isn't as safe as at home");
+  quick_win(result, took);
   auto const saved{flight.snapshot()};
   require(world::errand_done(saved, errand::lost_presents) && !world::errand_done(saved, errand::parked_saucer) && saucers(saved).size() == 5 && saved.saucers == saucer_posts::asleep,
           "a won flight doesn't save what it won");
@@ -888,6 +908,7 @@ double play_saucer(resources::geometry_bank const &geometry, ways const &around,
   player.wait(8);                                                              // What falls of it hurts nobody, and wakes nobody.
   auto const result{flight.results()};
   require(player.told(radio_notice::saucer_burst) && result.objectives_completed == 1 && result.has(game::sortie_status::home), "bursting the saucer doesn't win");
+  quick_win(result, took);
   require(flight.world().saucers == saucer_posts::asleep && saucers(flight.world()).size() == 5, "the blast wakes the saucers");
   for(size_t n{0}; n != 5; ++n) require(saucers(flight.world())[n].position == asleep[n].position && saucers(flight.world())[n].health == asleep[n].health, "the blast hurts a saucer");
   require(flight.statistics().friendly_destroyed == 0 && !flight.finished() && world::presents_left(flight.world()) == 8, "the blast does harm");
