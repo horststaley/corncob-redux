@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 #include "flight/controls.h"
 #include "graphics/instruments.h"
@@ -31,6 +32,10 @@ struct hud_drawing {
   std::vector<hud_stroke> strokes;
   double half_width{0};                                                        // Half the width of every stroke, in frame pixels.
   double edge{0};                                                              // How far beyond a stroke its dark edge fades out, in frame pixels.
+#ifndef N64
+  std::optional<hud_stroke> plate{};                                           // A walker's guide alone has a dark, half-clear plate behind it: one wide stroke
+  double plate_half_width{0};                                                  // of this half width.
+#endif
 };
 
 // The HUD's size: each unit of its layout is this much of one of the original display's pixels, as the view shows them.
@@ -53,6 +58,30 @@ double constexpr hud_mirror_fov{90.7446};
 // is left out.
 hud_drawing lay_out_hud(hud_readings const &readings, clip_rectangle const &view, std::optional<panel_point> const &sight = std::nullopt,
                         double sight_size = 1.0, bool mirror = false);
+
+#ifndef N64
+// What the HUD says to someone on an errand on foot: what to do, and the way to where they do it.
+struct walking_guide {
+  std::string words;
+  // None while there is nowhere to go.
+  struct way {
+    double bearing{0};                                                         // From straight ahead round to the left, in radians.
+    unsigned int steps{0};
+  };
+  std::optional<way> towards;
+  double from_top{0};                                                          // How much of the view's height is above it, below what a touch screen has there.
+};
+double constexpr guide_depth{26};                                              // How deep it is, in the original display's pixels as the view shows them.
+// The guide's gold, which shows against snow, sky and shops with the dark edge round it.
+render::rgba_pixel constexpr guide_gold{255, 214, 40};
+// Its plate, as dark and as clear as the one that a touch screen's hint has.
+render::rgba_pixel constexpr guide_plate{26, 26, 26};
+double constexpr guide_plate_cover{0.6};
+
+// Lays the guide out in a line across the middle of a view, along its top or as far down as it says: its words, then an arrow
+// that turns to point the way, and how many steps off it is, all on one plate.
+hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view);
+#endif
 
 // One pixel over another, as the HUD's pixels go over the frame's, here and on the graphics card alike.
 constexpr uint8_t hud_blend(uint8_t const under, uint8_t const over, uint8_t const alpha) noexcept {

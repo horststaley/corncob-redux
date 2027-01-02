@@ -1,0 +1,27 @@
+# Stanfrost Shopping Center: a present the wind has blown away, drawn in place of the original survey marker in this world alone
+# Made for Corncob Redux by tools/make_snowmall.py; see docs/snowmall and docs/replacement-models.md.
+model 1
+type 31  # survey_marker
+replaces 0x73cb
+polygon 12  550 -550 0  550 550 0  550 550 850  550 -550 850
+polygon 14  561 -130 0  561 130 0  561 130 865  561 -130 865
+polygon 12  550 550 0  -550 550 0  -550 550 850  550 550 850
+polygon 14  130 561 0  -130 561 0  -130 561 865  130 561 865
+polygon 12  -550 550 0  -550 -550 0  -550 -550 850  -550 550 850
+polygon 14  -561 130 0  -561 -130 0  -561 -130 865  -561 130 865
+polygon 12  -550 -550 0  550 -550 0  550 -550 850  -550 -550 850
+polygon 14  -130 -561 0  130 -561 0  130 -561 865  -130 -561 865
+polygon 12  550 -550 850  550 550 850  -550 550 850  -550 -550 850
+polygon 14  550 -130 865  550 130 865  -550 130 865  -550 -130 865
+polygon 14  130 -550 865  130 550 865  -130 550 865  -130 -550 865
+polygon 14  0 0 850  400 150 950  320 120 1200
+polygon 14  0 0 850  -400 -150 950  -320 -120 1200
+line 0  0 0 850  0 450 3350
+disc 0 1000  0 450 3800
+disc 14 900  0 450 3800
+line 0  0 0 850  400 -350 3850
+disc 0 1000  400 -350 4300
+disc 12 900  400 -350 4300
+line 0  0 0 850  -400 -100 4450
+disc 0 1000  -400 -100 4900
+disc 9 900  -400 -100 4900

@@ -50,5 +50,8 @@ std::span<uint8_t const> cobworks_vacuum_model_asset() noexcept;
 std::span<uint8_t const> snowmall_world_asset() noexcept;
 std::span<uint8_t const> snowmall_briefing_asset() noexcept;
 std::span<uint8_t const> snowmall_scenery_asset() noexcept;
+// Its own models: the presents to find and the saucer that has landed
+std::span<uint8_t const> snowmall_present_model_asset() noexcept;
+std::span<uint8_t const> snowmall_parked_saucer_model_asset() noexcept;
 
 } // namespace corncob::resources

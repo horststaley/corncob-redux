@@ -87,9 +87,11 @@ store.
 # Stanfrost Shopping Center, GEN-245's mall
 
 `worlds/snowmall/` holds GEN-245's open-air shopping centre at Christmas, under
-falling snow: its objects (`snowmall.cct`), its briefing (`snowmall.twr`), and
+falling snow: its objects (`snowmall.cct`), its briefing (`snowmall.twr`),
 its shops, walkways, car parks, roads, trees and cars, and the snow, as [world
-scenery](../docs/world-scenery.md) (`snowmall.scenery`). It is written for this
+scenery](../docs/world-scenery.md) (`snowmall.scenery`), and the [models](../docs/replacement-models.md)
+of the presents and the parked saucer of its missions on foot, GEN-323's
+(`present.model`, `parked_saucer.model`). It is written for this
 fork by `tools/make_snowmall.py`.
 
 Its layout, where the buildings, walkways, car parks and roads are, follows a

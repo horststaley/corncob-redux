@@ -677,7 +677,7 @@ scheme, for tests and stills; each is `--name` or `--name=value`.
 | `--raw-tilt` | flies the wave's or the shaky hand's samples unsteadied, mapped to the stick as before GEN-144, to compare |
 | `--parked` | starts free flight in an aircraft on the ground, its engine idling, rather than on foot |
 | `--throttle-up=SECONDS` | holds the throttle open from the start |
-| `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, the arrows or a letter |
+| `--press=KEY@SECONDS,…` | presses keys at set times, 0 seconds or more: `enter`, `escape`, `space`, `f2`, `pagedown`, the arrows or a letter |
 | `--no-sound`, `--no-music` | silence |
 | `--no-controls` | hides the buttons |
 | `--show-more` | opens the buttons' pop-out from the start, and again on stepping out of an aircraft |

@@ -145,11 +145,89 @@ hud_drawing lay_out_hud(hud_readings const &readings, clip_rectangle const &view
   return drawing;
 }
 
+#ifndef N64
+hud_drawing lay_out_guide(walking_guide const &guide, clip_rectangle const &view) {
+  /// In units of the original display's pixels as the view shows them, as the HUD is, but larger, to be read at a glance
+  double constexpr guide_line{2.2};
+  double constexpr guide_edge{2.6};
+  double constexpr height{13};
+  double constexpr arrow{9};                                                   // From its middle to its tip.
+  double constexpr gap{10};
+  double const unit{std::min((view.right - view.left) / 640.0, (view.bottom - view.top) / 350.0)};
+  double const middle{view.top + guide.from_top * (view.bottom - view.top) + guide_depth * unit * 0.5};
+  hud_drawing drawing{
+    .strokes{},
+    .half_width{std::max(guide_line * unit, 1.0) * 0.5},
+    .edge{std::max(guide_edge * unit, 1.0)},
+  };
+  double const grid{height / 6 * unit};
+  auto const steps{guide.towards ? grouped(guide.towards->steps) + (guide.towards->steps == 1 ? " STEP" : " STEPS") : std::string{}};
+  double const beside{guide.towards ? 2 * (gap + arrow) * unit + lettering_width(steps) * grid : 0.0};
+  double left{(view.left + view.right - lettering_width(guide.words) * grid - beside) * 0.5};
+  auto write{[&](std::string_view const text){
+    for(char const each : text) {
+      for(auto const &stroke : stroke_glyph(each)) {
+        for(size_t i{1}; i < stroke.size(); ++i) {
+          drawing.strokes.push_back({{left + stroke[i - 1].x * grid, middle + (stroke[i - 1].y - 3) * grid}, {left + stroke[i].x * grid, middle + (stroke[i].y - 3) * grid}});
+        }
+      }
+      left += (stroke_glyph_width(each) + letter_gap) * grid;
+    }
+    left -= letter_gap * grid;
+  }};
+  // The plate's round ends are beyond the words; at its edge it fades within a pixel, which its line has room for.
+  panel_point const begins{left, middle};
+  drawing.plate_half_width = guide_depth * unit * 0.5 - 1.5;
+  write(guide.words);
+  drawing.plate = {begins, {left, middle}};
+  if(!guide.towards) return drawing;
+  panel_point const pivot{left + (gap + arrow) * unit, middle};
+  // up is straight ahead, and a bearing to the left turns it to the left
+  double const sine{std::sin(guide.towards->bearing)};
+  double const cosine{std::cos(guide.towards->bearing)};
+  auto turned{[&](double const ahead, double const aside) -> panel_point {
+    return {pivot.x - (ahead * sine + aside * cosine) * unit, pivot.y - (ahead * cosine - aside * sine) * unit};
+  }};
+  auto const tip{turned(arrow, 0)};
+  for(auto const &[from, to] : {std::pair{tip, turned(-arrow, 0)}, std::pair{tip, turned(1, arrow * 0.75)}, std::pair{tip, turned(1, -arrow * 0.75)}}) {
+    drawing.strokes.push_back({from, to});
+  }
+  left = pivot.x + (arrow + gap) * unit;
+  write(steps);
+  drawing.plate->to.x = left;
+  return drawing;
+}
+
+namespace {
+
+// One clear pixel over another, as one that looks the same over any picture as the two would.
+render::rgba_pixel over_plate(render::rgba_pixel const &plate, render::rgba_pixel const &over) noexcept {
+  double const upper{over.alpha / 255.0};
+  double const lower{plate.alpha / 255.0 * (1 - upper)};
+  double const cover{upper + lower};
+  auto mixed{[&](uint8_t const top, uint8_t const under){return static_cast<uint8_t>(std::lround((top * upper + under * lower) / cover));}};
+  return {
+    .red{mixed(over.red, plate.red)},
+    .green{mixed(over.green, plate.green)},
+    .blue{mixed(over.blue, plate.blue)},
+    .alpha{static_cast<uint8_t>(std::lround(cover * 255))},
+  };
+}
+
+} // anonymous namespace
+#endif
+
 void draw_hud(render::framebuffer &target, hud_drawing const &drawing, render::rgba_pixel const &colour, uint8_t const strength, bool const layered,
               int const first_row, int const last_row) {
   /// Each pixel takes its distance from the nearest stroke's edge, and from that how much of it the stroke covers and how
   /// dark the edge beside the stroke is; the two make one pixel that goes over the frame's
   if(drawing.strokes.empty() || strength == 0) return;
+#ifndef N64
+  if(drawing.plate) {
+    hud_drawing const plate{.strokes{*drawing.plate}, .half_width{drawing.plate_half_width}, .edge{1}};
+    draw_hud(target, plate, guide_plate, static_cast<uint8_t>(std::lround(guide_plate_cover * strength)), layered, first_row, last_row);
+  }
+#endif
   int const width{static_cast<int>(target.width)};
   double const reach{drawing.half_width + drawing.edge + 1};
   // The frame's pixels each stroke can reach: columns [left, right) and rows [top, bottom).
@@ -212,6 +290,12 @@ void draw_hud(render::framebuffer &target, hud_drawing const &drawing, render::r
         .alpha{alpha},
       };
       auto &pixel{row[x]};
+#ifndef N64
+      if(layered && drawing.plate && pixel.alpha != 0 && pixel.alpha != 255) {
+        pixel = over_plate(pixel, over);
+        continue;
+      }
+#endif
       if(layered && pixel.alpha != 255) {
         pixel = over;
       } else {

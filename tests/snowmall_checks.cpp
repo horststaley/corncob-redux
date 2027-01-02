@@ -277,13 +277,14 @@ std::vector<awning> umbrellas(world::theatre const &mall) {
 }
 
 void world_checks() {
-  // The mall: a runway, its tower and four aircraft, one mission's five saucers, and all of it in the start's neighbourhood.
+  // The mall: a runway, its tower and four aircraft, one mission's five saucers, what the two on foot are about, which
+  // tests/errands_checks.cpp plays, and all of it in the start's neighbourhood.
   auto const mall{world::load_theatre(mall_name)};
   auto count{[&](world::object_type const type){return std::ranges::count(mall.objects, type, &world::placed_object::type);}};
   using type = world::object_type;
   require(mall.scenery && mall.scenery->snow && !mall.scenery->snow->shelters.empty(), "it doesn't snow in the mall");
   require(count(type::aircraft) == 4 && count(type::control_tower) == 1 && count(type::generator_orb) == 0, "the mall is not a runway and its shops");
-  require(count(type::objective_saucer) == 5 && mall.objects.size() == 21 && mall.missions.size() == 1, "the mall has more to fight than its mission's five saucers");
+  require(count(type::objective_saucer) == 5 && mall.objects.size() == 30 && mall.missions.size() == 3, "the mall has more to fight than its mission's five saucers");
   require(std::ranges::all_of(mall.objects, [&](auto const &object){return world::in_active_neighbourhood(object.position, mall.start);}), "an object is outside the mall's neighbourhood");
   require(world::load_theatre(mall_name).scenery == mall.scenery, "the mall's scenery is parsed again for every copy");
   for(std::string_view const store : {"spaceys", "neiman_martians", "zoomingdales", "snowstrom", "restoration_spaceware"}) {
@@ -647,9 +648,9 @@ void rendering_checks() {
     graphics::camera view;
     unsigned int most;
   } const views[]{
-    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'200},
+    {{.position{926'800, 1'504'000, 9'000}, .attitude{.heading{49'152}}, .cockpit{false}}, 2'300},
     {{.position{646'000, 752'000, 260'000}, .attitude{.heading{9'400}, .pitch{3'700}}, .cockpit{false}}, 2'900},
-    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'700},
+    {{.position{982'000, 1'016'000, 12'000}, .attitude{.heading{59'500}}, .cockpit{false}}, 1'800},
   };
   for(auto const &[view, most] : views) {
     auto const with{draw(mall, view, snowy)};

@@ -581,7 +581,7 @@ void embedded_checks() {
       auto const forks_own{std::ranges::contains(world::fork_worlds_catalog, definition.name, &world::theatre_definition::name)};
       auto const loaded{world::load_theatre(definition.name)};
       require(!loaded.scenery == !forks_own, "an original world has scenery, or the fork's has none");
-      require(!loaded.models == (definition.name != "other_worlds/cobworks"), "a world other than COBWORKS has models of its own, or COBWORKS has none");
+      require(!loaded.models != forks_own, "an original world has models of its own, or the fork's has none");
       require(!loaded.scenery || !loaded.scenery->snow == (definition.name != "other_worlds/snowmall"), "it snows in a world other than the mall, or not in the mall");
     }
   }

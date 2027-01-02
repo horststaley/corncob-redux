@@ -137,6 +137,15 @@ std::vector<uint8_t> encode_theatre(theatre const &source) {
   return output;
 }
 
+#ifndef N64
+errand read_errand(std::istream &record) {
+  /// A fork world's mission on foot has a fifth number on its start's line, 1 or 2, where the original's all have four
+  int number{0};
+  if(!(record >> number)) return errand::none;
+  if(number != 1 && number != 2) throw std::invalid_argument{"invalid errand in a mission start directive"};
+  return static_cast<errand>(number);
+}
+#endif
 void apply_briefing(theatre &theatre, std::span<uint8_t const> const source) {
   /// TWR's optional first-line X directive controls the actual sun, atmosphere and star settings
   theatre.missions.clear();
@@ -169,6 +178,9 @@ void apply_briefing(theatre &theatre, std::span<uint8_t const> const source) {
       int32_t heading{0};
       if(!(record >> start.position.x >> start.position.y >> start.position.z >> heading)) throw std::invalid_argument{"invalid mission start directive"};
       start.heading = static_cast<maths::angle>(heading);
+#ifndef N64
+      start.sends_on = read_errand(record);
+#endif
       theatre.missions.push_back(std::move(start));
     }
   }

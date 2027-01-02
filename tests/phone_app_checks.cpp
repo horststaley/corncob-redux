@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <regex>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -22,11 +23,13 @@
 #include <utility>
 #include <vector>
 #include "game/campaign.h"
+#include "graphics/chase_hud.h"
 #include "metal/chip_watch.h"
 #include "platform/audio_output.h"
 #include "platform/key_codes.h"
 #include "port_renderer.h"
 #include "ports/android/src/fingers.h"
+#include "ports/ios/src/flight_controls.h"
 #include "ports/ios/src/made_up_tilt.h"
 #include "ports/ios/src/phone_app.h"
 #include "tests/no_renderer/port_renderer.h"
@@ -1761,6 +1764,41 @@ void check_captures(std::filesystem::path const &within) {
   check(late.until([&]{return late.phone.left.has_value();}, 5) && late.phone.left == EXIT_FAILURE, "a run without its still fails");
 }
 
+void check_errand_still(std::filesystem::path const &within, std::filesystem::path const &script, bool const buttons) {
+  /// The keys that the simulator's run presses for its still of Lost Presents start the pilot on that mission from its page,
+  /// on foot, with what it says below the row of buttons and their hint, or along the top where no buttons are shown
+  std::ifstream file{script};
+  std::string const text{std::istreambuf_iterator<char>{file}, {}};
+  std::smatch found;
+  check(std::regex_search(text, found, std::regex{R"re(take "controls-\$role-lost-presents" \d+ (\d+) ([^\\\n]*))re"}), "the simulator's script has the still of Lost Presents");
+  if(found.empty()) return;
+  std::istringstream words{found[2]};
+  std::vector<std::string> options{std::istream_iterator<std::string>{words}, {}};
+  std::erase(options, "--renderer=gpu");
+  if(!buttons) options.push_back("--no-controls");
+  running run{within, buttons ? "errand-still" : "errand-still-bare", options, false};
+  run.steps(60 * std::stoi(found[1]));
+  check(run.walking() && run.phone.frame.pixels, "the still of Lost Presents is of nobody on foot");
+  if(!run.phone.frame.pixels) return;
+  auto const &picture{*run.phone.frame.pixels};
+  auto const gold{[&](unsigned int const row){
+    auto constexpr wanted{corncob::graphics::guide_gold};
+    return std::ranges::count_if(std::span{picture.pixels}.subspan(size_t{row} * picture.width, picture.width), [&](auto const &pixel){
+      return pixel.red == wanted.red && pixel.green == wanted.green && pixel.blue == wanted.blue;
+    });
+  }};
+  unsigned int first{0};
+  while(first != picture.height && gold(first) < 5) ++first;
+  if(!buttons) {
+    check(first < picture.height * 26 / 350, std::format("without buttons what Lost Presents says begins {} rows down of {}", first, picture.height));
+    return;
+  }
+  auto const &area{run.phone.area};
+  auto const hint{ios::lay_out_walk(run.phone.part.reach).hint};
+  double const top{(area.top + area.height * first / picture.height) / run.phone.part.scale};
+  check(first != picture.height && top >= hint.top + hint.height, std::format("what Lost Presents says begins {:.0f} points down, and the hint ends at {:.0f}", top, hint.top + hint.height));
+}
+
 // A screen each way up, and each way mounted on the device.
 struct mounting {
   std::string_view name;
@@ -2001,10 +2039,10 @@ void check_fingers(std::filesystem::path const &within) {
 
 int main(int const argc, char *const argv[]) {
   std::string_view const part{argc == 3 || argc == 4 ? argv[2] : ""};
-  bool const walks_pages{part == "app" || part == "fingers"};
+  bool const reads_script{part == "app" || part == "fingers" || part == "mission"};
   auto const mounted{std::ranges::find(mountings, part, &mounting::name)};
-  if(walks_pages ? argc != 4 : argc != 3 || mounted == mountings.end()) {
-    std::cerr << "Usage: " << argv[0] << " FOLDER app|fingers IOS_PORT\n       " << argv[0] << " FOLDER right|left|turned|turned-over\n";
+  if(reads_script ? argc != 4 : argc != 3 || mounted == mountings.end()) {
+    std::cerr << "Usage: " << argv[0] << " FOLDER app|fingers|mission IOS_PORT\n       " << argv[0] << " FOLDER right|left|turned|turned-over\n";
     return EXIT_FAILURE;
   }
   std::filesystem::path const within{argv[1]};
@@ -2043,6 +2081,8 @@ int main(int const argc, char *const argv[]) {
     check_sound(within);
     check_captures(within);
     for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);
+  } else if(part == "mission") {
+    for(bool const buttons : {true, false}) check_errand_still(within, std::filesystem::path{argv[3]} / "simulator-run.sh", buttons);
   } else if(part == "fingers") {
     check_fingers(within);
     for(bool const android : {false, true}) check_questions(within, android);

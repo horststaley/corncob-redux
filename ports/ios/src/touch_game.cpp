@@ -223,6 +223,7 @@ struct touch_game::state {
   std::string gpu_problem;
   std::string gpu_failure;                                                     // Why the GPU renderer failed, until it is taken.
   render::video_size view_size{1280, 720};
+  double guide_from_top{0};
   bool reserve_aircraft{false};
   bool editing_session{false};
   bool demonstration_session{false};
@@ -611,6 +612,7 @@ void touch_game::state::draw_on_processor(game::input_state const &input, bool c
 bool touch_game::state::draw_flight(game::input_state const &input, bool const preview) {
   auto &settings{preferences()};
   observer = game->render_camera(settings.gpu_drawing && settings.scene.replacement_models);
+  if(observer.guide) observer.guide->from_top = guide_from_top;
   graphics::instrument_telemetry const telemetry{
     .aircraft{game->craft()},
     .controls{input.stick},
@@ -975,8 +977,9 @@ bool touch_game::without_gpu() const {
   return !self->gpu_problem.empty();
 }
 
-void touch_game::set_view_size(render::video_size const pixels) {
+void touch_game::set_view_size(render::video_size const pixels, double const guide_from_top) {
   self->view_size = pixels;
+  self->guide_from_top = guide_from_top;
 }
 
 void touch_game::set_menu_screen(graphics::menu_screen const &screen) {
@@ -1220,7 +1223,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   }
   if(s.walked < 0 && s.walking_live()) s.walked = 0;
   if(front.take_map()) s.game->press(game::action::toggle_map);
-  if(auto const relocation{front.take_relocation()}; relocation && s.game->player() == game::player_mode::in_aircraft) s.game->relocate(*relocation);
+  if(auto const relocation{front.take_relocation()}; relocation && s.game->may_start_at(*relocation)) s.game->relocate(*relocation);
   double const elapsed{std::min(now - s.previous_time, 0.1)};
   s.previous_time = now;
   s.hand_time += elapsed;

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -26,6 +27,7 @@
 #include "resources/geometry_bank.h"
 #include "resources/radio_messages.h"
 #include "resources/world_scenery.h"
+#include "world/errands.h"
 #include "world/saucer_posts.h"
 #include "world/theatre_catalog.h"
 
@@ -238,7 +240,7 @@ void bursting_checks(resources::geometry_bank const &geometry) {
 world::theatre before_the_mission() {
   /// The mall as a career saved it before it had saucers, with an aircraft wrecked in it
   auto old{world::load_theatre(mall_name)};
-  std::erase_if(old.objects, is_saucer);
+  std::erase_if(old.objects, [&](auto const &object){return is_saucer(object) || world::errand_of(old, object) != world::errand::none;});
   old.tiles.front().storage_flags = 0;
   auto const parked{std::ranges::find(old.objects, object_type::aircraft, &world::placed_object::type)};
   parked->flags = static_cast<uint16_t>((parked->flags | 0x104u) & ~8u);
@@ -311,6 +313,7 @@ void career_checks(std::filesystem::path const &directory) {
   auto const mall{world::load_theatre(mall_name)};
   auto const posts{saucers(mall)};
   auto const file{directory / "other_worlds" / "THT" / "1.THT"};
+  int constexpr on_foot{2};                                                    // The mall's other missions, which these flights leave alone.
   auto open{[&]{
     game::campaign_store campaign{directory};
     campaign.select_campaign(world::campaign_id::other_worlds);
@@ -337,14 +340,14 @@ void career_checks(std::filesystem::path const &directory) {
   auto const score{open().active_pilot()->career_score()};
   require(score != 0, "the old career has no score to keep");
   {
-    // The menus tell of the five, without a change to the file; loaded, the world has them and all it had.
+    // The menus tell of the five, and of the two missions on foot, without a change to the file; loaded, the world has them and all it had.
     auto campaign{open()};
-    require(remaining(campaign, mall_name) == 5, "the menus don't offer an old mall career the mission");
+    require(remaining(campaign, mall_name) == 5 + on_foot, "the menus don't offer an old mall career the mission");
     require(corncob::platform::read_binary(file) == saved, "opening a menu changes a saved world");
     auto loaded{campaign.load_world(mall_name)};
     require(loaded && same(saucers(*loaded), posts), "an old mall career isn't given the saucers");
     auto others{loaded->objects};
-    std::erase_if(others, is_saucer);
+    std::erase_if(others, [&](auto const &object){return is_saucer(object) || world::errand_of(*loaded, object) != world::errand::none;});
     require(same(others, old.objects), "an old mall career loses what it had");
     // two shot down, one of the rest hurt and away from its post
     unsigned int const slots[]{saucer_at(*loaded, 0), saucer_at(*loaded, 1), saucer_at(*loaded, 4)};
@@ -360,7 +363,7 @@ void career_checks(std::filesystem::path const &directory) {
   {
     auto campaign{open()};
     require(campaign.active_pilot()->career_score() > score, "an old mall career loses its score");
-    require(remaining(campaign, mall_name) == 3, "the menus count another number of saucers than are left");
+    require(remaining(campaign, mall_name) == 3 + on_foot, "the menus count another number of saucers than are left");
     auto loaded{campaign.load_world(mall_name)};
     require(loaded && same(saucers(*loaded), {posts.begin(), posts.begin() + 3}) && loaded->saucers == saucer_posts::asleep, "the saucers left aren't back at their posts");
     std::erase_if(loaded->objects, is_saucer);
@@ -371,7 +374,7 @@ void career_checks(std::filesystem::path const &directory) {
   for(unsigned int flight{0}; flight != 3; ++flight) {
     auto campaign{open()};
     auto const loaded{campaign.load_world(mall_name)};
-    require(remaining(campaign, mall_name) == 0 && loaded && saucers(*loaded).empty(), "a won mission's saucers come back to a career");
+    require(remaining(campaign, mall_name) == on_foot && loaded && saucers(*loaded).empty(), "a won mission's saucers come back to a career");
     campaign.finish_sortie(mall_name, *loaded, visit);
   }
   {
@@ -441,7 +444,7 @@ public:
     if(!chasing) {
       // straight on, and back once it is far from the mall's middle
       vec3<double> const middle{vec3<double>{9'500, 12'800, here.z} - here};
-      way = middle.length() > 4'000 ? middle / middle.length() : onward;
+      if(middle.length() > 4'000) way = middle / middle.length();
       way.z = std::clamp((600 - here.z) / 1'000, -0.3, 0.3);
     } else {
       double best{1e18};
@@ -488,10 +491,10 @@ unsigned int count(game::session const &flight, object_type const type) {
   return static_cast<unsigned int>(std::ranges::count_if(flight.world().objects, [&](auto const &object){return object.type == type && object.has(world::object_flag::present);}));
 }
 
-void staying_checks(resources::geometry_bank const &geometry) {
+void staying_checks(resources::geometry_bank const &geometry, std::initializer_list<uint32_t> const seeds) {
   // Awake, they fly over the mall for as long as the flight lasts: apart, over the roofs, without a jump, and back once past
   // its edges, which their sway from side to side takes them over by 500 or so.
-  for(uint32_t const seed : {7'919u, 15'838u, 23'757u, 31'676u}) {
+  for(uint32_t const seed : seeds) {
     auto awake{world::load_theatre(mall_name)};
     auto const grounds{awake.grounds};
     awake.set_saucers(saucer_posts::awake);
@@ -706,7 +709,9 @@ int main(int const argc, char const *const argv[]) try {
   if(directory.filename() != "saucer-posts-checks") throw std::invalid_argument{"saucer_posts_checks needs its own directory, saucer-posts-checks"};
   std::string_view const part{argc > 2 ? argv[2] : ""};
   resources::geometry_bank const geometry{resources::engine_data_asset()};
-  if(part != "flights") {
+  bool const all{part.empty()};
+  if(!all && !std::ranges::contains(std::array<std::string_view, 5>{"rules", "visits", "stays", "stays_on", "fights"}, part)) throw std::invalid_argument{"saucer_posts_checks has no such part"};
+  if(all || part == "rules") {
     setting_checks(geometry);
     grounds_checks();
     waking_checks(geometry);
@@ -714,14 +719,18 @@ int main(int const argc, char const *const argv[]) try {
     settling_checks();
     career_checks(directory);
   }
-  if(part != "rules") {
+  // The flights, in parts that take about as long as one another.
+  if(all || part == "visits") {
     peace_checks(geometry);
-    staying_checks(geometry);
+    telling_checks(geometry);
+    losing_checks(geometry);
+  }
+  if(all || part == "stays") staying_checks(geometry, {7'919, 15'838});
+  if(all || part == "stays_on") staying_checks(geometry, {23'757, 31'676});
+  if(all || part == "fights") {
     leaving_checks(geometry);
     winning_checks(geometry);
     lasting_checks(geometry);
-    telling_checks(geometry);
-    losing_checks(geometry);
   }
   std::cout << "The mall's saucers sleep, wake, burst and come back as they should, and every other world's as the original's" << std::endl;
   return EXIT_SUCCESS;

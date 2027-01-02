@@ -8,6 +8,7 @@
 #include "maths/integer.h"
 #include "resources/survey_types.h"
 #include "world/airfields.h"
+#include "world/errands.h"
 
 namespace corncob::resources {
 
@@ -143,6 +144,7 @@ airfield_status survey_airfield(world::theatre const &theatre, unsigned int cons
         || (object.type == ground_crew && object.has(world::object_flag::special))
         || (object.type == portal && (object.quality() == 4 || object.quality() == 7)))) ++result.objectives;
   }
+  result.objectives += world::errands_left(theatre);
   return result;
 }
 

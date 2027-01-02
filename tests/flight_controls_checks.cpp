@@ -15,15 +15,18 @@
 #include <utility>
 #include <vector>
 #include "game/session.h"
+#include "graphics/chase_hud.h"
 #include "ports/ios/src/flight_controls.h"
 #include "resources/assets.h"
 #include "resources/geometry_bank.h"
+#include "resources/radio_messages.h"
 #include "world/theatre_catalog.h"
 #include "world/world.h"
 
 namespace {
 
 namespace game = corncob::game;
+namespace graphics = corncob::graphics;
 namespace ios = corncob::ios;
 using slider = ios::throttle_slider;
 
@@ -665,6 +668,89 @@ void check_walk_layouts() {
   }
 }
 
+// Where a mission's guide is on a screen, in points, edges and all, with the longest words that come with an arrow or without.
+ios::menu_place guide_on(screen const &each, std::string const &words, bool const arrow, bool const buttons = true) {
+  ios::menu_place const area{each.left, each.top, each.width, each.height};
+  graphics::walking_guide guide{.words{words}, .towards{}, .from_top{buttons ? ios::guide_from_top(area, area) : 0.0}};
+  if(arrow) guide.towards = {.bearing{0.5}, .steps{1'234}};
+  auto const drawn{graphics::lay_out_guide(guide, {0, 0, static_cast<int>(each.width * each.scale), static_cast<int>(each.height * each.scale)})};
+  double const reach{drawn.half_width + drawn.edge};
+  double left{1e9};
+  double right{0};
+  double top{1e9};
+  double foot{0};
+  for(auto const &stroke : drawn.strokes) {
+    for(auto const &end : {stroke.from, stroke.to}) {
+      left = std::min(left, end.x - reach);
+      right = std::max(right, end.x + reach);
+      top = std::min(top, end.y - reach);
+      foot = std::max(foot, end.y + reach);
+    }
+  }
+  // and its plate
+  double const plate{drawn.plate_half_width + 1.5};
+  left = std::min(left, drawn.plate->from.x - plate);
+  right = std::max(right, drawn.plate->to.x + plate);
+  top = std::min(top, drawn.plate->from.y - plate);
+  foot = std::max(foot, drawn.plate->from.y + plate);
+  return {each.left + left / each.scale, each.top + top / each.scale, (right - left) / each.scale, (foot - top) / each.scale};
+}
+
+void check_guide() {
+  /// What a mission on foot says over the picture is on every screen, clear of its notch and corners, of every control, whether or
+  /// not it shows then, and of the hint; above the middle, where the pistol points; and where a radio box covers all of it
+  auto const box{corncob::resources::read_radio_message(corncob::resources::radio_notice::saucer_burst).border};
+  for(auto const &each : every_screen()) {
+    ios::menu_place const area{each.left, each.top, each.width, each.height};
+    auto const places{ios::lay_out_walk(area)};
+    std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"FIRE", places.fire}, {"JUMP", places.jump}, {"DROP", places.drop}, {"PLANT", places.plant}, {"BOOM", places.boom},
+                                                                    {"FAST", places.fast}, {"the stick", places.stick}, {"the hint", places.hint}};
+    for(auto const &place : places.row) shown.emplace_back("the row", place);
+    ios::menu_place const radio{area.left + box.left / 640.0 * area.width, area.top + box.top / 350.0 * area.height, box.width / 640.0 * area.width, box.height / 350.0 * area.height};
+    auto within{[](ios::menu_place const &place, ios::menu_place const &whole){
+      return place.left >= whole.left && place.top >= whole.top && place.left + place.width <= whole.left + whole.width && place.top + place.height <= whole.top + whole.height;
+    }};
+    for(auto const &[words, arrow] : {std::pair{"TAKE THEM TO THE TREE", true}, {"TOO FAR OFF: SET IT OFF", false}}) {
+      std::string const on{std::format(" on the {}", each.name)};
+      auto const guide{guide_on(each, words, arrow)};
+      check(within(guide, area), "the guide leaves the clear part of the screen" + on);
+      for(auto const &[name, place] : shown) {
+        double const gap{gap_between(guide, place, false)};
+        check(gap >= 2, std::format("{} is {:.1f} points from the guide{}", name, gap, on));
+      }
+      check(guide.top + guide.height < area.top + area.height * 0.45, std::format("the guide reaches {:.2f} of the way down{}", (guide.top + guide.height - area.top) / area.height, on));
+      // what the app itself says, such as that a controller is connected, is in the middle, a line of 24 points with 14 over and under it
+      check(guide.top + guide.height <= each.down / 2 - 30, "the app's own message covers a part of the guide" + on);
+      check(within(guide, radio), "a radio box covers a part of the guide" + on);
+    }
+  }
+  // Without touch buttons, as on a computer, it is at the top, wholly above every box that a mission on foot shows.
+  auto without{every_screen()};
+  for(auto const &[across, down] : {std::pair{320.0, 200.0}, {640.0, 350.0}, {1024.0, 768.0}, {1920.0, 1080.0}, {3440.0, 1440.0}}) without.push_back({"computer", across, down, 0, 0, across, down, 1});
+  for(auto const &each : without) {
+    for(auto const &[words, arrow] : {std::pair{"TAKE THEM TO THE TREE", true}, {"TOO FAR OFF: SET IT OFF", false}}) {
+      auto const guide{guide_on(each, words, arrow, false)};
+      using enum corncob::resources::radio_notice;
+      for(auto const notice : {lost_presents, parked_saucer, presents_home, saucer_burst, errand_over}) {
+        double const box_top{each.top + corncob::resources::read_radio_message(notice).border.top / 350.0 * each.height};
+        check(guide.top >= each.top && guide.left >= each.left && guide.left + guide.width <= each.left + each.width && guide.top + guide.height <= box_top,
+              std::format("without buttons a radio box covers a part of the guide, or the edge cuts it, on the {} of {}x{}", each.name, each.width, each.height));
+      }
+    }
+  }
+  // In a tablet's narrow window too, where its letters are smaller, and the actions may reach up beside it.
+  for(double across{320}; across < 1000; across += 20) {
+    for(double down{360}; down <= 1100; down += 20) {
+      screen const window{"", across, down + 24, 0, 24, across, down, 2};
+      auto const places{ios::lay_out_walk({0, 24, across, down})};
+      auto const guide{guide_on(window, "TAKE THEM TO THE TREE", true)};
+      for(auto const &place : {places.row[1], places.hint, places.plant, places.boom, places.fast}) {
+        check(gap_between(guide, place, false) >= 0, std::format("a control is {:.1f} points into the guide in a window of {}x{}", -gap_between(guide, place, false), across, down));
+      }
+    }
+  }
+}
+
 void check_windows() {
   /// In a narrow window of a tablet, where the controls may be over one another, FAST is on the screen, clear of the weapons and
   /// of the actions, and as large in flight as on foot. MORE's pop-out and the stick are clear of it too, but in the narrowest,
@@ -867,6 +953,7 @@ int main() {
   check_fuzz();
   check_layouts();
   check_walk_layouts();
+  check_guide();
   check_windows();
   check_session();
   check_stick();

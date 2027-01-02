@@ -36,7 +36,7 @@ An aircraft attacking the Atkinsville fuel dumps:
 Positions are **metres** in the game's X/Y/Z coordinate system, with Z upwards.
 Angles are **degrees**; positive pitch looks down. `--at` aims the camera at a
 world position; `--bank` adds roll to that view. `--mission N` selects a
-zero-based mission start, and `--slalom` selects the recovered slalom course.
+zero-based mission start, and begins a mission on foot there, and `--slalom` selects the recovered slalom course.
 Use `--size=1280x720` for quick previews and omit it for native 4K output.
 `--world=other_worlds/cobworks` loads COBWORKS, Home & Yard, the store that
 the fork adds to Other Worlds; see [cobworks](cobworks).

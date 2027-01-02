@@ -40,6 +40,12 @@ struct sortie_statistics {
   quality_counts peak_kla{};
   uint32_t elapsed_seconds{0};
   quality_counts orb_kills{};
+  // What errands done quickly add to the score. Not in the native block: a career keeps the scores, not what they were for.
+#ifdef N64
+  static uint16_t constexpr quick_points{0};
+#else
+  uint16_t quick_points{0};
+#endif
 
   bool has(sortie_status flag) const noexcept;
   bool counts_for_career() const noexcept;

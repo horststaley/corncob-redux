@@ -80,6 +80,9 @@ std::optional<world::mission_start> tower_briefing::start_on(unsigned int const 
   int32_t heading{0};
   if(!(input >> result.position.x >> result.position.y >> result.position.z >> heading)) return std::nullopt;
   result.heading = static_cast<maths::angle>(heading);
+#ifndef N64
+  result.sends_on = world::read_errand(input);
+#endif
   return result;
 }
 std::string_view tower_briefing::footer() const noexcept {

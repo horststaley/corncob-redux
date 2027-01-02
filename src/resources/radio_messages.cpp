@@ -7,6 +7,34 @@
 
 namespace corncob::resources {
 
+#ifndef N64
+namespace {
+
+// The errands' messages: a title, and what is under it.
+std::vector<std::string> errand_words(radio_notice const notice) {
+  switch(notice) {
+  case radio_notice::lost_presents:
+    return {"                 Lost Presents", "", "  Eight presents are somewhere in the mall, each with", "  three balloons. Walk up to one to pick it up: the",
+            "  screen points to the nearest. Then take them all to", "  the big tree. Nothing will bother you."};
+  case radio_notice::parked_saucer:
+    return {"                 Parked Saucer", "", "  The screen points to the empty saucer. Stand by it,", "  plant your charge, get clear, and set it off.",
+            "  Plant: ", "  Set off: "};
+  case radio_notice::presents_home:
+    return {"           Every present is back!", "", "  All eight are under the big tree again, just in time", "  for Christmas. Well done!", "",
+            "  Stay and look round for as long as you like."};
+  case radio_notice::saucer_burst:
+    return {"            That saucer won't be back!", "", "  The car park is clear, and nobody was anywhere near.",
+            "  Well done! Stay and look round for as long as you", "  like."};
+  case radio_notice::errand_over:
+    return {"            You have done that one!", "", "  It is won, and stays won. Another theater, opened", "  new, has it to do again."};
+  default:
+    return {};
+  }
+}
+
+} // anonymous namespace
+#endif
+
 radio_message read_radio_message(radio_notice const notice) {
   /// Decode original BLACKBOX records directly, preserving their byte-column boxes, BIOS cursor positions and complete text
   if(notice == radio_notice::saucers_awake) {
@@ -22,6 +50,18 @@ radio_message read_radio_message(radio_notice const notice) {
       },
     };
   }
+#ifndef N64
+  if(auto const words{errand_words(notice)}; !words.empty()) {
+    // as the news of an objective is laid out, its box a line higher
+    radio_message result{
+      .border{.left{72}, .top{48}, .width{480}, .height{122}},
+      .background{.left{80}, .top{54}, .width{464}, .height{110}},
+      .lines{},
+    };
+    for(auto const &line : words) result.lines.push_back({.column{11}, .row{5 + static_cast<int>(result.lines.size())}, .text{line}});
+    return result;
+  }
+#endif
   std::array<unsigned int, std::to_underlying(radio_notice::saucers_awake)> constexpr addresses{
     0x0f83, 0x0fdc, 0x102f, 0x1127, 0x1249, 0x129f, 0x12ed, 0x14ae, 0x15f8, 0x174d, 0x189d,
   };

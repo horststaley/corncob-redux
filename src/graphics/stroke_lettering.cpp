@@ -24,6 +24,25 @@ std::vector<glyph_stroke> stroke_glyph(char const letter) {
   // A comma hangs a little below the line, as a digit group's does.
   case ',': return {{{0.5, 5.4}, {0.5, 6}, {0, 7}}};
   case '-': return {{{0, 3}, {3, 3}}};
+#ifndef N64
+  case 'A': return {{{0, 6}, {2, 0}, {4, 6}}, {{0.8, 3.7}, {3.2, 3.7}}};
+  case 'B': return {{{0, 0}, {0, 6}, {2, 6}, {3, 5}, {3, 4}, {2, 3}, {0, 3}}, {{0, 0}, {2, 0}, {3, 1}, {3, 2}, {2, 3}}};
+  case 'D': return {{{0, 0}, {0, 6}, {2, 6}, {3.5, 4.5}, {3.5, 1.5}, {2, 0}, {0, 0}}};
+  case 'F': return {{{3, 0}, {0, 0}, {0, 6}}, {{0, 3}, {2, 3}}};
+  case 'G': return {{{4, 1}, {3, 0}, {1, 0}, {0, 1}, {0, 5}, {1, 6}, {3, 6}, {4, 5}, {4, 3.2}, {2.5, 3.2}}};
+  case 'I': return {{{0, 0}, {0, 6}}};
+  case 'K': return {{{0, 0}, {0, 6}}, {{3.5, 0}, {0, 3.6}}, {{1.2, 2.5}, {3.5, 6}}};
+  case 'L': return {{{0, 0}, {0, 6}, {3, 6}}};
+  case 'M': return {{{0, 6}, {0, 0}, {2.5, 4}, {5, 0}, {5, 6}}};
+  case 'O': return {{{1, 0}, {3, 0}, {4, 1}, {4, 5}, {3, 6}, {1, 6}, {0, 5}, {0, 1}, {1, 0}}};
+  case 'P': return {{{0, 6}, {0, 0}, {2, 0}, {3, 1}, {3, 2.3}, {2, 3.3}, {0, 3.3}}};
+  case 'R': return {{{0, 6}, {0, 0}, {2, 0}, {3, 1}, {3, 2.2}, {2, 3.2}, {0, 3.2}}, {{1.7, 3.2}, {3.3, 6}}};
+  case 'T': return {{{0, 0}, {4, 0}}, {{2, 0}, {2, 6}}};
+  case 'U': return {{{0, 0}, {0, 5}, {1, 6}, {3, 6}, {4, 5}, {4, 0}}};
+  case 'V': return {{{0, 0}, {2, 6}, {4, 0}}};
+  case 'Y': return {{{0, 0}, {2, 3}, {4, 0}}, {{2, 3}, {2, 6}}};
+  case ':': return {{{0, 1.8}, {0, 2.2}}, {{0, 4.8}, {0, 5.2}}};
+#endif
   default: return {};
   }
 }
@@ -39,6 +58,24 @@ double stroke_glyph_width(char const letter) noexcept {
     return 6;
   case ',':
     return 0.5;
+#ifndef N64
+  case 'A':
+  case 'G':
+  case 'O':
+  case 'T':
+  case 'U':
+  case 'V':
+  case 'Y':
+    return 4;
+  case 'D':
+  case 'K':
+    return 3.5;
+  case 'M':
+    return 5;
+  case 'I':
+  case ':':
+    return 0;
+#endif
   default:
     return 3;
   }

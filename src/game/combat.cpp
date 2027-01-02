@@ -76,6 +76,9 @@ combat::combat(resources::geometry_bank const &geometry, world::theatre &theatre
   /// Reserve the original independent effect and bullet pools without ever moving live object indices
   theatre.objects.resize(scenery_count + effect_capacity + bullet_capacity);
   firers.resize(theatre.objects.size());
+#ifndef N64
+  from_errands.resize(theatre.objects.size());
+#endif
   theatre.empty_slots.clear();
   for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.mark_slot(i, true);
   for(unsigned int i{0}; i != scenery_count; ++i) {
@@ -100,6 +103,9 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
     if(theatre.objects[index].flags == 0 && index != held_slots[0] && index != held_slots[1]) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
+#ifndef N64
+      from_errands[index] = cause_from_errand.value_or(theatre.saucers == world::saucer_posts::undisturbed);
+#endif
       theatre.mark_slot(index, false);
       return index;
     }
@@ -133,9 +139,15 @@ void combat::second_pool(bool const wanted) {
   // room for every list first, so that none grows without the others
   theatre.objects.reserve(count);
   firers.reserve(count);
+#ifndef N64
+  from_errands.reserve(count);
+#endif
   theatre.empty_slots.reserve((count + 31) / 32);
   theatre.objects.resize(count);
   firers.resize(count);
+#ifndef N64
+  from_errands.resize(count);
+#endif
   if(wanted != had) {
     for(unsigned int i{first}; i != first + bullet_capacity; ++i) theatre.mark_slot(i, wanted);
   }
@@ -394,7 +406,13 @@ void combat::detonate(unsigned int const index) {
   /// Bombs leave low-altitude craters and incendiaries; missiles produce a visual blast and three debris pieces
   auto &object{theatre.objects[index]};
   auto const source{object};
+#ifndef N64
+  caused_by const cause{*this, index};
+#endif
   if(source.type == world::object_type::bomb) {
+#ifndef N64
+    note_blast(index);
+#endif
     explosion(source.position, 0x60);
     scatter(source, (source.flags & 2u) != 0 ? 5 : 15, fragment_pattern::incendiary, tick_step);
     object.flags = 0;
@@ -408,6 +426,10 @@ void combat::detonate(unsigned int const index) {
       crater_arm_timer = static_cast<uint16_t>(full_lifetime - 100u);
       object.timer = (source.flags & 2u) != 0 ? static_cast<uint16_t>(full_lifetime >> 4) : full_lifetime;
       object.flags = source.flags & 0x911u;
+#ifndef N64
+      // A planted charge's crater stays for good, but for that of one planted on an errand, which snows over as a bomb's does.
+      if(from_errand(index)) object.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
+#endif
       object.pose = world::model_pose::blast_crater;
     }
   } else {
@@ -445,6 +467,10 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
   }
   if(!object.has(world::object_flag::collision_callback)) return original_partner;
   using enum world::object_type;
+#ifndef N64
+  // Nothing touches them while the player is on an errand.
+  if(object.type == objective_saucer && theatre.saucers == world::saucer_posts::undisturbed) return original_partner;
+#endif
   // One hit wakes every saucer at its post.
   if(object.type == objective_saucer && theatre.saucers == world::saucer_posts::asleep) theatre.set_saucers(world::saucer_posts::awake);
   // Slalom changes these collision handlers as well as their geometry: trees are inert; BMRTIM calls GMDEST for the farm.
@@ -664,7 +690,13 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
 void combat::collide(unsigned int const a, unsigned int const b) {
   /// SLAM calls both type handlers in order, even when the first contact changes the first object's flags
   if(!objects_overlap(theatre.objects[a], theatre.objects[b])) return;
-  if(damage(a, theatre.objects[b]) == contact_continuation::original_partner) damage(b, theatre.objects[a]);
+  auto const hit{[&](unsigned int const index, unsigned int const attacker){
+#ifndef N64
+    caused_by const cause{*this, attacker};
+#endif
+    return damage(index, theatre.objects[attacker]);
+  }};
+  if(hit(a, b) == contact_continuation::original_partner) hit(b, a);
 }
 void combat::update_projectile(unsigned int const index, flight::time_step const step) {
   /// Timed handlers alter live velocity and model state before the next generic movement pass
@@ -755,8 +787,14 @@ void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step
       theatre.mark_slot(i, true);
       continue;
     }
+#ifndef N64
+    caused_by const cause{*this, i};
+#endif
     object.flags &= 0x7fffu;
     if(object.timer == 0 || (object.timer & 0x8000u) != 0) {
+#ifndef N64
+      note_blast(i);                                                           // One that the player's own aircraft touches goes off so, and leaves no crater.
+#endif
       if((static_cast<uint16_t>(object.motion.gravity) & 0xff00u) != 0) explosion(object.position, 0x20);
       object.flags = 0;
       continue;
@@ -978,5 +1016,63 @@ unsigned int combat::stored_objects() const noexcept {
   /// Distinguish persistent theatre records from the fixed transient pools
   return scenery_count;
 }
+
+#ifndef N64
+namespace {
+
+// A charge somebody planted, which has yet to go off.
+bool is_charge(world::placed_object const &object) noexcept {
+  return object.type == world::object_type::bomb && object.has(world::object_flag::present) && object.has(world::object_flag::special);
+}
+
+} // anonymous namespace
+
+combat::caused_by::caused_by(combat &owner, unsigned int const index) noexcept : owner{owner}, before{owner.cause_from_errand} {
+  owner.cause_from_errand = index < owner.scenery_count ? std::nullopt : std::optional{owner.from_errand(index)};
+}
+combat::caused_by::~caused_by() {
+  owner.cause_from_errand = before;
+}
+void combat::note_blast(unsigned int const index) noexcept {
+  /// One whose time runs out before it is set off counts for nothing
+  auto const &object{theatre.objects[index]};
+  if(is_charge(object) && (object.flags & 4u) == 0 && from_errand(index)) charge_blast = maths::world_position{object.position};
+}
+std::optional<maths::world_position> combat::planted_charge() const noexcept {
+  for(auto const &object : theatre.objects) {
+    if(is_charge(object) && (object.flags & 4u) != 0) return maths::world_position{object.position};
+  }
+  return std::nullopt;
+}
+bool combat::charge_out() const noexcept {
+  return std::ranges::any_of(theatre.objects, is_charge);
+}
+bool combat::from_errand(unsigned int const index) const noexcept {
+  return index < from_errands.size() && from_errands[index] != 0;
+}
+void combat::carry_charge() noexcept {
+  for(auto &object : theatre.objects) {
+    if(is_charge(object)) object.flags = 0;
+  }
+  supplies[selected].charge_available = true;
+}
+void combat::burst(unsigned int const index) {
+  /// Several blasts across its width, its debris and its pieces; all of them harmless to whoever watches
+  auto &object{theatre.objects.at(index)};
+  auto const source{object};
+  object.flags = 0;
+  theatre.mark_slot(index, true);
+  for(vec2<int32_t> const &off : {vec2<int32_t>{0, 0}, vec2<int32_t>{4500, 1500}, vec2<int32_t>{-3500, 3500}, vec2<int32_t>{-1000, -5000}}) {
+    explosion({maths::dword(static_cast<int64_t>(source.position.x) + off.x), maths::dword(static_cast<int64_t>(source.position.y) + off.y), source.position.z}, 0x20);
+  }
+  scatter(source, 12, fragment_pattern::upward, tick_step);
+  shatter(source, 12, false);
+  impact_sound();
+}
+void combat::count_errand(uint16_t const quick_points) noexcept {
+  ++statistics.objectives_completed;
+  statistics.quick_points = static_cast<uint16_t>(statistics.quick_points + quick_points);
+}
+#endif
 
 } // namespace corncob::game
