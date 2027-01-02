@@ -429,7 +429,7 @@ void world_renderer::state::draw_layered_fringes(id<MTLCommandBuffer> const comm
         orders.emplace_back();
       }
       layers[layer].push_back(fringe);
-      orders[layer].push_back(run_index);
+      orders[layer].push_back(run.order);
     }
   }
   std::array<MTLPixelFormat, attachment_count> const formats{MTLPixelFormatRGBA32Float, glow ? MTLPixelFormatR8Unorm : MTLPixelFormatInvalid, MTLPixelFormatInvalid,
@@ -702,7 +702,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           [encoder setDepthStencilState:depth_states[static_cast<unsigned int>(star ? depth_use::ignored : depth_use::tested)]];
           auto const &buffer{shapes[static_cast<unsigned int>(run.shape)]};
           [encoder setVertexBuffer:buffer.first offset:buffer.second atIndex:10];
-          uint32_t const order{run_index};
+          uint32_t const order{run.order};
           [encoder setFragmentBytes:&order length:sizeof(order) atIndex:8];
           [encoder drawPrimitives:star ? MTLPrimitiveTypePoint : MTLPrimitiveTypeTriangle vertexStart:static_cast<NSUInteger>(run.first)
                       vertexCount:static_cast<NSUInteger>(run.count)];
@@ -722,7 +722,7 @@ std::vector<bool> world_renderer::state::draw_views(id<MTLCommandBuffer> const c
           [encoder setVertexBuffer:buffer.first offset:buffer.second atIndex:10];
           for(auto const run_index : fringed) {
             auto const &run{geometry.runs[run_index]};
-            uint32_t const order{run_index};
+            uint32_t const order{run.order};
             [encoder setFragmentBytes:&order length:sizeof(order) atIndex:8];
             [encoder drawPrimitives:MTLPrimitiveTypePoint vertexStart:static_cast<NSUInteger>(run.first) vertexCount:static_cast<NSUInteger>(run.count)];
           }

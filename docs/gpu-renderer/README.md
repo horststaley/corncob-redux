@@ -54,6 +54,15 @@ together at its end. Each shape also marks the pixels it drew with its place in
 the drawing order, and a fringe leaves out each pixel that a shape after it
 drew over, so the picture is the same as if each fringe were drawn in its turn.
 
+Finding those fringes takes much of the processor's share of a crowded world's
+frame, such as the Christmas mall's or COBWORKS's, and about half of them are hidden
+behind a nearer wall, shelf or roof. So each pass first notes, for each 8x8 tile
+of the view that a face wholly covers, how near whatever shows there must be. A
+fringe surely behind that is never looked for. Only what the depth test would
+have left out is skipped, so the picture stays the same. Hidden or not, all the
+shapes of a kind that follow one another are drawn together, where smooth edges
+once drew each on its own.
+
 ## Presenting each frame from the graphics card
 
 Once the card has drawn a frame's views, the rest of the frame used to be

@@ -1,13 +1,16 @@
 #include "view_geometry.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <optional>
 #include <span>
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include "gpu/covered_tiles.h"
 #include "graphics/depth_raster.h"
 #include "graphics/full_colour.h"
+#include "graphics/polygon_fringe.h"
 
 namespace corncob::gpu {
 
@@ -17,13 +20,6 @@ using graphics::view_drawing;
 using graphics::perspective_view;
 using graphics::view_point;
 
-// Each step of paint order raises depth this much, so that later artwork in the same plane wins, as the CPU
-// renderer's depth test lets it, whether it is the same object's or the next one's. A face's depth comes from its
-// plane, so faces in one plane agree closely and a small step suffices; strokes, interpolated by the hardware, need
-// it too. The raise also stays with the pixel, letting later artwork win up to 0.4% behind earlier, at the cap; the
-// scene draws objects far to near, so later artwork is mostly nearer anyway.
-double constexpr order_step{1e-6};
-uint32_t constexpr maximum_order{4096};
 // A stroke's depth is its own line's, not the face's under it at the pixel's centre, and on a face seen at a slant,
 // such as a building's outline along the corner of two walls, the two differ by more than a step of order. The CPU
 // renderer lets a pixel win up to a part in 100,000 behind what is there already, so a stroke after anything but a
@@ -149,6 +145,139 @@ void gather_puffs(std::span<puff_type const> const puffs, double const fade_end,
     }
   }
 }
+// A pass's shapes that have fringes, kept until the pass has been gathered, and then those of their fringes' pixels that
+// its faces don't surely hide, in the order the shapes were drawn.
+class fringe_list {
+public:
+  // How a fringe is drawn: its shape's colour, as its vertices have it, its shading and its place in paint order.
+  struct look {
+    uint32_t colour;
+    uint32_t shading;
+    uint32_t order;
+  };
+
+private:
+  struct polygon_shape {
+    std::size_t first;                                                         // Its corners in `corners`.
+    std::size_t count;
+  };
+  struct stroke_shape {
+    graphics::projected_point first;
+    graphics::projected_point last;
+    double maximum_width;
+  };
+  struct disc_shape {
+    graphics::projected_point centre;
+    double radius;
+  };
+  struct fringed_shape {
+    std::variant<polygon_shape, stroke_shape, disc_shape> shape;
+    look drawn;
+    graphics::clip_rectangle reach;                                            // The pixels of the view its fringe may take.
+    float nearest;                                                             // At least how near its fringe passes the depth test.
+  };
+  graphics::perspective_view const &view;
+  uint32_t frame;
+  view_geometry &result;
+  covered_tiles covered;
+  bool started{false};                                                         // Whether the pass has anything yet; until then `covered` isn't ready.
+  std::vector<fringed_shape> shapes;
+  std::vector<graphics::projected_point> corners;
+  std::vector<uint64_t> lit;                                                   // The pixels a stroke's own walk lit, which its fringe leaves alone.
+
+  static uint64_t key(int const x, int const y) {return static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32 | static_cast<uint32_t>(x);}
+  bool inside(int const x, int const y) const {
+    return x >= view.bounds.left && x < view.bounds.right && y >= view.bounds.top && y < view.bounds.bottom;
+  }
+  // Readies `covered` for a pass's first shape, so that a view without fringes never pays for it.
+  void start() {
+    if(!started) covered.clear(view.bounds);
+    started = true;
+  }
+  void add(std::variant<polygon_shape, stroke_shape, disc_shape> const &shape, look const &drawn, std::span<graphics::projected_point const> const around, double const reach) {
+    /// A shape whose fringe lies within `reach` of the points it is `around`, and no nearer than the nearest of them
+    auto const [left, right]{std::ranges::minmax(around, {}, &graphics::projected_point::x)};
+    auto const [top, bottom]{std::ranges::minmax(around, {}, &graphics::projected_point::y)};
+    auto within{[](double const value, int const low, int const high){return static_cast<int>(std::clamp(value, static_cast<double>(low), static_cast<double>(high)));}};
+    graphics::clip_rectangle const pixels{within(std::floor(left.x - reach - 0.5), view.bounds.left, view.bounds.right), within(std::floor(top.y - reach - 0.5), view.bounds.top, view.bounds.bottom),
+                                          within(std::ceil(right.x + reach + 0.5), view.bounds.left, view.bounds.right), within(std::ceil(bottom.y + reach + 0.5), view.bounds.top, view.bounds.bottom)};
+    if(pixels.left >= pixels.right || pixels.top >= pixels.bottom) return;
+    // Further than the depth test lets a fringe reach past its own depth, by more than single precision's rounding.
+    double const nearest{std::ranges::max(around, {}, &graphics::projected_point::depth).depth * 1.00002};
+    start();
+    shapes.push_back({shape, drawn, pixels, static_cast<float>(nearest)});
+  }
+  // Takes the pixels of a fringe within the view. Each passes the depth test as the CPU renderer's does, up to a part in
+  // 100,000 behind what is there: where the depth there, a float, is at most the largest float at most that far behind,
+  // exactly where it is at most that.
+  auto pixels(look const &drawn) {
+    return [covered{covered.look()}, &fringes = result.fringes, drawn](int const x, int const y, double const reciprocal, double const coverage){
+      if(!(reciprocal > 0)) return;
+      double const reach{reciprocal * 1.00001};
+      auto const rounded{static_cast<float>(reach)};
+      // The next float below where it was rounded up, as it is above 0; without a branch, which would go either way at random.
+      auto const nearest{std::bit_cast<float>(std::bit_cast<uint32_t>(rounded) - static_cast<uint32_t>(rounded > reach))};
+      auto const weight{graphics::fringe_weight(static_cast<graphics::colour_index>(drawn.colour & 255u), coverage)};
+      if(weight == 0 || covered.hides(x, y, nearest)) return;
+      fringes.push_back({{static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(reciprocal), nearest, static_cast<float>(static_cast<int>(weight)) / 256.0f,
+                         drawn.colour, drawn.shading});
+    };
+  }
+  void find(polygon_shape const &shape, fringed_shape const &item) {
+    graphics::walk_polygon_fringe(view, std::span{corners}.subspan(shape.first, shape.count), [tiles{covered.look()}, nearest{item.nearest}](int const x, int const y){return !tiles.hides(x, y, nearest);},
+                                  pixels(item.drawn));
+  }
+  void find(stroke_shape const &shape, fringed_shape const &item) {
+    /// Around the pixels its own walk lit: those in the view that the stipple keeps
+    bool const stippled{(item.drawn.colour & 255u) > 15};
+    lit.clear();
+    auto const lights{[&](int const x, int const y, double){
+      if(inside(x, y) && !(stippled && stipple_drops(x, y, frame))) lit.push_back(key(x, y));
+    }};
+    if(shape.maximum_width <= 1.0) {
+      graphics::walk_thin_stroke(shape.first, shape.last, lights);
+    } else {
+      graphics::wide_stroke(view, shape.first, shape.last, shape.maximum_width, lights);
+    }
+    std::ranges::sort(lit);
+    graphics::line_fringe(view, shape.first, shape.last, stippled, [&](int const x, int const y){return std::ranges::binary_search(lit, key(x, y));},
+                          pixels(item.drawn));
+  }
+  void find(disc_shape const &shape, fringed_shape const &item) {
+    graphics::disc_fringe(view, shape.centre, shape.radius, pixels(item.drawn));
+  }
+
+public:
+  fringe_list(graphics::perspective_view const &drawn_view, uint32_t const drawn_frame, view_geometry &geometry) : view{drawn_view}, frame{drawn_frame}, result{geometry} {}
+  std::size_t size() const noexcept {return shapes.size();}
+  void polygon(std::span<graphics::projected_point const> const outline, look const &drawn) {
+    add(polygon_shape{corners.size(), outline.size()}, drawn, outline, 1.0);
+    corners.insert(corners.end(), outline.begin(), outline.end());
+  }
+  void stroke(graphics::projected_point const &first, graphics::projected_point const &last, double const maximum_width, look const &drawn) {
+    add(stroke_shape{first, last, maximum_width}, drawn, std::array{first, last}, maximum_width * 0.5 + 1.0);
+  }
+  void disc(graphics::projected_point const &centre, double const radius, look const &drawn) {
+    add(disc_shape{centre, radius}, drawn, std::array{centre}, radius + 1.0);
+  }
+  // A face drawn solidly, as covered_tiles takes it.
+  void cover(std::span<graphics::projected_point const> const outline, std::span<std::array<float, 3> const> const planes, float const anchor) {
+    start();
+    covered.cover(view, outline, planes, anchor);
+  }
+  // Gathers the pass's fringes, and starts the next.
+  void finish(unsigned int const pass) {
+    for(auto const &item : shapes) {
+      if(covered.hides(item.reach, item.nearest)) continue;
+      std::size_t const before{result.fringes.size()};
+      std::visit([&](auto const &shape){find(shape, item);}, item.shape);
+      result.extend(drawn_shape::fringe, pass, before, item.drawn.order);
+    }
+    started = false;
+    shapes.clear();
+    corners.clear();
+  }
+};
 } // anonymous namespace
 
 void gather(graphics::view_drawing const &drawing, unsigned int const view_index, graphics::perspective_view const &view, gather_options const options,
@@ -156,7 +285,7 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
   /// Polygons and strokes are clipped here as the CPU renderer clips them, so that they fill the same pixels; points and
   /// discs, and polygons, that light no pixel of the view are left out, by the CPU renderer's own pixel rules, since
   /// something that lights none must not raise later artwork. Paint order counts only what the view draws. Fringes are
-  /// found here by the CPU renderer's own code, and each follows its shape, as the CPU renderer draws it.
+  /// found here by the CPU renderer's own code, but for those that a face of their pass surely hides.
   result.clear();
   double const orientation{view.rear ? -1.0 : 1.0};
   std::vector<view_point> oriented;
@@ -197,16 +326,13 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
     double const y{std::clamp(std::floor(centre.y) + 0.5, view.bounds.top + 0.5, view.bounds.bottom - 0.5)};
     return (x - centre.x) * (x - centre.x) + (y - centre.y) * (y - centre.y) <= radius * radius;
   }};
-  // Whether a polygon's fan, clipped and oriented, fills a pixel by the CPU renderer's triangle rows.
-  auto polygon_shows{[&](std::span<view_point const> const clipped){
-    auto const a{graphics::project(view, clipped[0])};
-    for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
-      auto const b{graphics::project(view, clipped[i])};
-      auto const c{graphics::project(view, clipped[i + 1])};
-      if(std::abs(graphics::triangle_area(a, b, c)) < 1e-12) continue;
-      auto const [top, bottom]{graphics::triangle_rows(view, a, b, c)};
+  // Whether a polygon's fan, clipped and projected, fills a pixel by the CPU renderer's triangle rows.
+  auto polygon_shows{[&](std::span<graphics::projected_point const> const fan){
+    for(std::size_t i{1}; i + 1 < fan.size(); ++i) {
+      if(std::abs(graphics::triangle_area(fan[0], fan[i], fan[i + 1])) < 1e-12) continue;
+      auto const [top, bottom]{graphics::triangle_rows(view, fan[0], fan[i], fan[i + 1])};
       for(int y{top}; y < bottom; ++y) {
-        auto const [first, last]{graphics::triangle_row(view, a, b, c, y)};
+        auto const [first, last]{graphics::triangle_row(view, fan[0], fan[i], fan[i + 1], y)};
         if(first <= last) return true;
       }
     }
@@ -220,10 +346,13 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
   bool hazed{true};
   std::optional<graphics::sun_light> light;
   uint8_t glow{0};
-  // A polygon's corners for its fringe, and the pixels a stroke's own walk lit, which its fringe leaves alone.
+  // A polygon's clipped corners on the view, and its triangles' planes.
   std::vector<graphics::projected_point> corners;
-  std::vector<uint64_t> lit;
-  auto key{[](int const x, int const y){return static_cast<uint64_t>(static_cast<uint32_t>(y)) << 32 | static_cast<uint32_t>(x);}};
+  std::vector<std::array<float, 3>> planes;
+  // Where the next that draws comes in its pass's paint order, for the shaders' order output, while smooth edges are on.
+  uint32_t order{1};
+  // The shapes of the pass whose fringes are found at its end, once all that may hide them has been gathered.
+  fringe_list fringes{view, options.frame, result};
   for(auto const &command : drawing.recorded()) {
     if(auto const *const setting{std::get_if<view_drawing::haze>(&command)}) {
       hazed = setting->on;
@@ -241,9 +370,11 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
     // colour the sun, the one thing drawn without haze.
     uint32_t const plain{shading(!hazed && options.sun_disc ? *options.sun_disc : unlit, hazed)};
     if(std::holds_alternative<view_drawing::clear_depth>(command)) {
+      fringes.finish(pass);
       ++pass;
       result.passes = pass + 1;
       painted = 0;
+      order = 1;
       after_stroke = false;
       continue;
     }
@@ -259,37 +390,15 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
     // What the command is drawn as, if anything, in this view: a thin stroke is drawn as pixels.
     std::optional<drawn_shape> drawn;
     std::size_t before{0};
-    std::size_t const fringes_before{result.fringes.size()};
+    std::size_t const fringes_before{fringes.size()};
     uint32_t steps{1};                                                         // Of paint order, if it draws.
     bool stroke{false};
     auto draw_as{[&](drawn_shape const shape){
       drawn = shape;
       before = result.size(shape);
     }};
-    uint32_t const glow_bits{options.glowing ? uint32_t{glow} << 8 : 0u};
-    // A fringe pixel passes the depth test as the CPU renderer's does, up to a part in 100,000 behind what is there: where
-    // the depth there, a float, is at most the largest float at most that far behind, exactly where it is at most that.
-    auto fringe_at{[&](graphics::colour_index const colour, uint32_t const fringe_shading){
-      return [&result, &inside, colour, fringe_shading, glow_bits](int const x, int const y, double const reciprocal, double const coverage){
-        if(!inside(x, y) || !(reciprocal > 0)) return;
-        auto const weight{graphics::fringe_weight(colour, coverage)};
-        if(weight == 0) return;
-        double const reach{reciprocal * 1.00001};
-        auto nearest{static_cast<float>(reach)};
-        if(nearest > reach) nearest = std::nextafter(nearest, 0.0f);
-        result.fringes.push_back({{static_cast<float>(x), static_cast<float>(y)}, static_cast<float>(reciprocal), nearest, static_cast<float>(weight) / 256.0f,
-                                  colour | glow_bits, fringe_shading});
-      };
-    }};
-    // A stroke's fringe, around the pixels its walk lit: those in the view the stipple keeps.
-    auto stroke_fringe{[&](graphics::projected_point const &first, graphics::projected_point const &last, graphics::colour_index const colour){
-      std::ranges::sort(lit);
-      graphics::line_fringe(view, first, last, colour > 15, [&](int const x, int const y){return std::ranges::binary_search(lit, key(x, y));},
-                            fringe_at(colour, plain));
-    }};
-    auto lights{[&](int const x, int const y, graphics::colour_index const colour){
-      if(inside(x, y) && !(colour > 15 && stipple_drops(x, y, options.frame))) lit.push_back(key(x, y));
-    }};
+    // What a shape's colour carries above its palette index: its glow, and its place in paint order.
+    uint32_t const above{(options.glowing ? uint32_t{glow} << 8 : 0u) | (options.smooth ? (order & 0xffffu) << order_shift : 0u)};
     std::visit([&](auto const &item){
       using item_type = std::remove_cvref_t<decltype(item)>;
       if constexpr(std::is_same_v<item_type, view_drawing::polygon>) {
@@ -304,24 +413,22 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
         // Billboard artwork stays unlit; every other face is lit by its own plane, as the CPU renderer lights it.
         auto const normal{light && !item.surface_depth ? graphics::facing_normal(drawing.outline(item)) : std::nullopt};
         uint32_t const face{normal ? shading(graphics::face_light(*light, *normal), hazed) : plain};
-        // The fringe goes round the polygon even where its fill lights no pixel, as the CPU renderer's does.
-        if(options.smooth) {
-          corners.clear();
-          for(auto const &corner : clipped) {
-            auto &projected{corners.emplace_back(graphics::project(view, corner))};
-            if(item.surface_depth) projected.depth = *anchor;
-          }
-          graphics::polygon_fringe(view, corners, fringe_at(item.colour, face));
+        corners.clear();
+        for(auto const &corner : clipped) {
+          auto &projected{corners.emplace_back(graphics::project(view, corner))};
+          if(item.surface_depth) projected.depth = *anchor;
         }
-        if(!polygon_shows(clipped)) return;
-        auto const apex{graphics::project(view, clipped[0])};
+        // The fringe goes round the polygon even where its fill lights no pixel, as the CPU renderer's does.
+        if(options.smooth) fringes.polygon(corners, {item.colour | above, face, order});
+        if(!polygon_shows(corners)) return;
+        planes.clear();
         for(std::size_t i{1}; i + 1 < clipped.size(); ++i) {
           // The CPU leaves out a triangle of the fan with no area, which single precision may not see as having none.
-          if(std::abs(graphics::triangle_area(apex, graphics::project(view, clipped[i]), graphics::project(view, clipped[i + 1]))) < 1e-12) continue;
+          if(std::abs(graphics::triangle_area(corners[0], corners[i], corners[i + 1])) < 1e-12) continue;
           // Each triangle of the fan takes its own plane, as the CPU interpolates each across its own corners: a face
           // that animation has bent is not one plane.
           std::array<view_point, 3> const triangle{view_point{clipped[0]}, view_point{clipped[i]}, view_point{clipped[i + 1]}};
-          auto const plane{depth_plane(triangle, view)};
+          auto const &plane{planes.emplace_back(depth_plane(triangle, view))};
           for(auto const &corner : triangle) {
             solid_vertex &added{result.polygons.emplace_back()};
             // Back into camera space, which the shader orients again.
@@ -329,10 +436,12 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
             std::ranges::copy(plane, added.plane);
             added.anchor = static_cast<float>(*anchor);
             added.bias = bias;
-            added.colour = item.colour | glow_bits;
+            added.colour = item.colour | above;
             added.shading = face;
           }
         }
+        // A stippled face leaves gaps, which hide nothing.
+        if(options.smooth && item.colour < 16) fringes.cover(corners, planes, static_cast<float>(*anchor));
       } else if constexpr(std::is_same_v<item_type, view_drawing::line>) {
         if(item.view != view_index) return;
         auto const anchor{anchored(item.surface_depth)};
@@ -348,7 +457,6 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
         auto last{graphics::project(view, b)};
         if(item.surface_depth) first.depth = last.depth = *anchor;
         double const maximum_width{std::max(graphics::detail_width(view, first.depth), graphics::detail_width(view, last.depth))};
-        lit.clear();
         if(maximum_width <= 1.0) {
           // A thin stroke is the CPU renderer's walk, made here in double precision as the CPU makes it: a stroke clipped
           // at two opposite edges of the view spans a whole number of pixels, so every point of its walk falls on a
@@ -356,24 +464,22 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
           draw_as(drawn_shape::polygon);
           graphics::walk_thin_stroke(first, last, [&](int const x, int const y, double const reciprocal){
             if(!inside(x, y)) return;
-            if(options.smooth) lights(x, y, item.colour);
             // The pixel as a square face at oriented depth 2, inside the clip volume, drawn at the walk's depth.
             for(auto const &[across, down] : std::array<std::pair<int, int>, 6>{{{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}}) {
               solid_vertex &added{result.polygons.emplace_back()};
               set(added.position, view_point{2.0 * orientation, (view.centre_x - (x + across)) * 2.0 / view.focal_x, (view.centre_y - (y + down)) * 2.0 / view.focal_y});
               added.anchor = static_cast<float>(reciprocal);
               added.bias = stroke_bias;
-              added.colour = item.colour | glow_bits;
+              added.colour = item.colour | above;
               added.shading = plain;
             }
           });
-          if(options.smooth) stroke_fringe(first, last, item.colour);
+          if(options.smooth) fringes.stroke(first, last, maximum_width, {item.colour | above, plain, order});
           return;
         }
         // A wide stroke with no length is a detail point, which has no fringe.
         if(options.smooth && std::abs(last.x - first.x) + std::abs(last.y - first.y) >= 1e-8) {
-          graphics::wide_stroke(view, first, last, maximum_width, [&](int const x, int const y, double){lights(x, y, item.colour);});
-          stroke_fringe(first, last, item.colour);
+          fringes.stroke(first, last, maximum_width, {item.colour | above, plain, order});
         }
         a.x *= orientation;
         b.x *= orientation;
@@ -385,7 +491,7 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
           added.corner[1] = side;
           added.anchor = static_cast<float>(*anchor);
           added.bias = stroke_bias;
-          added.colour = item.colour | glow_bits;
+          added.colour = item.colour | above;
           added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::point>) {
@@ -399,7 +505,7 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
           added.corner[1] = y;
           added.footprint = static_cast<float>(item.footprint_scale);
           added.bias = bias;
-          added.colour = item.colour | glow_bits;
+          added.colour = item.colour | above;
           added.shading = plain;
         }
       } else if constexpr(std::is_same_v<item_type, view_drawing::disc> || std::is_same_v<item_type, view_drawing::ball>) {
@@ -418,7 +524,7 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
           auto projected{reach->centre};
           if(*anchor > 0) projected.depth = *anchor;
           uint32_t const fringe_shading{sphere ? shading(graphics::face_light(*light, view_point{view.rear ? 1.0 : -1.0, 0, 0}), hazed) : plain};
-          graphics::disc_fringe(view, projected, reach->radius, fringe_at(item.colour, fringe_shading));
+          fringes.disc(projected, reach->radius, {item.colour | above, fringe_shading, order});
         }
         if(!reach || !disc_shows(*reach)) return;
         for(auto const &[x, y] : std::array<std::pair<float, float>, 6>{{{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}}}) {
@@ -429,7 +535,7 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
           added.diameter = static_cast<float>(item.diameter);
           added.anchor = static_cast<float>(*anchor);
           added.bias = bias;
-          added.colour = item.colour | glow_bits;
+          added.colour = item.colour | above;
           added.shading = plain;
           added.light[3] = 0;
           if(sphere) {
@@ -446,21 +552,23 @@ void gather(graphics::view_drawing const &drawing, unsigned int const view_index
       } else if constexpr(std::is_same_v<item_type, view_drawing::flat_point>) {
         if(item.view != view_index) return;
         draw_as(drawn_shape::star);
-        result.stars.push_back({{static_cast<float>(item.position.x), static_cast<float>(item.position.y)}, item.colour});
+        result.stars.push_back({{static_cast<float>(item.position.x), static_cast<float>(item.position.y)}, item.colour | (above & ~0xffffu)});
       }
     }, command);
     if(!drawn) continue;
     bool const filled{result.size(*drawn) != before};
-    bool const fringed{result.fringes.size() != fringes_before};
-    if(glow_bits != 0 && (filled || fringed)) result.glows = true;
+    bool const fringed{fringes.size() != fringes_before};
+    if(!filled && !fringed) continue;
+    if(options.glowing && glow != 0) result.glows = true;
     // Stars are drawn without depth, so take no part in paint order; nor do fringes, which leave depth as it was.
     if(*drawn != drawn_shape::star && filled) {
       painted += steps;
       after_stroke = stroke;
     }
-    result.extend(*drawn, pass, before);
-    result.extend(drawn_shape::fringe, pass, fringes_before);
+    result.extend(*drawn, pass, before, order);
+    if(options.smooth) ++order;
   }
+  fringes.finish(pass);
 }
 
 void gather_vapour(graphics::prop_vapour_frame const &details, std::vector<vapour_vertex> &result) {
