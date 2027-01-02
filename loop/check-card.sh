@@ -11,11 +11,13 @@ why="V3 Studio's setup can't show such a file on the owner's card, and refuses i
 wrong=0
 # PATTERN WHAT
 refuse() {
-  local line
-  while IFS=: read -r line _; do
+  local line lines
+  # 1 is no such line; anything above, a grep that couldn't look.
+  lines=$(grep -naP -- "$1" "$file" | cut -d: -f1) || (($? == 1))
+  for line in $lines; do
     echo "::error file=$file,line=$line::$file, line $line, has $2: $why. Reword it, or put it in a script beside the file." >&2
     wrong=1
-  done < <(grep -naP -- "$1" "$file")
+  done
 }
 refuse '`' 'a backtick'
 refuse '\*\*' 'two asterisks together'
