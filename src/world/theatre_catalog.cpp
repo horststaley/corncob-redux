@@ -56,8 +56,8 @@ std::array<fork_world, 2> constexpr fork_worlds{
 };
 static_assert(fork_worlds.size() == fork_worlds_catalog.size());
 
-// The mall's, from tools/make_snowmall.py: round the tree in its plaza, as far as its outermost shops and car parks, but
-// for the north car park, where the runway is.
+// The mall's, from tools/make_snowmall.py: round the tree in its plaza, as far as its outermost shops and car parks to the
+// west, south and east, but in the north only to a line 1,600 short of the runway, which leaves out the shops beside that.
 saucer_grounds constexpr mall_grounds{
   .middle{1'052'400, 960'000},
   .low{607'600, 392'000},

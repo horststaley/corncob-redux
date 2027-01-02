@@ -34,10 +34,11 @@ the original's strength 1, where 0 is the weakest and 7 the strongest.
 **Awake, they stay over the mall.** The original's circle the runway, and may fly
 any distance from it. The mall's fly the same way, but round the tree in the plaza,
 about 1,450 up, and one that passes the mall's edges turns back. They steer apart
-when two come within 1,500 of each other, so they don't gather over the tree. The
-edges are those of the outermost shops and car parks, except in the north, where
-they leave out the car park with the runway. The saucers don't fire at anyone past
-the edges, so you can wait on the runway and take off in peace.
+when two come within 1,500 of each other, so they don't gather over the tree. To the
+west, south and east the edges are those of the outermost shops and car parks. In the
+north the edge is a line across the mall 1,600 south of the runway, so most of
+Zoomingdale's, and the few shops nearer the runway, are past it. The saucers don't
+fire at anyone past the edges, so you can wait on the runway and take off in peace.
 
 Nobody else is in it. The shoppers, Santa and the children are scenery, which
 nothing can hit or aim at, and the mission's text never says otherwise.

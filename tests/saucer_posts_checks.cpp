@@ -98,6 +98,20 @@ void grounds_checks() {
     return scenery.models[piece.model].name == "tree_tiers" && piece.position.x == middle.x && piece.position.y == middle.y;
   }), "the saucers' middle isn't the tree");
   require(low.x < middle.x && middle.x < high.x && low.y < middle.y && middle.y < high.y && spacing > 0, "the saucers' middle is past their edges");
+  // The edges are the mall's own, but for the north's, which keeps off the runway: every building is within the others, and
+  // comes near them.
+  auto west{middle.x};
+  auto east{middle.x};
+  auto south{middle.y};
+  for(auto const &building : scenery.screens) {
+    west = std::min(west, building.low.x);
+    east = std::max(east, building.high.x);
+    south = std::min(south, building.low.y);
+  }
+  require(low.x <= west && west - low.x < 100'000 && high.x >= east && high.x - east < 100'000 && low.y <= south && south - low.y < 100'000,
+          "the saucers' edges aren't the mall's");
+  auto const runway{std::ranges::find(mall.objects, object_type::runway_piece, &world::placed_object::type)};
+  require(runway != mall.objects.end() && runway->position.y - high.y == 160'000, "the saucers' northern edge isn't 1,600 short of the runway");
   int32_t constexpr far{std::numeric_limits<int32_t>::max()};
   struct {
     maths::world_position position;
