@@ -446,6 +446,41 @@ run every job but those runs in the simulator.
 - [docs/source-and-rights.md](docs/source-and-rights.md): what public sources
   say about the original game's makers, source code and rights.
 
+### The workspace image
+
+[loop/Containerfile](loop/Containerfile) makes the image that V3 Studio's
+workspaces for this repository run in, where there is no network and no root.
+On top of the workspace's own image, which is Ubuntu 24.04 on x86-64, it holds:
+
+- GCC 16, CMake, Ninja, ccache, Boost's Program_options and the OpenGL and
+  window-system headers;
+- the sources that `CMakeLists.txt` downloads: GLFW, at one commit of its
+  `master`, miniaudio and Nuked OPL3;
+- the N64 toolchain and libdragon;
+- Python with NumPy and Pillow, libpng, Mesa's software OpenGL and Xvfb.
+
+In it, `cmake -B build` and `make -C ports/n64` work as they are: variables name
+the compiler, Boost, the N64 toolchain and
+[offline.cmake](loop/offline.cmake), which gives CMake the sources. Outside the
+image nothing reads them, and the normal build is the same as without it.
+
+Every download is pinned. To update one, change its version and its checksum
+or commit together:
+
+| What | Where |
+| --- | --- |
+| Ubuntu's image and packages, GCC 16 | the digest, `UBUNTU_SNAPSHOT` and `PPA_SNAPSHOT` in `loop/Containerfile`. V3 Studio gives its own `UBUNTU_SNAPSHOT`. |
+| CMake, Boost | `loop/Containerfile` |
+| GLFW, miniaudio, Nuked OPL3 | `loop/fetch-sources.sh`; for the last two, as `CMakeLists.txt` has them |
+| The N64 toolchain and libdragon | `ports/n64/install-toolchain.sh`, which CI uses too. libdragon replaces the toolchain's file now and then; the script then stops and says what to do. |
+
+The `workspace image / build and try` job builds the image on a plain Ubuntu,
+then runs [check-workspace.sh](loop/check-workspace.sh) in it with no network:
+the Release build, every test, a flight, a picture and the three ROMs. It runs
+when what the image is made from changes, and every Monday, so that a download
+that has gone is noticed. A quicker job checks, whenever `CMakeLists.txt`
+changes, that the image still has the sources it names.
+
 ## Credits and licence
 
 - **Corncob 3D** (1991) and **The Other Worlds Campaign** (1992) are by Pie in

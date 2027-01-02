@@ -1,0 +1,28 @@
+name: Workspace sources
+
+# Whether the workspace image still holds the sources CMakeLists.txt downloads, asked whenever that file changes, which
+# is too often to build the image for: see workspace-image.yml.
+on:
+  push:
+    branches: [master]
+    paths: &source_paths
+      - 'CMakeLists.txt'
+      - 'loop/check-sources.sh'
+      - 'loop/fetch-sources.sh'
+      - '.github/workflows/workspace-sources.yml'
+  pull_request:
+    paths: *source_paths
+
+permissions:
+  contents: read
+
+jobs:
+  sources:
+    name: workspace image / sources as CMakeLists.txt names them
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: loop/check-sources.sh
