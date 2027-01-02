@@ -176,7 +176,21 @@ public:
 #ifndef N64
 private:
   std::optional<maths::world_position> charge_blast;
-  std::vector<uint8_t> from_errands;                                           // Over the objects: whether each came to be while the player was on an errand.
+  std::vector<uint8_t> from_errands;                                           // Over the objects: whether each came of an errand.
+  std::optional<bool> cause_from_errand;                                       // Whether what brings about the things made now did; none if nothing does.
+
+  // While it lasts, what is made comes of an errand just if this object did, whatever the player is on by then. One of the
+  // world's own objects brings nothing about.
+  class caused_by {
+    combat &owner;
+    std::optional<bool> before;
+
+  public:
+    caused_by(combat &owner, unsigned int index) noexcept;
+    ~caused_by();
+    caused_by(caused_by const &) = delete;
+    caused_by &operator=(caused_by const &) = delete;
+  };
 
 public:
   // Where the planted charge that waits to be set off is; none if none does.
@@ -187,7 +201,7 @@ public:
   std::optional<maths::world_position> take_charge_blast() noexcept {
     return std::exchange(charge_blast, std::nullopt);
   }
-  // Whether what is now at this index came of an errand: something blown up on one, or a planted charge's crater.
+  // Whether what is now at this index came of an errand: fired, planted or broken on one, or by something that was.
   bool from_errand(unsigned int index) const noexcept;
   // Takes back what is planted, and has the walking pilot carry a charge.
   void carry_charge() noexcept;

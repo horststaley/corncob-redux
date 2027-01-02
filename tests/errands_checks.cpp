@@ -770,8 +770,8 @@ std::pair<size_t, size_t> debris(world::theatre const &theatre) {
 }
 
 void debris_checks(resources::geometry_bank const &geometry) {
-  // What is bombed and shot from an aircraft is saved as it lies, whether a mission on foot was begun before or comes after:
-  // only what such a mission blows up is left out.
+  // What is bombed and shot from an aircraft is saved as it lies, whether a mission on foot was begun before or comes after,
+  // and so is what a charge planted before one leaves: only what such a mission's own shots and charges leave is left out.
   auto const mall{world::load_theatre(mall_name)};
   ways const around{mall};
   auto const plane{*std::ranges::find(mall.objects, object_type::aircraft, &world::placed_object::type)};
@@ -812,6 +812,43 @@ void debris_checks(resources::geometry_bank const &geometry) {
   player.wait(0.1);
   require(flight.on_errand() == errand::none, "a mission on foot goes on in an aircraft");
   raid(flight);
+  // a charge set off far from the saucer, and how the world and the saved one look then
+  auto const set_off{[](game::session &planting, walker &planter){
+    planting.press(game::action::arm_charges);
+    planter.wait(2);
+    auto const left{debris(planting.world())};
+    require(left.first == 1, "a charge leaves no crater, or several");
+    return std::pair{left, debris(planting.snapshot())};
+  }};
+  {
+    // planted on a mission, and set off once an aircraft was boarded and left again
+    game::session planting{geometry, world};
+    walker planter{planting, around};
+    planting.relocate(mission(mall, errand::parked_saucer));
+    planting.press(game::action::plant_charge);
+    planter.wait(0.1);
+    require(guide_words(planting) == "TOO FAR OFF: SET IT OFF", "a charge planted at a mission's start is in reach of the saucer");
+    planter.go(boarded, 0, [&]{return planting.player() == game::player_mode::in_aircraft;});
+    planting.press(game::action::eject);
+    planter.wait(0.5);
+    require(planting.player() == game::player_mode::on_foot && planting.on_errand() == errand::none, "a pilot who steps out is on a mission");
+    auto const [left, saved]{set_off(planting, planter)};
+    require(saved == std::pair<size_t, size_t>{}, "what a mission's charge left is saved, set off after it");
+  }
+  {
+    // planted beside the aircraft the player came in, which it blows to pieces, and set off on a mission begun since
+    auto const beside{walked_into(mall, {present.x, present.y + static_cast<int32_t>(5 * metre), 720})};
+    game::session planting{geometry, beside, true};
+    walker planter{planting, around};
+    planting.press(game::action::eject);
+    planter.wait(0.5);
+    planting.press(game::action::plant_charge);
+    planter.wait(0.1);
+    planter.go(present, 0, [&]{return world::presents_left(planting.world()) < all;});
+    require(planting.on_errand() == errand::lost_presents, "a present found after a charge is planted doesn't begin its mission");
+    auto const [left, saved]{set_off(planting, planter)};
+    require(left.second != 0 && saved == left, "what a charge planted before a mission on foot left isn't saved, or it blew nothing to pieces");
+  }
 }
 
 // A win after this many seconds scores a point more for every four it is short of ten minutes.

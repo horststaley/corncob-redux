@@ -104,7 +104,7 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
 #ifndef N64
-      from_errands[index] = theatre.saucers == world::saucer_posts::undisturbed;
+      from_errands[index] = cause_from_errand.value_or(theatre.saucers == world::saucer_posts::undisturbed);
 #endif
       theatre.mark_slot(index, false);
       return index;
@@ -406,6 +406,9 @@ void combat::detonate(unsigned int const index) {
   /// Bombs leave low-altitude craters and incendiaries; missiles produce a visual blast and three debris pieces
   auto &object{theatre.objects[index]};
   auto const source{object};
+#ifndef N64
+  caused_by const cause{*this, index};
+#endif
   if(source.type == world::object_type::bomb) {
 #ifndef N64
     if(source.has(world::object_flag::special)) charge_blast = maths::world_position{source.position};
@@ -424,9 +427,8 @@ void combat::detonate(unsigned int const index) {
       object.timer = (source.flags & 2u) != 0 ? static_cast<uint16_t>(full_lifetime >> 4) : full_lifetime;
       object.flags = source.flags & 0x911u;
 #ifndef N64
-      // A planted charge's crater stays for good, but for one left on an errand, which snows over as a bomb's does.
-      if(source.has(world::object_flag::special)) from_errands[index] = theatre.saucers == world::saucer_posts::undisturbed;
-      if(theatre.saucers == world::saucer_posts::undisturbed) object.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
+      // A planted charge's crater stays for good, but for that of one planted on an errand, which snows over as a bomb's does.
+      if(from_errand(index)) object.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
 #endif
       object.pose = world::model_pose::blast_crater;
     }
@@ -688,7 +690,13 @@ contact_continuation combat::damage(unsigned int const index, world::placed_obje
 void combat::collide(unsigned int const a, unsigned int const b) {
   /// SLAM calls both type handlers in order, even when the first contact changes the first object's flags
   if(!objects_overlap(theatre.objects[a], theatre.objects[b])) return;
-  if(damage(a, theatre.objects[b]) == contact_continuation::original_partner) damage(b, theatre.objects[a]);
+  auto const hit{[&](unsigned int const index, unsigned int const attacker){
+#ifndef N64
+    caused_by const cause{*this, attacker};
+#endif
+    return damage(index, theatre.objects[attacker]);
+  }};
+  if(hit(a, b) == contact_continuation::original_partner) hit(b, a);
 }
 void combat::update_projectile(unsigned int const index, flight::time_step const step) {
   /// Timed handlers alter live velocity and model state before the next generic movement pass
@@ -779,6 +787,9 @@ void combat::move(std::array<combat_viewer, 2> const &players, flight::time_step
       theatre.mark_slot(i, true);
       continue;
     }
+#ifndef N64
+    caused_by const cause{*this, i};
+#endif
     object.flags &= 0x7fffu;
     if(object.timer == 0 || (object.timer & 0x8000u) != 0) {
       if((static_cast<uint16_t>(object.motion.gravity) & 0xff00u) != 0) explosion(object.position, 0x20);
@@ -1013,6 +1024,12 @@ bool is_charge(world::placed_object const &object) noexcept {
 
 } // anonymous namespace
 
+combat::caused_by::caused_by(combat &owner, unsigned int const index) noexcept : owner{owner}, before{owner.cause_from_errand} {
+  owner.cause_from_errand = index < owner.scenery_count ? std::nullopt : std::optional{owner.from_errand(index)};
+}
+combat::caused_by::~caused_by() {
+  owner.cause_from_errand = before;
+}
 std::optional<maths::world_position> combat::planted_charge() const noexcept {
   for(auto const &object : theatre.objects) {
     if(is_charge(object) && (object.flags & 4u) != 0) return maths::world_position{object.position};
@@ -1043,7 +1060,7 @@ void combat::burst(unsigned int const index, maths::world_position const &blast)
   scatter(source, 12, fragment_pattern::upward, tick_step);
   shatter(source, 12, false);
   impact_sound();
-  // The charge's crater snows over like any other left on an errand, though this may have been none yet as it went off.
+  // The charge's crater snows over like any other left on an errand, though it may have been planted before there was one.
   for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) {
     auto &crater{theatre.objects[i]};
     if(crater.type != world::object_type::crater || crater.position.x != blast.x || crater.position.y != blast.y) continue;

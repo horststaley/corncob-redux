@@ -669,9 +669,9 @@ void check_walk_layouts() {
 }
 
 // Where a mission's guide is on a screen, in points, edges and all, with the longest words that come with an arrow or without.
-ios::menu_place guide_on(screen const &each, std::string const &words, bool const arrow) {
+ios::menu_place guide_on(screen const &each, std::string const &words, bool const arrow, bool const buttons = true) {
   ios::menu_place const area{each.left, each.top, each.width, each.height};
-  graphics::walking_guide guide{.words{words}, .towards{}, .from_top{ios::guide_from_top(area, area)}};
+  graphics::walking_guide guide{.words{words}, .towards{}, .from_top{buttons ? ios::guide_from_top(area, area) : 0.0}};
   if(arrow) guide.towards = {.bearing{0.5}, .steps{1'234}};
   auto const drawn{graphics::lay_out_guide(guide, {0, 0, static_cast<int>(each.width * each.scale), static_cast<int>(each.height * each.scale)})};
   double const reach{drawn.half_width + drawn.edge};
@@ -722,6 +722,20 @@ void check_guide() {
       // what the app itself says, such as that a controller is connected, is in the middle, a line of 24 points with 14 over and under it
       check(guide.top + guide.height <= each.down / 2 - 30, "the app's own message covers a part of the guide" + on);
       check(within(guide, radio), "a radio box covers a part of the guide" + on);
+    }
+  }
+  // Without touch buttons, as on a computer, it is at the top, wholly above every box that a mission on foot shows.
+  auto without{every_screen()};
+  for(auto const &[across, down] : {std::pair{320.0, 200.0}, {640.0, 350.0}, {1024.0, 768.0}, {1920.0, 1080.0}, {3440.0, 1440.0}}) without.push_back({"computer", across, down, 0, 0, across, down, 1});
+  for(auto const &each : without) {
+    for(auto const &[words, arrow] : {std::pair{"TAKE THEM TO THE TREE", true}, {"TOO FAR OFF: SET IT OFF", false}}) {
+      auto const guide{guide_on(each, words, arrow, false)};
+      using enum corncob::resources::radio_notice;
+      for(auto const notice : {lost_presents, parked_saucer, presents_home, saucer_burst, errand_over}) {
+        double const box_top{each.top + corncob::resources::read_radio_message(notice).border.top / 350.0 * each.height};
+        check(guide.top >= each.top && guide.left >= each.left && guide.left + guide.width <= each.left + each.width && guide.top + guide.height <= box_top,
+              std::format("without buttons a radio box covers a part of the guide, or the edge cuts it, on the {} of {}x{}", each.name, each.width, each.height));
+      }
     }
   }
   // In a tablet's narrow window too, where its letters are smaller, and the actions may reach up beside it.

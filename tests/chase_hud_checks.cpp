@@ -633,7 +633,7 @@ int main(int argc, char const *const argv[]) {
     reading_checks();
     layout_checks();
     guide_layout_checks();
-  guide_drawing_checks();
+    guide_drawing_checks();
     mirror_layout_checks();
     drawing_checks();
     std::filesystem::remove_all(scratch);

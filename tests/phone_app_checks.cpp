@@ -1764,9 +1764,9 @@ void check_captures(std::filesystem::path const &within) {
   check(late.until([&]{return late.phone.left.has_value();}, 5) && late.phone.left == EXIT_FAILURE, "a run without its still fails");
 }
 
-void check_errand_still(std::filesystem::path const &within, std::filesystem::path const &script) {
+void check_errand_still(std::filesystem::path const &within, std::filesystem::path const &script, bool const buttons) {
   /// The keys that the simulator's run presses for its still of Lost Presents start the pilot on that mission from its page,
-  /// on foot, with what it says below the row of buttons and their hint
+  /// on foot, with what it says below the row of buttons and their hint, or along the top where no buttons are shown
   std::ifstream file{script};
   std::string const text{std::istreambuf_iterator<char>{file}, {}};
   std::smatch found;
@@ -1775,7 +1775,8 @@ void check_errand_still(std::filesystem::path const &within, std::filesystem::pa
   std::istringstream words{found[2]};
   std::vector<std::string> options{std::istream_iterator<std::string>{words}, {}};
   std::erase(options, "--renderer=gpu");
-  running run{within, "errand-still", options, false};
+  if(!buttons) options.push_back("--no-controls");
+  running run{within, buttons ? "errand-still" : "errand-still-bare", options, false};
   run.steps(60 * std::stoi(found[1]));
   check(run.walking() && run.phone.frame.pixels, "the still of Lost Presents is of nobody on foot");
   if(!run.phone.frame.pixels) return;
@@ -1788,6 +1789,10 @@ void check_errand_still(std::filesystem::path const &within, std::filesystem::pa
   }};
   unsigned int first{0};
   while(first != picture.height && gold(first) < 5) ++first;
+  if(!buttons) {
+    check(first < picture.height * 26 / 350, std::format("without buttons what Lost Presents says begins {} rows down of {}", first, picture.height));
+    return;
+  }
   auto const &area{run.phone.area};
   auto const hint{ios::lay_out_walk(run.phone.part.reach).hint};
   double const top{(area.top + area.height * first / picture.height) / run.phone.part.scale};
@@ -2075,7 +2080,7 @@ int main(int const argc, char *const argv[]) {
     check_stuck_on_foot(within);
     check_sound(within);
     check_captures(within);
-    check_errand_still(within, std::filesystem::path{argv[3]} / "simulator-run.sh");
+    for(bool const buttons : {true, false}) check_errand_still(within, std::filesystem::path{argv[3]} / "simulator-run.sh", buttons);
     for(auto const walk : {"tap_pages", "tap_missions", "tap_records"}) check_pages(within, std::filesystem::path{argv[3]} / "simulator-run.sh", walk);
   } else if(part == "fingers") {
     check_fingers(within);
