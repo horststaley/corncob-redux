@@ -22,17 +22,18 @@ through radio messages and short pauses. Flying on after a minute or more in the
 menus, paused, in the map or away takes it again, as at a flight's start: by then
 you have most likely put the device down or sat otherwise, and the old centre
 could put you straight into a dive. If you press **LEVEL** in the map, the minute
-counts from then. Climbing into an aircraft, or flying one by **REMOTE** from on
-foot, also takes how far back you hold it again; side to side has a rule of its
-own, below.
+counts from then. Climbing into an aircraft from on foot, or flying one by
+**REMOTE** from there, also takes how far back you hold it again; side to side has
+a rule of its own, below. Climbing into one while you fly by **REMOTE** keeps the
+centre, and with it the stick where you hold it.
 **LEVEL**, top left, makes however you hold it then the centre, side to side
 too, until the next is taken. If you play lying down or leaning, press
 **LEVEL** once a flight, and again after changing position: a lean of more than
 12 degrees that it takes stays your level through radio messages, climbing in and
 folding or unfolding, until the next flight starts, you are away for a minute or
 more, or you press it again. A smaller lean lasts only until the next centre is
-taken. Climbing in, or taking an aircraft by **REMOTE**, looks at how you then hold
-the device from side to side: within 12 degrees of your level, that stays your level;
+taken. Climbing in from on foot, or taking an aircraft by **REMOTE**, looks at how
+you then hold the device from side to side: within 12 degrees of your level, that stays your level;
 otherwise, within 12 degrees of true level, as when you have sat up, true level is
 your level again; and otherwise, as when you have lain down on foot, that whole hold
 becomes the centre, as if you had pressed **LEVEL**, so the stick starts in the
@@ -347,8 +348,8 @@ sent either.
 - the tilt's centre each time it is taken,
   with the attitude, the quarter turns the screen is mounted at and why:
   `flight`, a flight's start, `level`, **LEVEL**, `boarded`, climbing into an
-  aircraft or flying one by **REMOTE**, `long_pause`, a minute or more away,
-  with the seconds, or `screen`, folding or unfolding; each time it is kept,
+  aircraft from on foot or flying one by **REMOTE** from there, but not climbing
+  in while flying by **REMOTE**, `long_pause`, a minute or more away, with the seconds, or `screen`, folding or unfolding; each time it is kept,
   and through what: `radio`, a radio message, or `menu`, any other pause, with
   the seconds away, or since **LEVEL** if pressed meanwhile; and, as a session
   begins with a centre already in force, as one does after a longer absence,

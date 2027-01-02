@@ -38,7 +38,7 @@ struct tilt_moment {
   bool flying{false};                                                          // In flight, rather than in the menus, paused or in the map.
   bool radio{false};                                                           // Out of flight for a radio message.
   bool boarded{false};                                                         // The pilot climbed into an aircraft from on foot, or took one by
-                                                                               // remote control.
+                                                                               // remote control, but not into one while flying so.
 };
 
 // Where the tilt is measured from. Side to side that is true level, so that a device held level never turns or banks;
@@ -46,10 +46,10 @@ struct tilt_moment {
 // minute or more, or another screen, as when a foldable folds, takes it again. LEVEL makes the whole attitude held the centre,
 // side to side too, until the next is taken; and a lean of more than 12 degrees that it took, as when lying down, is kept as the
 // level of the centres after it, until the next flight, a pause of a minute or more or LEVEL again. On foot the device may be held
-// in any way. Climbing into an aircraft, or taking one by remote control, takes fore and aft again too, and goes by the hold for
-// the side: within 12 degrees of the level in force, as held carelessly, that level stays; else within 12 of true level, as by
-// who has sat up, it is true level again; and else, as when lying down, the whole attitude is taken as LEVEL does, and the stick
-// stays in the middle.
+// in any way. Climbing into an aircraft from on foot, or taking one by remote control, takes fore and aft again too, and goes by
+// the hold for the side: within 12 degrees of the level in force, as held carelessly, that level stays; else within 12 of true
+// level, as by who has sat up, it is true level again; and else, as when lying down, the whole attitude is taken as LEVEL does, and
+// the stick stays in the middle. Climbing into one while flying by remote control keeps the centre: the tilt flies on.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.
