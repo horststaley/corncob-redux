@@ -77,17 +77,19 @@ layout(location = 0) out vec4 outputs[4];
 #define glow_result outputs[1]
 // The pixel's reciprocal depth, and its palette index, as the CPU renderer's depth buffer and indexed frame keep them:
 // for smooth edges' fringes to be tested against, and for the shadows the scene casts on them. While smooth edges are on,
-// which have no use for the index, the run that drew the pixel is there instead, for the pass's fringes to leave out what
-// it drew over.
+// which have no use for the index, where the shape that drew the pixel comes in its pass's paint order is there instead, for
+// the pass's fringes to leave out what was drawn over them: its run's part, and the rest from its colour's top 16 bits. A
+// 32-bit float holds every place up to 16,777,216.
 #define surface_depth outputs[2].r
 #define surface_mark outputs[3].r
 uniform uint draw_order;
 void surface(float reciprocal, uint colour) {
   surface_depth = reciprocal;
-  surface_mark = linear_light ? float(draw_order) : float(colour & 15u) / 255.0;
+  surface_mark = linear_light ? float(draw_order + (colour >> 16u)) : float(colour & 15u) / 255.0;
 }
 const uint hazed = 1u << 30;
-// A shape's colour is its palette index, 16 more when stippled, with its glow out of 255 above them.
+// A shape's colour is its palette index, 16 more when stippled, with its glow out of 255 above them, and its place in
+// paint order above that.
 // Stippled colours cover about half their pixels, as the CPU renderer's random test does.
 bool stippled(uint colour) {
   if((colour & 255u) < 16u) return false;
@@ -692,8 +694,8 @@ void main() {
   },
   {
     // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth
-    // output, and leaving depth as it was. Fringes are drawn at the end of their pass, so a pixel that a later run drew
-    // over, whose order is greater than the fringe's own, is left out, as the run would have covered it.
+    // output, and leaving depth as it was. Fringes are drawn at the end of their pass, so a pixel that a later shape drew
+    // over, whose order is greater than the fringe's own, is left out, as the shape would have covered it.
     R"(
 in vec2 pixel;
 in float depth;
@@ -725,7 +727,7 @@ flat in uint fringe_colour;
 flat in uint fringe_shading;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  if(texelFetch(draw_orders, at, 0).r > float(draw_order) || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
+  if(texelFetch(draw_orders, at, 0).r > float(draw_order + (fringe_colour >> 16u)) || fringe_nearest < texelFetch(surface_depths, at, 0).r) discard;
   present(coloured(fringe_colour, fringe_depth, fringe_shading), glow(fringe_colour, fringe_depth, fringe_shading), fringe_weight);
 }
 )",
@@ -1762,7 +1764,7 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
         }
         if(depths) draw_outputs(true, kind != star_shader);
         api.UseProgram(programs[kind].id);
-        if(smooth) api.Uniform1ui(programs[kind].order, index);
+        if(smooth) api.Uniform1ui(programs[kind].order, run.order);
         api.BindVertexArray(arrays[kind]);
         api.DrawArrays(kind == star_shader ? gl::points : gl::triangles, unused + run.first, run.count);
       }
@@ -1775,7 +1777,7 @@ std::vector<bool> world_renderer::draw_views(graphics::world_frame const &frame,
         api.BindVertexArray(arrays[fringe_shader]);
         for(auto const index : fringed) {
           auto const &run{geometry.runs[index]};
-          api.Uniform1ui(programs[fringe_shader].order, index);
+          api.Uniform1ui(programs[fringe_shader].order, run.order);
           api.DrawArrays(gl::points, unused + run.first, run.count);
         }
         api.Disable(gl::blend);

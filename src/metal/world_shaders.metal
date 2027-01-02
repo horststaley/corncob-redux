@@ -171,7 +171,8 @@ float detail_width(float reciprocal, float footprint, constant view_uniforms &u)
 constant uint hazed = 1u << 30;
 
 // The outputs beside the colour: glow out of 255; the reciprocal depth and palette index, as the CPU renderer's depth
-// buffer and indexed frame keep them; and while smooth edges are on, the run that drew the pixel.
+// buffer and indexed frame keep them; and while smooth edges are on, where the shape that drew the pixel comes in its
+// pass's paint order: its run's part, and the rest from its colour's top 16 bits.
 struct world_out {
   float4 colour [[color(0)]];
   float4 glow [[color(1)]];
@@ -265,7 +266,7 @@ bool shade(thread world_depth_out &result, thread tables const &t, float2 spot, 
   world_out out;
   present(out, t, coloured(t, spot, colour, reciprocal, shading), glow_of(t, spot, colour, reciprocal, shading), 1.0);
   surface(out, reciprocal, colour);
-  out.order = order;
+  out.order = order + (colour >> 16u);
   result = with_depth(out, min(reciprocal * bias, 1.0));
   return true;
 }
@@ -739,15 +740,15 @@ fragment world_out star_fragment(star_out in [[stage_in]], TABLES, constant uint
   world_out out;
   present(out, t, colour, 0.0, 1.0);
   surface(out, 0.0, in.colour);
-  out.order = order;
+  out.order = order + (in.colour >> 16u);
   return out;
 }
 
 // A fringe pixel, as colour_target::cover blends it: depth tested as the CPU renderer tests it, against the depth output,
-// and leaving depth as it was; a pixel that a later run of the pass drew over is left out. It blends over what is there
+// and leaving depth as it was; a pixel that a later shape of the pass drew over is left out. It blends over what is there
 // itself, reading the blending target, whose 32-bit floats not every GPU blends. Without FETCH it reads a copy of the
 // target and of the depth and order outputs, and the renderer draws the pass's fringes in layers, none with two fringes
-// on one pixel, each layer over a copy taken after the one before; each fringe's run comes with it, as its order.
+// on one pixel, each layer over a copy taken after the one before; each fringe's run's part of its order comes with it.
 struct fringe_out {
   float4 position [[position]];
   float point_size [[point_size]];
@@ -804,7 +805,7 @@ fragment blended_out fringe_fragment(fringe_out in [[stage_in]], TABLES,
   float depth_there = surface_depths.read(at).r;
   uint order_there = orders.read(at).r;
 #endif
-  if(order_there > order || in.nearest < depth_there) discard_fragment();
+  if(order_there > order + (in.colour >> 16u) || in.nearest < depth_there) discard_fragment();
   float a = in.weight;
   float4 source = presented(t, coloured(t, in.position.xy, in.colour, in.depth, in.shading), a);
   float strength = glow_of(t, in.position.xy, in.colour, in.depth, in.shading) / 255.0;
