@@ -25,6 +25,7 @@ import socket
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageChops
@@ -84,10 +85,15 @@ def fault(picture):
 
 
 def outdoors(picture):
-    """How much of a picture is White Sands' blue sky, or its pale ground, in every look; clouds, neither yellow nor so blue, are none of it."""
+    """How much of a picture is White Sands' blue sky, or its pale ground, in every look; clouds, neither yellow nor so blue, are none of it, and nor are the menus, whose blues have as much red as green."""
     colours = picture.resize((picture.width // 4, picture.height // 4), Image.Resampling.NEAREST).getdata()
-    return sum((blue > red + 50 and blue > green + 50) or (min(red, green) > 150 and red >= blue + 8) for red, green, blue in colours) / len(colours)
+    return sum((blue > red + 50 and blue > green + 50 and abs(red - green) > 3) or (min(red, green) > 150 and red >= blue + 8) for red, green, blue in colours) / len(colours)
 
+
+# How many stretches of the made-up hand's walk are measured: all of made_up_tilt.h's but the last, which climbs in.
+STRETCHES = 18
+# The narrow screen on the outside of a phone that folds, for the folding part, in pixels as it is mounted.
+OUTSIDE = "884x2208"
 
 # The guns' button is glass over the picture, and no other of the game's is of this colour: pad_drawing.cpp has it.
 GUNS_GLASS, GUNS_SHARE = (0.8 * 255, 0.1 * 255, 0.15 * 255), 0.6
@@ -127,31 +133,37 @@ def reddened(picture, left, top, side):
 class Emulator:
     """An emulated phone of its own, made in the output folder and gone with it."""
 
-    def __init__(self, out, sdk):
+    def __init__(self, out, sdk, port=None):
         self.sdk, self.out, self.process = sdk, out, None
         self.android = 0
         # The program that draws the fixed scenes, and the folder of the desktop's, where they were given.
         self.scenes = None
         self.home = out / "device"
-        self.port = self.free_port()
+        self.port = port or self.free_port()
         self.serial = f"emulator-{self.port}"
         self.environment = {**os.environ, "ANDROID_AVD_HOME": str(self.home), "ANDROID_EMULATOR_HOME": str(self.home)}
 
     @staticmethod
-    def free_port():
-        # The emulator's console has an even port, and adb's the one after it.
-        for port in range(5560, 5680, 2):
-            try:
-                for each in (port, port + 1):
-                    with socket.socket() as probe:
-                        probe.bind(("127.0.0.1", each))
-                return port
-            except OSError:
-                continue
+    def is_free(port):
+        """Whether an emulator can have that port, which is an even one for its console, and the one after it for adb."""
+        try:
+            for each in (port, port + 1):
+                with socket.socket() as probe:
+                    # An emulator that has just gone leaves its ports waiting for a while, which keeps no other from them.
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind(("127.0.0.1", each))
+            return True
+        except OSError:
+            return False
+
+    @classmethod
+    def free_port(cls):
+        if port := next(filter(cls.is_free, range(5560, 5680, 2)), None):
+            return port
         raise EmulatorFailure("no port is free for an emulator")
 
-    def make(self, android, width, height, density):
-        """A phone with that Android and a screen of so many pixels, as it is mounted."""
+    def make(self, android, width, height, density, folds=False):
+        """A phone with that Android and a screen of so many pixels, as it is mounted, and perhaps one that folds down its middle."""
         self.android = android
         image = IMAGE.format(android)
         if not (self.sdk / image.replace(";", "/")).is_dir():
@@ -163,7 +175,10 @@ class Emulator:
             "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
             "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=no",
             "hw.lcd.density=%d" % density, "hw.lcd.height=%d" % height, "hw.lcd.width=%d" % width, "hw.mainKeys=no", "hw.ramSize=3072", "hw.sensors.orientation=yes",
-            f"image.sysdir.1={image.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256", ""]))
+            f"image.sysdir.1={image.replace(';', '/')}/", "tag.id=default", "vm.heapSize=256",
+            *(["hw.sensor.hinge=yes", "hw.sensor.hinge.count=1", "hw.sensor.hinge.type=1", "hw.sensor.hinge.sub_type=1", "hw.sensor.hinge.ranges=0-180", "hw.sensor.hinge.defaults=180",
+               f"hw.sensor.hinge.areas={width // 2}-0-1-{height}", "hw.sensor.hinge_angles_posture_definitions=0-30, 30-150, 150-180", "hw.sensor.posture_list=1, 2, 3"] if folds else []),
+            ""]))
 
     def boot(self):
         say(f"starting the emulator, {self.serial}")
@@ -174,8 +189,7 @@ class Emulator:
             env=self.environment, stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
         until = time.monotonic() + 300
         while self.ask("shell", "getprop", "sys.boot_completed").strip() != "1":
-            if self.process.poll() is not None:
-                raise EmulatorFailure(f"the emulator ended as it started, with status {self.process.returncode}")
+            self.runs_on()
             if time.monotonic() > until:
                 raise EmulatorFailure("the emulator had not started in 300 s")
             time.sleep(1)
@@ -189,7 +203,13 @@ class Emulator:
         self.adb("shell", "cmd", "uimode", "night", "no")
         if wrong := self.own_fault(60):
             raise EmulatorFailure(f"the emulator has no graphics: Android's own Settings are {wrong}")
+        # Were it gone, another one would have answered in its place.
+        self.runs_on()
         say(f"the emulator is up, drawing with {drawn.group(1).strip()}")
+
+    def runs_on(self):
+        if self.process.poll() is not None:
+            raise EmulatorFailure(f"the emulator ended as it started, with status {self.process.returncode}")
 
     def picture(self):
         """The whole screen as it is now."""
@@ -363,7 +383,9 @@ class Run:
     def session(self):
         """The session's record so far, as it was last written out."""
         names = self.phone.look(f"{shlex.join(ROOT)} ls {FILES}/telemetry").split()
-        sessions = sorted(name for name in names if re.fullmatch(r"session-.*\.log", name))
+        # Of two that began in the same second, the app gives the later one a -2.
+        sessions = [found for name in names if (found := re.fullmatch(r"session-(\d+-\d+)(?:-(\d+))?\.log", name))]
+        sessions = [found.group() for found in sorted(sessions, key=lambda found: (found.group(1), int(found.group(2) or 1)))]
         if not sessions:
             return ""
         text = "".join(self.phone.adb("shell", *ROOT, "cat", f"{FILES}/telemetry/{name}") for name in sessions)
@@ -434,8 +456,28 @@ class Run:
         found = re.search(r"mCurrentFocus=(.*)", self.phone.look("dumpsys window"))
         return found.group(1) if found else "nothing"
 
-    def still(self, name, flying=None):
-        """A picture of the whole screen, which must be the game's, with something in it: the middle of it. And with the buttons for what it shows, flight's or a menu's."""
+    def pictured(self, seconds=30):
+        """Whether the game has drawn what it shows, by its record: three pictures since its latest scene began or its screen changed, as the two before may still be on their way through the GPU."""
+        until = time.monotonic() + seconds
+        while True:
+            scene, drawn, mixed = "", 0, False
+            for kind, told in re.findall(r"^[0-9.]+ (app|layout|context|frames) (.*)", self.session(), re.MULTILINE):
+                if kind == "frames":
+                    drawn += 0 if mixed else int(re.search(r"n=(\d+)", told).group(1))
+                    mixed = False
+                elif kind != "context":
+                    # The next line of frames may count some from before this, which only a new scene sets apart.
+                    drawn, mixed = 0, True
+                elif told.split()[0] != scene:
+                    scene, drawn, mixed = told.split()[0], 0, False
+            if drawn >= 3 or time.monotonic() > until:
+                return drawn >= 3
+            time.sleep(0.5)
+
+    def still(self, name, flying=None, whole=True, outside=False):
+        """A picture of the whole screen, which must be the game's, with something in it: the middle of it. And with the buttons for what it shows, flight's or a menu's.
+        Android itself gives a game that lies on its side only a part of a big screen that is held upright."""
+        pictured = self.pictured()
         front = self.front()
         picture = self.phone.picture()
         if flying is not None:
@@ -448,8 +490,9 @@ class Run:
         width, height, scale, clear = self.screen()
         self.check(PACKAGE in front, f"the app is in front for {name}, not {front}")
         # Its points are whole ones here, each some pixels.
-        self.check(abs(picture.width - width * scale) <= scale and abs(picture.height - height * scale) <= scale,
+        self.check(not whole or abs(picture.width - width * scale) <= scale and abs(picture.height - height * scale) <= scale,
                    f"the app fills the screen in {name}: it says {width:.0f}x{height:.0f} points at {scale}x, and the screen is {picture.width}x{picture.height}")
+        self.check(pictured, f"the record tells of three pictures of what the game shows in {name}")
         seen = middle(picture, clear, scale)
         if wrong := fault(seen):
             if own := self.phone.own_fault(20):
@@ -462,20 +505,20 @@ class Run:
             again.save(self.out / f"{name}-speckled.png")
             self.check(speckled(again) <= SPECKLED, f"{name} has no speckled patch that stays: white comes and goes from pixel to pixel in {speckles} squares of it")
             print(f"::warning::{self.name}: a speckled patch showed in {name} for a moment, in {speckles} squares of it", flush=True)
-        self.check(flying is None or right, f"{name} has {'flight' if flying else 'a menu'}'s buttons over it")
-        if flying:
-            # All of the test's flights are there: 0.76 of the middle and more in every right picture so far, and the rest scenery and clouds.
+        self.check(flying is None or right, f"{name} has {'the' if flying else 'no'} buttons to fly by")
+        if flying or outside:
+            # All of the test's flights are there: 0.62 of the middle and more in every right picture so far, and the rest scenery and clouds.
             self.check((shown := outdoors(seen)) > 0.5, f"{name} shows White Sands' sky and ground, not {shown:.0%} of them")
         self.checks += 1
         return seen
 
-    def moves(self, name, seconds=10):
-        """The picture changes as the game goes on, rather than one frame staying on the screen."""
-        first = self.still(name, flying=True)
+    def moves(self, name, seconds=10, flying=True, outside=True):
+        """The picture changes as the game goes on, rather than one frame staying on the screen. A scripted flight has no buttons to fly it by."""
+        first = self.still(name, flying=flying, outside=outside)
         until = time.monotonic() + seconds
         while True:
             time.sleep(1)
-            now = self.still(f"{name}-later", flying=True)
+            now = self.still(f"{name}-later", flying=flying, outside=outside)
             changed = ImageChops.difference(first, now).convert("L").point(lambda each: 255 if each else 0).histogram()[255] / (now.width * now.height)
             if changed > 0.02:
                 self.checks += 1
@@ -790,7 +833,6 @@ def away_gpu(phone, out):
         run.wait_scene(r"menu:menu$", "the flight is paused")
         run.key("BACK")
         run.wait_scene(r"white_sands:flying:\S*:gpu", "the flight goes on, and the GPU draws it")
-        time.sleep(1)
         run.still("gpu-flies-on", flying=True)
         waits = [float(took) for took in re.findall(r" wait what=gpu took=([0-9.]+)$", run.session(), re.MULTILINE)]
         run.check(max(waits, default=0) < gone, f"no wait for the GPU is as long as the time away, not {waits}")
@@ -865,7 +907,7 @@ def holed(phone, seconds):
 
 
 def hole(phone, out):
-    """Android puts a camera's hole into the screen in flight, which goes on. Android 12's own bars keep failing beside such a hole, after which Home may do nothing, so it is a part of its own, and the last."""
+    """Android puts a camera's hole into the screen in flight, which goes on. Android 12's own bars keep failing beside such a hole, after which Home may do nothing, so it is a part of its own, after those."""
     look = "com.android.internal.display.cutout.emulation.hole"
     run = Run(phone, out, "hole", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--seconds=600")
     try:
@@ -933,24 +975,126 @@ def pictures(phone, out):
     return len(SCENES)
 
 
-PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, away_gpu, pictures, hole)}
+def landing(phone, out):
+    """The scripted landing at White Sands, drawn by the processor: down on the runway and rolling along it, and nothing broken."""
+    run = Run(phone, out, "landing", "--scene=white-sands-landing", "--telemetry=on", "--no-music", "--seconds=600")
+    try:
+        run.recorded(r"flight speed=[1-9].* flaps=1 ground=0 ", "that the aircraft comes in")
+        run.moves("landing", 20, flying=False)
+        # No still of it on the runway: the app ends two seconds later, and a slow emulator may take longer over one.
+        run.recorded(r"event name=touchdown speed=[1-9]", "that the aircraft touched down", 150)
+        run.ended(90)
+        run.answered()
+        session = run.session()
+        run.check(session.count(" event name=touchdown ") == 1 and " event name=liftoff " not in session, "it touched down once, and stayed down")
+        run.check(re.findall(r"^[0-9.]+ flight .* ground=(\d)", session, re.MULTILINE)[-1:] == ["1"], "it is on the ground in the end")
+        players = set(re.findall(r"^[0-9.]+ context scene=.* player=(\S+)", session, re.MULTILINE))
+        run.check(players == {"flying"}, f"the pilot sat in a whole aircraft throughout, not {', '.join(sorted(players)) or 'anywhere'}")
+        run.pace()
+        return run.checks
+    finally:
+        run.close()
+
+
+def mall(phone, out):
+    """The start of the scripted flight at the snowed-in shopping center, drawn by the GPU with every look. An emulator takes minutes over the whole of it."""
+    run = Run(phone, out, "mall", "--scene=snowmall-walk", "--telemetry=on", "--no-music", "--seconds=600", "--renderer=gpu")
+    try:
+        run.recorded(r"context scene=other_worlds/snowmall:flying:\S*:gpu ", "a flight at the shopping center that the GPU draws")
+        # Its colours are the snow's, and not White Sands'.
+        run.moves("mall", 15, flying=False, outside=False)
+        run.check(not (gone := re.search(r"^The GPU renderer (?:is unavailable|failed).*", run.log(), re.MULTILINE)), f"the GPU goes on drawing: {gone and gone.group()}")
+        return run.checks
+    finally:
+        run.close()
+
+
+def walking(phone, out):
+    """The pilot on foot, by a made-up hand: turned and looking about by the tilt, turned by keys, strafed by the stick, and back aboard."""
+    run = Run(phone, out, "walking", "--theatre=white_sands", "--skip-intro", "--simulate-tilt=walk", "--telemetry=on", "--no-music", "--seconds=600")
+    try:
+        # The app itself measures each stretch of the walk, and says how it went.
+        run.wait(r"^walking hand, .*: as meant", 60, "a first stretch of the walk")
+        run.still("walking")
+        run.recorded(r"tilt event=centre cause=boarded ", "that the pilot climbed back in, at the walk's end, and the tilt was centred there", 240)
+        said = re.findall(r"^walking hand, (.*)", run.log(), re.MULTILINE)
+        wrong = [each for each in said if not each.endswith(": as meant")]
+        run.check(not wrong, f"the pilot did as was meant: {'; '.join(wrong)}")
+        run.check(len(said) == STRETCHES, f"{STRETCHES} stretches of the walk were measured, not {len(said)}")
+        # A line tells of the swing since the one before, which is less where the app draws but a few frames a second.
+        run.recorded(r"walk source=made_up .* swing=(?:[5-9]|[12][0-9])\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$", "that turning round with the phone turned nobody")
+        run.recorded(r"walk source=made_up .* lean_turn=0\.0 swing_turn=[1-9][0-9.]* by=tilt$", "that a side pushed away, held nearly upright, turned the pilot")
+        run.recorded(r"walk source=made_up .* by=key$", "that a key turned the pilot")
+        run.recorded(r"tilt event=centre cause=stepped_out ", "that the tilt was centred on stepping out")
+        run.pace()
+        return run.checks
+    finally:
+        run.close()
+
+
+def folding(phone, out):
+    """A phone that folds, in flight: twice folded and opened again, the first time with a finger on the guns. The emulator has one screen, which is made the narrow one outside as the hinge closes."""
+    run = Run(phone, out, "folding", "--theatre=white_sands", "--skip-intro", "--parked", "--telemetry=on", "--no-music", "--seconds=600")
+    try:
+        run.recorded(r"context scene=white_sands:flying:", "a flight")
+        before, drawn = run.pid(), run.log().count("screen drawn with ")
+        run.still("folding-open", flying=True, whole=False)
+        guns = re.findall(r"^flight controls: .* guns ([\d.]+) ([\d.]+) ([\d.]+) [\d.]+", run.log(), re.MULTILINE)[-1]
+        middle_of_it = [str(round((float(part) + float(guns[2]) / 2) * run.screen()[2])) for part in guns[:2]]
+        # Told beside the rest, as the phone folds meanwhile.
+        finger = ThreadPoolExecutor(1).submit(phone.adb, "shell", "input", "touchscreen", "swipe", *middle_of_it, *middle_of_it, "8000", timeout=40)
+        time.sleep(2)
+        for name in ("folding-folded", "folding-opened", "folding-folded-again", "folding-opened-again"):
+            folded = "folded" in name
+            phone.adb("emu", "fold" if folded else "unfold")
+            # On its big screen alone does Android keep a game that lies on its side to a part of it.
+            phone.adb("shell", "wm", "set-ignore-orientation-request", "false" if folded else "true")
+            phone.adb("shell", "wm", "size", *([OUTSIDE] if folded else ["reset"]))
+            until = time.monotonic() + 20
+            while (min(run.screen()[:2]) < 400) != folded and time.monotonic() < until:
+                time.sleep(0.5)
+            # Android settles in steps, and the last of them counts.
+            time.sleep(4)
+            now = run.screen()[:2]
+            say(f"{name}: {now[0]:.0f}x{now[1]:.0f} points")
+            run.check((min(now) < 400) == folded and now[0] > now[1], f"the game has the {'narrow screen outside' if folded else 'big screen inside'} in {name}, not {now[0]:.0f}x{now[1]:.0f} points")
+            run.check(run.pid() == before and run.log().count("screen drawn with ") == drawn, f"the same game goes on in {name}")
+            run.still(name, flying=True, whole=False)
+            if finger:
+                finger.result()
+                held = float(run.recorded(r"touch control=gun held=([0-9.]+)", "that the guns were let go of").group(1))
+                run.check(held < 7, f"the guns are let go of as the phone folds, not held for {held} s")
+                finger = None
+        run.answered()
+        return run.checks
+    finally:
+        phone.ask("shell", "wm", "size", "reset")
+        phone.ask("emu", "unfold")
+        run.close()
+
+
+PARTS = {part.__name__: part for part in (flight, classic, menus, controls, tilt, away, away_gpu, hole, landing, mall, walking, folding, pictures)}
+# What a change is tested with; the rest take longer, and are for the whole test. The pictures are played where they are asked for.
+SHORT = (flight, classic, menus, controls, tilt, away, away_gpu, hole)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("apk", type=Path)
     parser.add_argument("out", type=Path)
-    parser.add_argument("--parts", help=f"which to play, of {', '.join(PARTS)}: all of them if not said, but for pictures without --pictures")
+    parser.add_argument("--parts", default=",".join(part.__name__ for part in SHORT), help=f"which to play, of {', '.join(PARTS)}, or all; the pictures need --pictures too")
     parser.add_argument("--pictures", type=Path, nargs=2, metavar=("PROGRAM", "DESKTOPS"), help="what draws the fixed scenes on the emulator, and the folder of the desktop's")
     parser.add_argument("--screen", default="1080x2400@420", help="the phone's screen, as mounted: its pixels, and how many of them there are to an inch")
     parser.add_argument("--android", type=int, default=35, help="which Android the phone has, by the number of its system image: 30 is Android 11")
+    parser.add_argument("--port", type=int, help="the emulator's, an even one from 5554 to 5680, rather than the first that is free")
     given = parser.parse_args()
-    parts = given.parts.split(",") if given.parts else [part for part in PARTS if part != "pictures" or given.pictures]
+    parts = list(PARTS) if given.parts == "all" else given.parts.split(",")
     screen = re.fullmatch(r"(\d+)x(\d+)@(\d+)", given.screen)
     sdk = Path(os.environ.get("ANDROID_HOME", ""))
     problem = (f"there is no part {', '.join(set(parts) - set(PARTS))}" if set(parts) - set(PARTS) else "--screen is WIDTHxHEIGHT@DENSITY" if not screen
                else f"there is no {given.apk}" if not given.apk.is_file() else "ANDROID_HOME names no SDK with an emulator" if not (sdk / "emulator" / "emulator").is_file()
                else "ANDROID_HOME names no SDK with adb" if not (sdk / "platform-tools" / "adb").is_file()
+               else f"an emulator can't have port {given.port}: it is in use, or not an even one from 5554 to 5680" if given.port is not None and not (given.port in range(5554, 5681, 2) and Emulator.is_free(given.port))
                else "the pictures need --pictures" if "pictures" in parts and not given.pictures
                else f"there is no {missing[0]}" if (missing := [each for each in (given.pictures or [])[:1] + [given.pictures[1] / f"{name}.ppm" for name in SCENES if given.pictures] if not each.is_file()])
                else f"{given.out} has files in it already" if given.out.exists() and any(given.out.iterdir()) else "")
@@ -964,8 +1108,8 @@ def main():
     phone = None
     status = 0
     try:
-        phone = Emulator(out, sdk)
-        phone.make(given.android, *map(int, screen.groups()))
+        phone = Emulator(out, sdk, given.port)
+        phone.make(given.android, *map(int, screen.groups()), folds="folding" in parts)
         try:
             phone.boot()
         except EmulatorFailure as trouble:

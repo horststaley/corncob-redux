@@ -123,31 +123,50 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `away` | The home screen and back, a call that ends after the player has come back to the game, everything on the screen made smaller, and Android ending the app in the background. |
 | `away_gpu` | The home screen and back while the graphics chip draws: it draws on afterwards, and the time away isn't taken for a wait. |
 | `hole` | A camera's hole that Android puts into the screen in flight. |
+| `landing` | The game's own scripted landing at White Sands: down on the runway once, and the aircraft whole at the end. |
+| `mall` | The start of the game's own scripted flight at the snowed-in shopping center, drawn by the graphics chip with every look: its picture is there, and it moves. |
+| `walking` | The pilot on foot by a made-up hand: turned and looking about by the tilt, not by turning round with the phone, turned by keys, strafed by the stick, and back aboard. |
+| `folding` | A phone that folds, in flight: twice folded and opened again, the first time with a finger on the guns, which are let go of. |
 | `pictures` | Five fixed scenes with every look on, the runway, the buildings and a banked horizon among them, drawn by the emulator's GPU and held to the desktop's, square by square. |
 
-The last needs the program that draws the scenes, which build-apk.sh leaves in
-`build-android/tests`, and the same scenes as the desktop build draws them:
+It plays the first eight unless `--parts` names others, or says `all`; `--screen`
+gives the phone another screen. The pictures need the program that draws them,
+which build-apk.sh leaves in `build-android/tests`, and the same scenes as the
+desktop build draws them:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build --target gpu_pictures
 build/gpu_pictures desktop
-ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.apk played --pictures build-android/tests/gpu_pictures desktop
+ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.apk played --parts pictures --pictures build-android/tests/gpu_pictures desktop
 ```
 
-Without `--pictures` it is left out.
+[emulator-set.py](emulator-set.py) plays a set of such tests, each on an
+emulated phone of its own, and one whose emulator failed once more:
 
-The phone has Android 15, or another with `--android 31`, by the number of its
-system image: 31 is Android 12, and 30 is Android 11. It needs the emulator,
-that image, such as `system-images;android-35;default;x86_64`, a processor that
-the emulator may use (KVM on Linux) and Pillow. It ends with 1 if the game
-failed, and with 3 if the emulator did, which says nothing of the game; a part
-that wasn't played is never counted as passed. An app that never drew is told
-from one that says it draws while its picture is black, one colour or standing
-still: the test looks at the middle of the picture, where no button is, and at
-Android's own Settings, which tell whether the emulator can draw at all.
-[emulator-test-checks.py](emulator-test-checks.py) checks that on a stand-in for
-the SDK.
+```sh
+ANDROID_HOME=~/Android/Sdk ports/android/emulator-set.py build-android/Corncob.apk played --pictures build-android/tests/gpu_pictures desktop --at-once 2
+```
+
+Its short set (`--runs short`) is the first eight parts and the pictures, some on
+Android 15 and the others on a lower screen with Android 12. The whole set has
+the other four too, one of them on a folding phone's screen, and the first eight
+again on a small phone with Android 11 and on a tablet.
+
+A phone has Android 15, or for emulator-test.py another with `--android 31`, by
+the number of its system image: 31 is Android 12, and 30 is Android 11. Both
+scripts need the emulator, the images of the phones they play on, such as
+`system-images;android-35;default;x86_64`, a processor that the emulator may use
+(KVM on Linux) and Pillow. They end with 1 if the game failed, and with 3 if the
+emulator did, which says nothing of the game; a part that wasn't played is never
+counted as passed. An app that never drew is told from one that says it draws
+while its picture is black, one colour or standing still: the test looks at the
+middle of the picture, where no button is, and at Android's own Settings, which
+tell whether the emulator can draw at all. A still waits until the session's
+record tells of three pictures of what the game shows, and one taken in the air
+over White Sands must show its sky or ground, which the menus' blues aren't taken
+for. [emulator-test-checks.py](emulator-test-checks.py) checks that on a
+stand-in for the SDK.
 
 An emulator shows whether the game works, and not how fast a phone runs it or
 how the tilt feels in the hand. Any speed it says is that computer's.
@@ -183,10 +202,12 @@ the first frames wait until the screen has taken the new buttons' drawing, for
 two seconds at most (`what=buttons late=2.00`): no scene shows under another's
 buttons.
 
-The [workflow](../../.github/workflows/android.yml) builds the APK and plays
-every part for each pull request that touches the game or this port, some on
-Android 15 and the others on Android 12. It uses Linux machines alone, and no
-Mac.
+The [workflow](../../.github/workflows/android.yml) builds the APK and plays the
+short set for each pull request that touches the game or this port, and the whole
+set every Monday on `master`. The whole set can be run by hand on any branch, with
+**Run workflow** on the workflow's page or `gh workflow run android.yml --ref
+BRANCH`; do that before merging a change to this port. It uses Linux machines
+alone, and no Mac.
 
 The app takes the iPhone app's [launch options](../ios/README.md#launch-options),
 separated by spaces, from `adb`, as it is a debuggable build:
