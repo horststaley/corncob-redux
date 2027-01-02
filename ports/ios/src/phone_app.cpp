@@ -254,7 +254,7 @@ std::optional<motion_sample> phone_app::measured() {
   /// hand's, as this device would measure it
   if(auto const hand{game->hand_gravity()}) {
     auto const [orientation, settled, quarters, width, height]{system.screen().tilt};
-    return motion_sample{as_measured(*hand, orientation, quarters), game->hand_time(), as_measured(game->hand_rotation(), orientation, quarters)};
+    return motion_sample{as_measured(*hand, orientation, quarters), game->hand_time()};
   }
   auto const now{system.motion()};
   if(!now || !std::isfinite(now->at)) return std::nullopt;
@@ -435,7 +435,9 @@ void phone_app::act_on(pad_tap const tap) {
     change_view();
     break;
   case pad_button::recentre:
-    centre.level(system.long_time());
+    // On foot, where the tilt does nothing, it levels the view that a finger looked up or down.
+    if(game->walking().value_or(false)) ++levels;
+    else centre.level(system.long_time());
     break;
   case pad_button::keyboard:
     system.show_keyboard(!system.typing());
@@ -508,11 +510,10 @@ bool phone_app::advance() {
   held.throttle = slid.throttle;
   held.brakes = slid.brakes;
   held.slid_rudder = slid.rudder;
-  held.drag = {.by{slid.view}, .held{slid.dragging}, .levels{centre.levelled()}};
+  held.drag = {.by{slid.view}, .levels{levels}};
   double const read_at{system.long_time()};
   held.tilt = centre.read(measured(), system.screen().tilt, sensitivity(), read_at);
-  held.tilts = sensitivity() > 0;
-  held.centres = centre.taken();
+  held.tilts = sensitivity() > 0 && system.measures_tilt();
   if(auto const pressed_now{system.gamepad()}) {
     auto const pressed{gamepad.work(*pressed_now, was_flying, held)};
     for(int const key : pressed.keys) press_now(key);
@@ -546,8 +547,7 @@ bool phone_app::advance() {
     system.announce(simpler_looks, 5);
   }
   buttons.put_back(shown.undone);
-  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .stepped_out{shown.stepped_out}, .boarded{shown.boarded},
-                .aboard{shown.flying && !shown.walking}}, read_at);
+  centre.shown({.started{shown.flight_started}, .flying{shown.flying && !shown.halted}, .radio{shown.radio}, .boarded{shown.boarded}}, read_at);
   was_flying = shown.flying;
   shown_beside = !shown.flying && !shown.radio;                                // A radio message shows over the flight's last frame.
   shown_filling = shown.fills;
@@ -557,8 +557,8 @@ bool phone_app::advance() {
     if(recorded) recorded->write("tilt", note);
   }
   // Each time on foot is a walk, however often it is paused, and also one that a dropped frame begins.
-  if(shown.flight_started || shown.stepped_out || shown.boarded) hint_due = true;
-  show_hint(shown, held);
+  if(shown.flight_started || shown.stepped_out) hint_due = true;
+  show_hint(shown);
   if(shown.dropped) return false;
   naming = shown.naming;
   if(!shown.menu_text && system.typing()) system.show_keyboard(false);
@@ -593,14 +593,13 @@ bool phone_app::advance() {
   return seen;
 }
 
-void phone_app::show_hint(shown_frame const &shown, hands const &held) {
+void phone_app::show_hint(shown_frame const &shown) {
   /// A still of the controls shows it always
-  if(shown.flying && shown.walking && shown.pages && hint.frame(shown.walked, std::exchange(hint_due, false), shown.dragged, shown.tilted)) {
+  if(shown.flying && shown.walking && shown.pages && hint.frame(shown.walked, std::exchange(hint_due, false), shown.dragged)) {
     system.keep(hint_setting, hint.walks_seen());
     if(recorded) recorded->line("hint", "walks={} shown={:d}", hint.walks_seen(), hint.shows());
   }
-  bool const tilts{held.tilt && !held.controller};
-  buttons.tell(!hint.shows() && options.slides == slides_shown::none ? "" : tilts ? "Drag to look. Or tilt to turn." : "Drag to look.");
+  buttons.tell(!hint.shows() && options.slides == slides_shown::none ? "" : "Drag to look.");
 }
 
 void phone_app::unseen() {

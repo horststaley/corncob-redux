@@ -655,14 +655,13 @@ void back(JNIEnv *, jclass) {
   have_game([](android_app &game){game.game().press(keys::escape);});
 }
 
-// A measure of one of the device's sensors: 0 gravity, 1 acceleration, 2 rotation.
+// A measure of one of the device's sensors: 0 gravity, 1 acceleration.
 void sensed(JNIEnv *, jclass, jint const sensor, jfloat const x, jfloat const y, jfloat const z, jlong const nanoseconds) {
   double const at{static_cast<double>(nanoseconds) * 1e-9};
   have_game([=](android_app &game){
     auto &motions{game.motions()};
     if(sensor == 0) motions.gravity(x, y, z, at);
-    else if(sensor == 1) motions.acceleration(x, y, z, at);
-    else motions.rotation(x, y, z, at);
+    else motions.acceleration(x, y, z, at);
   });
 }
 

@@ -104,26 +104,9 @@ walking_stretch const *walking_stretch_at(double const seconds) {
 }
 
 tilt_vec3 walking_gravity(double const seconds) {
-  if(seconds < stepping_out_seconds) return held_at(-8.5, seconds < 0 ? 45.0 : 10.0);
+  if(seconds < 0) return held_at(0.0, 45.0);
   auto const *const stretch{walking_stretch_at(seconds)};
-  if(!stretch) return held_at(0.0, 10.0);
-  auto const hold{held_at(stretch->roll, stretch->back)};
-  // Turned about the screen's upright, which is along these axes' x.
-  double const pushed{radians(stretch->push * std::clamp(std::min(seconds - stretch->from, stretch->to - seconds) / walking_push_seconds, 0.0, 1.0))};
-  return {hold.x, hold.y * std::cos(pushed) + hold.z * std::sin(pushed), hold.z * std::cos(pushed) - hold.y * std::sin(pushed)};
-}
-
-tilt_vec3 walking_rotation(double const seconds) {
-  // By the right-hand rule, a turn to the right is one about straight down, as gravity points.
-  auto const *const stretch{walking_stretch_at(seconds)};
-  auto const down{walking_gravity(seconds)};
-  double const rate{stretch ? radians(stretch->round) : 0.0};
-  double push{0};
-  if(stretch) {
-    if(seconds - stretch->from < walking_push_seconds) push = radians(stretch->push) / walking_push_seconds;
-    if(stretch->to - seconds < walking_push_seconds) push = -radians(stretch->push) / walking_push_seconds;
-  }
-  return {down.x * rate + push, down.y * rate, down.z * rate};
+  return stretch ? held_at(stretch->roll, stretch->back) : held_at(0.0, 10.0);
 }
 
 double moved_right(maths::world_position const &from, maths::world_position const &to, maths::angle const heading) {
@@ -176,12 +159,6 @@ std::string walking_record::close() const {
     break;
   case walking_stretch::meant::right:
     meant = turn >= 20.0 && in_place && level;
-    break;
-  case walking_stretch::meant::up:
-    meant = still && steady && pitch_least >= 5.0;
-    break;
-  case walking_stretch::meant::down:
-    meant = still && steady && pitch_most <= -5.0;
     break;
   case walking_stretch::meant::strafe_left:
     meant = straight && level && strafe <= -1.0;

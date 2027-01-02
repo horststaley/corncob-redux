@@ -254,7 +254,8 @@ struct touch_game::state {
   std::int64_t tilt_samples{0};                                                // The made-up tilt's samples taken so far.
   tilt_steady steady{};                                                        // And their steadying.
   tilt_angles tilt_deflection_now{};                                           // The last, as flown.
-  std::optional<game::player_mode> player_before;                              // The player as the last frame left them, none before a flight's first.
+  std::optional<game::player_mode> player_before;                              // The player as the last frame left them, none before a flight's first,
+  bool afoot_before{false};                                                    // and whether that was on foot, flying nothing by remote control.
   bool parked{false};                                                          // --parked's aircraft has been sat in.
   bool walking_session{false};                                                 // Whether the walking hand walks this session's pilot,
   double aboard{-1};                                                           // the seconds the pilot has sat in the aircraft it is
@@ -282,19 +283,12 @@ struct touch_game::state {
   uint16_t outcomes_seen{0};
   uint16_t losses_seen{0};
   double sampled{-1};
-  // What steered the pilot in the last frame in flight, for the record: a controller's stick or the tilt's as a stick,
-  // or the tilt walking the pilot; or nothing.
+  // The stick that steered in the last frame in flight, for the record: a controller's, or the tilt's; or none.
   struct {
     std::optional<game::joystick_sample> stick;
     bool by_controller{false};
-    std::optional<tilt_reading> walking;
   } steered;
-  // How far the device swung about the vertical on foot since the record's last walk line, positive clockwise from above, and the
-  // tilt turned the pilot by its lean and by what the swing added, positive right, in degrees.
-  double swung{0};
-  double lean_turned{0};
-  double swing_turned{0};
-  // How far a finger's drags turned the view since that line, in degrees, there and back taken off.
+  // How far a finger's drags turned the view on foot since the record's last walk line, in degrees, there and back taken off.
   view_drag dragged{};
   // A charge that waits to be set off, by its place among the world's objects; whether to look for one, and whether the pilot
   // carried one in the last frame, to plant.
@@ -302,12 +296,10 @@ struct touch_game::state {
   bool seek_charge{true};
   bool carried_charge{false};
   bool on_platform{false};                                                     // Whether the pilot has something to drop through.
-  // Whether a key, a finger and the tilt have turned the pilot since that line.
+  // Whether a key and a finger have turned the pilot since that line.
   bool turned_by_key{false};
-  bool turned_by_tilt{false};
   bool turned_by_drag{false};
-  walking_steering steering;                                                   // The keys and the tilt together, on foot,
-  walking_turn_notes turn_notes;                                               // and the record's lines of when the tilt turns the pilot.
+  walking_steering steering;                                                   // The keys and the drags together, on foot.
 
   state(launch_options chosen, std::filesystem::path const &documents, void *const device, void *const queue, metal::chip_watch *const watch);
   ~state();
@@ -332,7 +324,7 @@ struct touch_game::state {
   void describe_controls(shown_frame &shown);
   bool charge_waits();
   tilt_reading made_up_tilt(double seconds, bool measuring);
-  void report_walking(double seconds, tilt_reading const &tilt, double tilt_walked);
+  void report_walking(double seconds);
   void measure_shaky_flight(double seconds);
   void observe(double now, hands const &held);
   void note_outcomes(game::sortie_statistics const &result);
@@ -487,13 +479,12 @@ tilt_reading touch_game::state::made_up_tilt(double const seconds, bool const me
       }
     }
   }
-  return {.deflection{tilt_deflection_now}, .sensitivity{1.0}, .walk{tilt_deflection_now.roll, tilt_deflection_now.roll}};
+  return {.deflection{tilt_deflection_now}, .sensitivity{1.0}};
 }
 
-// The walking hand's pilot at seconds from the start, for the simulator's log: once a second, the tilt, the turn it asks
-// for, the heading and the view's pitch; and once each of the hand's stretches ends, by the seconds walked, whether the
-// pilot did as it meant.
-void touch_game::state::report_walking(double const seconds, tilt_reading const &tilt, double const tilt_walked) {
+// The walking hand's pilot at seconds from the start, for the simulator's log: once a second, the heading and the view's
+// pitch; and once each of the hand's stretches ends, by the seconds walked, whether the pilot did as it meant.
+void touch_game::state::report_walking(double const seconds) {
   auto const &pilot{game->pilot()};
   if(walking_heading) walking_turned -= std::bit_cast<int16_t>(static_cast<maths::angle>(pilot.attitude.heading - *walking_heading)) * 360.0 / 65'536.0;
   walking_heading = pilot.attitude.heading;
@@ -503,14 +494,9 @@ void touch_game::state::report_walking(double const seconds, tilt_reading const 
   for(auto const &line : walking.frame(walked, walking_turned, walking_strafed, view)) std::cout << line << '\n';
   if(seconds - walking_reported >= 1.0) {
     walking_reported = seconds;
-    // The tilt is the hand's as it was held at the start of the frame, before it walked the frame's seconds: its line
-    // goes by those, in the stretch they fall in.
-    auto const *const stretch{walking_stretch_at(tilt_walked)};
-    std::cout << std::format("on foot at {:.0f} s, {:.1f} s walking ({}): tilt roll {:+5.1f} pitch {:+5.1f} degrees, turning {:+5.1f} degrees a second (positive right); "
-                             "heading {:5.1f}, turned {:+7.1f} since walking began; view pitch {:+5.1f} degrees (positive up)\n",
-                             seconds, tilt_walked, stretch ? stretch->name : "after the stretches", tilt.deflection.roll * 180.0 / std::numbers::pi,
-                             tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity),
-                             static_cast<maths::angle>(-pilot.attitude.heading) * 360.0 / 65'536.0, walking_turned, view);
+    auto const *const stretch{walking_stretch_at(walked)};
+    std::cout << std::format("on foot at {:.0f} s, {:.1f} s walking ({}): heading {:5.1f}, turned {:+7.1f} since walking began (positive right); view pitch {:+5.1f} degrees (positive up)\n",
+                             seconds, walked, stretch ? stretch->name : "after the stretches", static_cast<maths::angle>(-pilot.attitude.heading) * 360.0 / 65'536.0, walking_turned, view);
   }
   std::cout << std::flush;
 }
@@ -551,6 +537,7 @@ void touch_game::state::launch(game::launch_request const &launch) {
   theatre_name = launch.theatre;
   reserve_aircraft = launch.reserve_aircraft;
   player_before.reset();
+  afoot_before = false;
   flight_started = true;
   aboard = -1;
   tilt_aloft = false;                                                          // Each free flight with a made-up tilt starts in the air,
@@ -564,7 +551,7 @@ void touch_game::state::launch(game::launch_request const &launch) {
   planted.reset();
   seek_charge = true;
   carried_charge = on_platform = false;
-  steering = {};                                                               // The last flight's keys don't hold off the tilt in this one.
+  steering = {};
   editing_session = launch.editing;
   demonstration_session = !launch.recording.empty();
   flight_kind = launch.training ? "training" : editing_session ? "builder" : demonstration_session ? "demonstration" : "sortie";
@@ -859,8 +846,7 @@ void touch_game::state::describe_controls(shown_frame &shown) {
 
 void touch_game::state::observe(double const now, hands const &held) {
   /// Where the player is, when it changes; what happens to the aircraft as it happens; and the aircraft's state, the
-  /// stick the tilt or a controller gives, or on foot the turn and the look the tilt gives, and the sortie's outcomes so
-  /// far, once a second
+  /// stick the tilt or a controller gives, or on foot what turned the pilot, and the sortie's outcomes so far, once a second
   if(!session_log) return;
   auto &log{*session_log};
   auto const &settings{preferences()};
@@ -903,40 +889,20 @@ void touch_game::state::observe(double const now, hands const &held) {
   note_outcomes(game->results());
   if(now - sampled < 1.0) return;
   sampled = now;
-  // What has turned the pilot. A finger may have looked up or down alone, which is no turn.
-  std::string turned_by;
-  for(auto const &[name, did] : {std::pair{"key", turned_by_key}, {"drag", turned_by_drag}, {"tilt", turned_by_tilt}}) {
-    if(did) turned_by += (turned_by.empty() ? "" : "+") + std::string{name};
-  }
-  bool const by_finger{turned_by_drag || dragged.up != 0};
-  auto const drags{by_finger ? std::format(" drag_turn={:.1f} drag_look={:.1f}", dragged.right, dragged.up) : std::string{}};
-  // A key or a finger did without the tilt walking, as with tilt off or a controller connected.
-  if(!steered.walking && (turned_by_key || by_finger)) {
-    log.line("walk", "source=none{} by={}", drags, turned_by_key && turned_by_drag ? "key+drag" : turned_by_drag ? "drag" : turned_by_key ? "key" : "none");
-    turned_by_key = turned_by_drag = false;
-    dragged = {};
+  // What has turned the pilot on foot, by how much if a finger did, positive right and up. One may have looked up or down
+  // alone, which is no turn.
+  if(bool const by_finger{turned_by_drag || dragged.up != 0}; turned_by_key || by_finger) {
+    log.line("walk", "source=none{} by={}", by_finger ? std::format(" drag_turn={:.1f} drag_look={:.1f}", dragged.right, dragged.up) : std::string{},
+             turned_by_key && turned_by_drag ? "key+drag" : turned_by_drag ? "drag" : turned_by_key ? "key" : "none");
+    forget_turns();
   }
   // What the last frame steered by.
-  std::string_view const source{options.made_up_tilt() ? "made_up" : "tilt"};
   if(steered.by_controller) {
     log.line("stick", "source=controller x={:.3f} y={:.3f} rudder={:.3f}", held.stick_x, held.stick_y, held.rudder);
-  } else if(steered.walking) {
-    // On foot the tilt, steadied as it always is, held to the side and forward or back of its centre in degrees, the
-    // tilt to the side that makes, with the part of it that is lean, and the turn it asks for in degrees a second, positive
-    // right, and the view's pitch it holds in degrees, positive up; and since the last such line, how far the device swung
-    // about the vertical, positive clockwise from above, and how far the pilot turned by the lean and by what the swing added
-    // to it, positive right, in degrees; how far a finger turned the view, if one did, positive right and up; and which of a
-    // key, a finger and the tilt has.
-    auto const &tilt{*steered.walking};
-    log.line("walk", "source={} roll={:.1f} pitch={:.1f} tilt={:.1f} lean={:.1f} turn={:.1f} look={:.1f} swing={:.1f} lean_turn={:.1f} swing_turn={:.1f}{} by={}", source,
-             tilt.deflection.roll * 180.0 / std::numbers::pi, tilt.deflection.pitch * 180.0 / std::numbers::pi, tilt.walk.tilt * 180.0 / std::numbers::pi,
-             tilt.walk.lean * 180.0 / std::numbers::pi, tilt_walk_turn(tilt.walk.tilt, tilt.sensitivity), look_by_tilt(tilt), swung,
-             lean_turned, swing_turned, drags, turned_by.empty() ? "none" : turned_by);
-    forget_turns();
   } else if(steered.stick) {
     // The stick as flown: steadied, as the device's tilt always is, unless the made-up tilt is flown raw.
-    log.line("stick", "source={} x={} y={} steadied={:d}", source, steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
-  } else {
+    log.line("stick", "source={} x={} y={} steadied={:d}", options.made_up_tilt() ? "made_up" : "tilt", steered.stick->axes.x, steered.stick->axes.y, !options.raw_tilt);
+  } else if(!on_foot()) {
     log.line("stick", "source=none");
   }
   if(flown) {
@@ -952,8 +918,7 @@ void touch_game::state::observe(double const now, hands const &held) {
 
 void touch_game::state::forget_turns() {
   /// The sums for the record's next walk line start afresh
-  swung = lean_turned = swing_turned = 0;
-  turned_by_key = turned_by_tilt = turned_by_drag = false;
+  turned_by_key = turned_by_drag = false;
   dragged = {};
 }
 
@@ -1145,7 +1110,6 @@ void touch_game::record(telemetry::recorder *const session) {
   s.last_seen.reset();
   s.sampled = -1;
   s.forget_turns();
-  s.turn_notes = {};
   s.forget_slides();
   // What happened before it isn't its to tell.
   s.on_ground_seen.reset();
@@ -1162,11 +1126,6 @@ std::optional<tilt_vec3> touch_game::hand_gravity() const {
   if(!s.options.tilt_roll) return std::nullopt;
   bool const made{s.tilt_aloft && s.aloft_for >= 0.5};
   return made ? held_at(*s.options.tilt_roll, *s.options.tilt_back) : held_at(0.0, 40.0);
-}
-
-tilt_vec3 touch_game::hand_rotation() const {
-  /// None while a pause holds the walking hand
-  return self->options.tilt_walk && self->walking_live() ? walking_rotation(self->walked) : tilt_vec3{};
 }
 
 double touch_game::hand_time() const noexcept {
@@ -1273,13 +1232,17 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   if(!s.scripted) s.game->set_beginner_flight(front.flight_controls().beginner_flight);
   // A made-up tilt for the simulator, which measures none. The app reads the walking hand's and a set hold's as the
   // device's, from hand_gravity(); the walking hand steers only a free flight, not training, a demonstration or the builder.
-  // A flight's first frame has no centre yet, nor has the frame the pilot leaves an aircraft: the app takes it once the
+  // A flight's first frame has no centre yet, nor has the first of an aircraft taken by remote control: the app takes it once the
   // frame tells of either. The wave and the shaky hand are measured from a centre of their own, which is always there.
   bool const flight_started{front.in_flight() && std::exchange(s.flight_started, false)};
   std::optional<tilt_reading> tilt{held.tilt};
-  bool const leaving{front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()};
-  if(leaving) s.steering = {};                                                 // This walk has nothing of the last one's.
-  if(tilt && (flight_started || leaving || (s.options.tilt_walk && !s.walking_session))) {
+  bool const taking_off{s.afoot_before && !s.on_foot()};
+  // A made-up tilt is the run's to fly by, whatever controller the simulator reports, but the walking hand's in a session it
+  // doesn't walk, which holds no tilt that steers.
+  bool const by_controller{held.controller && (!s.options.made_up_tilt() || (s.options.tilt_walk && !s.walking_session))};
+  // This walk has nothing of the last one's. The tilt flew the aircraft also where just this frame has no reading of it.
+  if(front.in_flight() && s.player_before == game::player_mode::in_aircraft && s.on_foot()) s.steering = walking_steering{(tilt || held.tilts) && !by_controller};
+  if(tilt && (flight_started || taking_off || (s.options.tilt_walk && !s.walking_session))) {
     tilt = tilt_reading{.sensitivity{tilt->sensitivity}, .measured{false}};
   } else if(s.options.tilt_wave || s.options.tilt_shaky) {
     bool const live{front.in_flight() && !s.scripted};
@@ -1288,7 +1251,6 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   s.steered = {};
   view_drag undone{};
   double drag_shown{0};
-  double tilt_shown{0};
   double walk_shown{0};
   if(front.in_flight()) {
     // The walking hand holds keys too.
@@ -1346,26 +1308,21 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       input.walk_forward = key_down(keys::keypad_5);
       input.walk_backward = key_down(keys::keypad_0);
     }
-    // The controller's stick, or else the tilt, flies as a joystick does, through the original's response.
+    // The controller's stick, or else the tilt, flies as a joystick does, through the original's response. On foot the tilt does
+    // nothing, in the map and the builder too.
     std::optional<game::joystick_sample> stick;
     auto axis{[](float const value){
       return static_cast<int16_t>(std::lround(std::clamp(value, -1.0f, 1.0f) * 32'767.0f));
     }};
-    // A made-up tilt is the run's to fly by, whatever controller the simulator reports, but the walking hand's in a
-    // session it doesn't walk, which holds no tilt that steers.
-    bool const by_controller{held.controller && (!s.options.made_up_tilt() || (s.options.tilt_walk && !s.walking_session))};
-    // On foot, but for the map and the builder, the tilt walks rather than flies, and keys turn the pilot; on foot, a
-    // reading not measured steers nothing.
     bool const afoot{walking && !s.game->in_builder() && !s.game->in_map()};
-    bool const walking_by_tilt{afoot && tilt && tilt->measured && !by_controller};
     walking_turned turned;
     if(by_controller) {
       stick = game::joystick_sample{.axes{axis(held.stick_x), axis(held.stick_y)}};
-    } else if(tilt && !walking_by_tilt && (!walking || tilt->measured)) {
+    } else if(tilt && !walking) {
       auto const shaped{tilt_shape(tilt->deflection, tilt->sensitivity)};
       stick = game::joystick_sample{.axes{shaped.x, shaped.y}};
     }
-    s.steered = {.stick{stick}, .by_controller{by_controller}, .walking{walking_by_tilt ? tilt : std::nullopt}};
+    s.steered = {.stick{stick}, .by_controller{by_controller}};
     if(stick && !walking) {
       stick->gun = held.gun;
       stick->missile = held.missile;
@@ -1373,8 +1330,7 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     } else {
       // On foot the controller's stick turns the pilot and looks up and down, as the desktop's mouse does, each where no key
       // does: pulled back, it looks up, as it raises an aircraft's nose, the session turning the pilot against the stick's
-      // pitch. The tilt turns the pilot as it is held to the side, and looks up or down as far as it is held forward or
-      // back, coming back level with the device. While Ctrl is held the arrow keys look around, and no key turns the pilot.
+      // pitch. While Ctrl is held the arrow keys look around, and no key turns the pilot.
       if(stick && input.stick.roll == 0 && input.stick.pitch == 0) {
         input.stick.roll = game::joystick_axis(stick->axes.x);
         input.stick.pitch = game::joystick_axis(stick->axes.y);
@@ -1382,16 +1338,12 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       if(afoot) {
         // As the session's step to come has it, rather than its last.
         bool const looking_around{input.view.modifier || s.game->look_mode_on()};
-        // A tilt that is on but gives no reading is one not measured, which LEVEL knows from none.
-        auto const walks_by{by_controller ? std::nullopt : tilt || !held.tilts ? tilt : tilt_reading{.measured{false}}};
-        turned = s.steering.steer(input, game::held_walking_keys(down), walks_by, held.centres, s.game->pilot(), now, looking_around, held.drag);
-        if(walking_by_tilt && !s.halted()) s.swung += tilt->swung;
+        turned = s.steering.steer(input, game::held_walking_keys(down), s.game->pilot(), looking_around, held.drag);
       }
       input.weapons.gun = input.weapons.gun || held.gun;
       input.weapons.missile = input.weapons.missile || held.missile;
     }
     render::mark_frame(render::frame_part::input);
-    double const tilt_walked{s.walked};                                        // The seconds walked the tilt was held at.
     if(s.scripted) {
       // A hold stops the scene after exactly the seconds asked, as the capture tool's --advance does, however the
       // frames came: the scene flies whole updates of what it is given, so the same seconds fly the same updates.
@@ -1415,17 +1367,9 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
       s.dragged.up += turned.dragged.up;
       s.turned_by_drag = s.turned_by_drag || turned.dragged.right != 0;
       drag_shown = std::abs(turned.dragged.right) + std::abs(turned.dragged.up);
-      tilt_shown = std::abs(turned.by_lean + turned.by_swing) * elapsed;
       if(afoot && simulated > 0) walk_shown = elapsed;
       s.on_platform = afoot && can_drop_through(s.game->pilot(), s.on_platform, input.drop_through);
       s.turned_by_key = s.turned_by_key || turned.by_key;
-      s.turned_by_tilt = s.turned_by_tilt || turned.by_tilt;
-      s.lean_turned += turned.by_lean * elapsed;
-      s.swing_turned += turned.by_swing * elapsed;
-      if(afoot && s.session_log) {
-        auto const line{s.turn_notes.frame(now, turned.by_tilt ? turned.by_lean + turned.by_swing : 0, s.steered.walking.value_or(tilt_reading{}))};
-        if(line) s.session_log->write("turn", *line);
-      }
       if(walked_live) {
         s.walked += simulated;
         s.hand_time += simulated - elapsed;                                    // As fast as the hand moves, fast forward too.
@@ -1438,8 +1382,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     // The made-up tilt and what the aircraft does with it, once a second, for the simulator's log.
     // A frame not walking, as in an aircraft, forgets the heading last seen, which stepping out replaces, as a frame off
     // the flight page does below: the turn counted is only the pilot's own.
-    if(tilt && s.walked >= 0 && s.walking_live()) {
-      s.report_walking(now - s.started, *tilt, tilt_walked);
+    if(s.walked >= 0 && s.walking_live()) {
+      s.report_walking(now - s.started);
     } else {
       s.walking_heading.reset();
       s.walking_place.reset();
@@ -1460,11 +1404,8 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
     }
     s.observer = s.game->camera();
   }
-  // Another time on foot starts its own sums; a moment without a measured tilt in this one leaves them.
-  if(!front.in_flight() || !s.on_foot()) {
-    s.forget_turns();
-    s.turn_notes = {};
-  }
+  // Another time on foot starts its own sums.
+  if(!front.in_flight() || !s.on_foot()) s.forget_turns();
   if(!front.in_flight() || s.on_foot()) s.forget_slides();
   // Audio.
   s.music.select(s.audio_unavailable ? audio::music_cue::silent : front.music());
@@ -1489,18 +1430,20 @@ bool touch_game::frame(double const now, hands const &held, shown_frame &shown) 
   bool const in_aircraft{s.game->player() == game::player_mode::in_aircraft};
   // Told of at once, even in a frame that a radio message ends: the flight must not go on from the centre before.
   bool const stepped_out{s.player_before == game::player_mode::in_aircraft && s.game->player() == game::player_mode::on_foot};
-  bool const boarded{s.player_before == game::player_mode::on_foot && in_aircraft};
+  // But not of climbing into an aircraft out of one flown by remote control: the tilt flies on, and so does its centre, or the stick
+  // would jump.
+  bool const boarded{s.afoot_before && (in_aircraft || s.game->remote_control())};
   s.player_before = s.game->player();
+  s.afoot_before = s.on_foot();
   front.set_walking(s.on_foot());
   shown = {};
   shown.flying = front.in_flight();
   shown.halted = front.in_flight() && s.halted();
-  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, as what follows: the tilt and the hint go by it.
+  shown.walking = front.in_flight() && s.on_foot();                            // Told of a dropped frame too, as what follows: the hint goes by it.
   shown.pages = front.in_flight() && !s.keys->scripted && !s.game->in_builder() && !s.game->in_map();
   shown.walked = walk_shown;
   shown.dragged = drag_shown;
   shown.undone = undone;
-  shown.tilted = tilt_shown;
   shown.flight_started = flight_started;
   shown.radio = !front.in_flight() && front.current_page() == game::interface_page::radio;
   shown.stepped_out = stepped_out;

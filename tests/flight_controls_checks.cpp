@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -455,10 +456,13 @@ struct screen {
   double height;
   double scale;
 };
-std::array<screen, 10> const screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, {"largest iPhone", 956, 440, 62, 0, 832, 419, 3}, {"iPhone Duo", 594, 432, 0, 0, 594, 432, 3},
+std::array<screen, 14> const screens{{{"iPhone", 874, 402, 62, 0, 750, 381, 3}, {"largest iPhone", 956, 440, 62, 0, 832, 419, 3}, {"iPhone Duo", 594, 432, 0, 0, 594, 432, 3},
                                       {"iPhone Duo, landscape", 678, 466, 84, 0, 594, 432, 3}, {"unfolded iPhone Duo", 951, 669, 0, 0, 951, 635, 3}, {"iPad", 1210, 834, 0, 24, 1210, 790, 2},
                                       {"small iPad", 1133, 744, 0, 24, 1133, 700, 2}, {"large iPad", 1376, 1032, 0, 24, 1376, 988, 2}, {"small iPhone", 844, 390, 47, 0, 750, 369, 3},
-                                      {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2}}};
+                                      {"smallest iPhone", 667, 375, 0, 0, 667, 375, 2},
+                                      // Those the emulator's tests have: a phone with its camera at its side or without, a small phone, and a tablet.
+                                      {"Android phone", 914, 411, 50, 0, 864, 411, 2.625}, {"Android phone without a cutout", 914, 411, 0, 0, 914, 411, 2.625},
+                                      {"small Android phone", 640, 360, 0, 0, 640, 360, 2}, {"Android tablet", 1280, 800, 0, 24, 1280, 776, 2}}};
 
 // Every size of iPhone that runs iOS 17 or later, those of Display Zoom among them, turned on its side: how many points
 // across and down, and pixels to a point. What a phone keeps clear for its notch isn't published for each, least of all
@@ -503,21 +507,56 @@ double gap_between(ios::menu_place const &one, ios::menu_place const &other, boo
   return std::max({other.left - one.left - one.width, one.left - other.left - other.width, other.top - one.top - one.height, one.top - other.top - other.height});
 }
 
+// FAST by the weapons, or on foot by the pilot's actions: what a thumb that holds it or reaches for one of them needs. The large
+// button first, and the smaller ones.
+void check_fast(screen const &each, std::string const &on, ios::menu_place const &fast, std::span<std::pair<std::string_view, ios::menu_place> const> const round, bool const told) {
+  bool const roomy{each.width >= 600 && each.height >= 600};
+  auto const &[corner_name, corner]{round.front()};
+  double nearest{std::numeric_limits<double>::infinity()};
+  std::string gaps;
+  for(auto const &[name, place] : round) {
+    double const gap{gap_between(fast, place, true)};
+    nearest = std::min(nearest, gap);
+    gaps += std::format("{}{:.0f} from {}", gaps.empty() ? "" : ", ", gap, name);
+    // Each has 8 points of slack, so that neither's is the other's.
+    check(gap >= 15.99, std::format("FAST is {:.1f} points from {}{}", gap, name, on));
+  }
+  // But on an iPad whose gauges raise it alone, over the cannon.
+  check(nearest < (roomy && !told ? 32 : 16.01), std::format("FAST is {:.1f} points from the nearest button{}", nearest, on));
+  // Large: more than any other but the one in the corner, and than any button of the row along the top is high.
+  check(fast.width == fast.height && fast.width > round[1].second.width && fast.width < corner.width, std::format("FAST is {:.0f} points{}", fast.width, on));
+  check(fast.width >= (roomy ? 96 : each.down > 360 ? 60 : each.down > 320 ? 58 : 50), std::format("FAST is only {:.0f} points{}", fast.width, on));
+  // Within a thumb's reach: from where it rests, on the large button, and from the edge that the hand holds.
+  double const from_corner{gap_between(fast, corner, true) + (fast.width + corner.width) / 2};
+  double const from_edge{each.left + each.width - fast.left - fast.width / 2};
+  check(from_corner <= (roomy ? 220 : 165) && from_edge <= (roomy ? 260 : 205), std::format("FAST is {:.0f} points from {} and {:.0f} from the edge{}", from_corner, corner_name, from_edge, on));
+  // Right of the middle, so that the other hand has the throttle, the rudder or the stick to itself.
+  check(fast.left > each.left + each.width / 2, "FAST is the left thumb's too" + on);
+  if(told) std::cout << std::format("{}: FAST is {:.0f} points across, {}; its middle {:.0f} from {}'s and {:.0f} from the edge\n", on.substr(1), fast.width, gaps, from_corner, corner_name, from_edge);
+}
+
+// What is below a place in flight: the gauges, or else the screen's foot.
+double floor_below(screen const &each, ios::menu_place const &place, bool const panel) {
+  auto const gauges{gauges_on(each)};
+  bool const over{panel && place.left < gauges.left + gauges.width && gauges.left < place.left + place.width};
+  return over ? gauges.top : each.top + each.height;
+}
+
 void check_layouts() {
   /// On every screen, with the gauges and without, each control is on it, big enough for a thumb, and clear of the gauges
   /// and of the others
-  std::array<std::string_view, 7> constexpr row{"LEVEL", "FLAPS", "AUTO", "FAST", "MORE", "VIEW", "MENU"};
+  std::array<std::string_view, 6> constexpr row{"LEVEL", "FLAPS", "AUTO", "MORE", "VIEW", "MENU"};
   auto const all{every_screen()};
   for(auto const &each : all) {
     // Only an iPhone with Display Zoom is so low, and then the pop-out's buttons, and an iPhone SE's throttle, are smaller.
     bool const low{each.down <= 320};
-    double const least_cell{!low ? 44.0 : each.across < 600 ? 32.0 : 36.0};
+    double const least_cell{low ? 32.0 : each.down <= 360 ? 41.0 : 44.0};
     ios::menu_place const area{each.left, each.top, each.width, each.height};
     for(bool const panel : {true, false}) {
       std::string const on{std::format(" on the {}{}", each.name, panel ? "" : " without the gauges")};
       auto const gauges{gauges_on(each)};
       auto const places{ios::lay_out_flight(area, panel ? std::optional{gauges} : std::nullopt)};
-      std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"the guns", places.guns}, {"the missile", places.missile}, {"the cannon", places.cannon}, {"the bomb", places.bomb},
+      std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"the guns", places.guns}, {"the missile", places.missile}, {"the cannon", places.cannon}, {"the bomb", places.bomb}, {"FAST", places.fast},
                                                                       {"the throttle", places.throttle}, {"the rudder", places.rudder}};
       for(std::size_t index{0}; index < row.size(); ++index) shown.emplace_back(row[index], places.row[index]);
       for(std::size_t index{0}; index < shown.size(); ++index) {
@@ -527,7 +566,7 @@ void check_layouts() {
         check(place.width >= 44 && place.height >= 44, std::format("{} is too small for a thumb{}", name, on));
         if(panel) check(gap_between(place, gauges, false) >= 0, std::format("{} is over the gauges{}", name, on));
         for(std::size_t other{index + 1}; other < shown.size(); ++other) {
-          double const gap{gap_between(place, shown[other].second, index < 4 && other < 4)};
+          double const gap{gap_between(place, shown[other].second, index < 5 && other < 5)};
           check(gap >= 7.99, std::format("{} and {} are {:.1f} points apart{}", name, shown[other].first, gap, on));
         }
       }
@@ -542,12 +581,17 @@ void check_layouts() {
       double const foot{places.idle + slider::deepest + places.knob / 2};
       check(top >= places.throttle.top && foot <= places.throttle.top + places.throttle.height, "the throttle's knob leaves its track" + on);
       check(places.rudder.width >= 120, std::format("the rudder is {:.0f} points across{}", places.rudder.width, on));
-      for(std::size_t index{0}; index < 6; ++index) {
+      check_fast(each, on, places.fast, std::span{shown}.first(4), &each - all.data() < std::ssize(screens));
+      // The weapons are as low as the gauges below them let them be: FAST raises none.
+      double least{std::numeric_limits<double>::infinity()};
+      for(auto const &[name, place] : std::span{shown}.first(3)) least = std::min(least, floor_below(each, place, panel) - place.top - place.height);
+      check(std::abs(least - 8) < 1e-9, std::format("the weapons are {:.1f} points above what is below them{}", least, on));
+      for(std::size_t index{0}; index < 7; ++index) {
         check(gap_between(places.between, shown[index].second, false) >= 4, std::format("the pop-out's place is over {}{}", shown[index].first, on));
       }
       if(panel) check(gap_between(places.between, gauges, false) >= 0, "the pop-out's place is over the gauges" + on);
       // MORE's fourteen.
-      auto const more{ios::lay_out_grid(places.between, 14, places.cell, 8)};
+      auto const more{ios::lay_out_grid(places.between, 14, places.cell, 8, places.middle)};
       auto const whole{more.whole()};
       check(more.cell >= least_cell && more.across * more.down >= 14, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
       check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
@@ -573,8 +617,9 @@ void check_layouts() {
 
 void check_walk_layouts() {
   /// On foot too each control is on every screen, big enough for a thumb and clear of the others, and MORE's nine open among them
-  std::array<std::string_view, 5> constexpr row{"LEVEL", "FAST", "MORE", "VIEW", "MENU"};
-  for(auto const &each : every_screen()) {
+  std::array<std::string_view, 4> constexpr row{"LEVEL", "MORE", "VIEW", "MENU"};
+  auto const all{every_screen()};
+  for(auto const &each : all) {
     bool const low{each.down <= 320};
     double const least_cell{!low ? 44.0 : each.across < 600 ? 32.0 : 36.0};
     std::string const on{std::format(" on foot on the {}", each.name)};
@@ -583,7 +628,7 @@ void check_walk_layouts() {
       return place.left >= area.left && place.top >= area.top && place.left + place.width <= area.left + area.width && place.top + place.height <= area.top + area.height;
     }};
     auto const places{ios::lay_out_walk(area)};
-    std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"FIRE", places.fire}, {"JUMP", places.jump}, {"DROP", places.drop}, {"PLANT", places.plant}, {"BOOM", places.boom},
+    std::vector<std::pair<std::string_view, ios::menu_place>> shown{{"FIRE", places.fire}, {"JUMP", places.jump}, {"DROP", places.drop}, {"PLANT", places.plant}, {"BOOM", places.boom}, {"FAST", places.fast},
                                                                     {"the stick", places.stick}};
     std::size_t const round{shown.size()};
     for(std::size_t index{0}; index < row.size(); ++index) shown.emplace_back(row[index], places.row[index]);
@@ -599,12 +644,63 @@ void check_walk_layouts() {
       check(gap_between(places.between, place, false) >= 0, std::format("the pop-out's place touches {}{}", name, on));
       check(gap_between(places.hint, place, false) >= 0, std::format("the hint is over {}{}", name, on));
     }
+    check_fast(each, on, places.fast, std::span{shown}.first(5), &each - all.data() < std::ssize(screens));
+    // As large in flight, but for a little where the weapons are smaller too; and by FIRE as it is by the guns, wherever those two
+    // are as large and the gauges raise all of the weapons or none, and not FAST alone.
+    auto const flying{ios::lay_out_flight(area, gauges_on(each))};
+    check(std::abs(flying.fast.width - places.fast.width) <= 8, std::format("FAST is {:.0f} points in flight and {:.0f}{}", flying.fast.width, places.fast.width, on));
+    ios::menu_place const usual{places.fast.left + flying.guns.left - places.fire.left, 0, places.fast.width, places.fast.height};
+    bool const alone{floor_below(each, usual, true) < floor_below(each, flying.missile, true)};
+    if(flying.guns.width == places.fire.width && !alone) {
+      check(std::abs((flying.fast.left - flying.guns.left) - (places.fast.left - places.fire.left)) < 1e-9 && std::abs((flying.fast.top - flying.guns.top) - (places.fast.top - places.fire.top)) < 1e-9,
+            "FAST is elsewhere by FIRE than by the guns" + on);
+    }
+    check(gap_between(places.fast, places.stick_reach, false) >= 8, "FAST is within the stick's reach" + on);
     check(on_screen(places.hint) && on_screen(places.between), "the hint or the pop-out's place is off the screen" + on);
-    auto const more{ios::lay_out_grid(places.between, 9, places.cell, 8)};
+    auto const more{ios::lay_out_grid(places.between, 9, places.cell, 8, places.middle)};
     auto const whole{more.whole()};
     check(more.cell >= least_cell && more.across * more.down >= 9, std::format("the pop-out's buttons are {:.0f} points{}", more.cell, on));
     check(whole.left >= places.between.left && whole.top >= places.between.top && whole.left + whole.width <= places.between.left + places.between.width + 1e-9
             && whole.top + whole.height <= places.between.top + places.between.height + 1e-9, "the pop-out leaves its place" + on);
+  }
+}
+
+void check_windows() {
+  /// In a narrow window of a tablet, where the controls may be over one another, FAST is on the screen, clear of the weapons and
+  /// of the actions, and as large in flight as on foot. MORE's pop-out and the stick are clear of it too, but in the narrowest,
+  /// where a thumb still has the stick by its middle
+  auto clear_of{[](ios::menu_place const &place, double const cell, double const middle, std::size_t const count, ios::menu_place const &fast){
+    auto const grid{ios::lay_out_grid(place, count, cell, 8, middle)};
+    double const x{fast.left + fast.width / 2};
+    double const y{fast.top + fast.height / 2};
+    for(std::size_t index{0}; index < count; ++index) {
+      auto const at{grid.place(index)};
+      if(std::hypot(x - std::clamp(x, at.left, at.left + at.width), y - std::clamp(y, at.top, at.top + at.height)) < fast.width / 2 + 7.99) return false;
+    }
+    return true;
+  }};
+  for(double across{280}; across < 1000; across += 20) {
+    for(double down{360}; down <= 1100; down += 20) {
+      ios::menu_place const area{0, 24, across, down};
+      screen const window{"", across, down + 24, 0, 24, across, down, 2};
+      auto const walking{ios::lay_out_walk(area)};
+      double const from_stick{gap_between(walking.fast, walking.stick, true)};
+      check(from_stick > (across >= 370 ? 0 : 8 - walking.stick.width / 2), std::format("FAST is {:.0f} points from the stick's ring in a window of {}x{}", from_stick, across, down));
+      for(bool const panel : {true, false}) {
+        auto const flying{ios::lay_out_flight(area, panel ? std::optional{gauges_on(window)} : std::nullopt)};
+        std::string const on{std::format(" in a window of {}x{}{}", across, down, panel ? "" : " without the gauges")};
+        check(std::abs(flying.fast.width - walking.fast.width) <= 8, std::format("FAST is {:.0f} points in flight and {:.0f}{}", flying.fast.width, walking.fast.width, on));
+        for(auto const &fast : {flying.fast, walking.fast}) {
+          check(fast.left >= 0 && fast.top >= area.top && fast.left + fast.width <= across && fast.top + fast.height <= area.top + down, "FAST is off the screen" + on);
+        }
+        for(auto const &weapon : {flying.guns, flying.missile, flying.cannon, flying.bomb}) check(gap_between(flying.fast, weapon, true) >= 15.99, "FAST is near a weapon" + on);
+        for(auto const &act : {walking.fire, walking.jump, walking.drop, walking.plant, walking.boom}) check(gap_between(walking.fast, act, true) >= 15.99, "FAST is near an action" + on);
+        if(across >= 340) {
+          check(clear_of(flying.between, flying.cell, flying.middle, 14, flying.fast), "the pop-out is over FAST" + on);
+          check(clear_of(walking.between, walking.cell, walking.middle, 9, walking.fast), "the pop-out on foot is over FAST" + on);
+        }
+      }
+    }
   }
 }
 
@@ -771,6 +867,7 @@ int main() {
   check_fuzz();
   check_layouts();
   check_walk_layouts();
+  check_windows();
   check_session();
   check_stick();
   check_look();

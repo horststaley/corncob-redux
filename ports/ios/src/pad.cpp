@@ -189,8 +189,7 @@ pad::~pad() = default;
 // with the pages F2, F3 and F4 show, the mission, the score and help.
 std::vector<pad::item> pad::flight_row() {
   using enum pad_button;
-  return {{{recentre}, "LEVEL"}, {{control, control_id::flaps}, "FLAPS"}, {{control, control_id::autopilot}, "AUTO"}, {{control, control_id::fast_forward}, "FAST"},
-          {{more}, "MORE"}, {{view}, "VIEW"}, {{menu}, "MENU"}};
+  return {{{recentre}, "LEVEL"}, {{control, control_id::flaps}, "FLAPS"}, {{control, control_id::autopilot}, "AUTO"}, {{more}, "MORE"}, {{view}, "VIEW"}, {{menu}, "MENU"}};
 }
 
 std::vector<pad::item> pad::flight_more() {
@@ -204,7 +203,7 @@ std::vector<pad::item> pad::flight_more() {
 // And on foot.
 std::vector<pad::item> pad::walking_row() {
   using enum pad_button;
-  return {{{recentre}, "LEVEL"}, {{control, control_id::fast_forward}, "FAST"}, {{more}, "MORE"}, {{view}, "VIEW"}, {{menu}, "MENU"}};
+  return {{{recentre}, "LEVEL"}, {{more}, "MORE"}, {{view}, "VIEW"}, {{menu}, "MENU"}};
 }
 
 std::vector<pad::item> pad::walking_more() {
@@ -239,6 +238,7 @@ pad_buttons every_pad_button(bool const sends) {
   using enum pad_button;
   for(pad_tap const slid : {pad_tap{throttle}, pad_tap{control, control_id::brakes}, pad_tap{rudder}}) note(found.every, slid);
   for(auto const &each : pad_weapons) note(found.every, {control, each.id});
+  note(found.every, pad_fast);
   for(auto const &row : {pad::flight_row(), pad::walking_row()}) {
     for(auto const &one : row) note(found.every, one.id);
   }
@@ -402,23 +402,24 @@ void pad::add(item const &each, menu_place const &frame) {
   laid.push_back({.id{each.id}, .label{each.label}, .frame{frame}, .held{held}, .lit{lit}});
 }
 
-void pad::lay_out_more(std::vector<item> const &items, menu_place const &place, double const size, double const gap) {
+void pad::lay_out_more(std::vector<item> const &items, menu_place const &place, double const middle, double const size) {
   /// The pop-out's buttons in a place, on their tray
-  auto const grid{lay_out_grid(place, items.size(), size, gap)};
+  double constexpr gap{8.0};
+  auto const grid{lay_out_grid(place, items.size(), size, gap, middle)};
   popped = grown(grid.whole(), gap / 2);
   for(std::size_t index{0}; index < items.size(); ++index) add(items[index], grid.place(index));
 }
 
 void pad::lay_out_flying() {
-  /// The throttle and the rudder at the left thumb, the weapons at the right, and the rest along the top; while it is open,
-  /// the pop-out between them
+  /// The throttle and the rudder at the left thumb, the weapons and FAST at the right, and the rest along the top; while it is
+  /// open, the pop-out between them
   flight = lay_out_flight(area, scene.gauges);
   auto const &places{*flight};
   auto now{[&](item const &each){return applies(each, scene.available, scene.pages);}};
   auto one{[&](control_id const id){return now({{pad_button::control, id}, ""});}};
   auto items{flight_more()};
   std::erase_if(items, [&](item const &each){return !now(each);});
-  if(more && !items.empty()) lay_out_more(items, places.between, places.cell, 8.0);
+  if(more && !items.empty()) lay_out_more(items, places.between, places.middle, places.cell);
   auto const row{flight_row()};
   for(std::size_t index{0}; index < row.size(); ++index) {
     if(!now(row[index]) || (row[index].id.button == pad_button::more && items.empty())) continue;
@@ -428,6 +429,7 @@ void pad::lay_out_flying() {
   for(auto const &each : pad_weapons) {
     if(one(each.id)) add({{pad_button::control, each.id}, ""}, places.*each.place);
   }
+  if(one(pad_fast.control)) add({pad_fast, ""}, places.fast);
   if(one(control_id::throttle_up)) {
     throttle_at = places.throttle;
     throttle.measure(places.travel);
@@ -454,7 +456,7 @@ void pad::lay_out_walking() {
   auto one{[&](control_id const id){return now({{pad_button::control, id}, ""});}};
   auto items{walking_more()};
   std::erase_if(items, [&](item const &each){return !now(each);});
-  if(more && !items.empty()) lay_out_more(items, places.between, places.cell, 8.0);
+  if(more && !items.empty()) lay_out_more(items, places.between, places.middle, places.cell);
   auto const row{walking_row()};
   for(std::size_t index{0}; index < row.size(); ++index) {
     if(!now(row[index]) || (row[index].id.button == pad_button::more && items.empty())) continue;
@@ -466,6 +468,7 @@ void pad::lay_out_walking() {
   for(auto const &each : pad_actions) {
     if(all || one(each.id)) add({{pad_button::control, each.id}, ""}, places.*each.place);
   }
+  if(one(pad_fast.control)) add({pad_fast, ""}, places.fast);
   if(one(control_id::forward)) {
     stick_at = places.stick;
     stick.measure(places.stick.width * 0.29);
@@ -485,7 +488,7 @@ pad_key const *pad::key_at(double const x, double const y) const {
     // A setting's button has none, so that a tap meant for a menu's item beside it can't change the setting.
     double const slack{changes_setting(key.id.button) ? 0.0 : 8.0};
     if(!contains(grown(key.frame, slack), x, y)) continue;
-    // A weapon is round, and the corners of its frame, over its neighbours', aren't its.
+    // A weapon or FAST is round, and the corners of its frame, over its neighbours', aren't its.
     bool const round{key.label.empty()};
     double const across{std::max({key.frame.left - x, 0.0, x - (key.frame.left + key.frame.width)})};
     double const down{std::max({key.frame.top - y, 0.0, y - (key.frame.top + key.frame.height)})};

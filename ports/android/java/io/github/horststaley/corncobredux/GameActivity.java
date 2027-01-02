@@ -187,9 +187,8 @@ public final class GameActivity extends Activity
     super.onResume();
     hideBars();
     if (!runs) return;
-    for (Sensor each : new Sensor[] {gravitySensor(), sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE)}) {
-      if (each != null) sensors.registerListener(this, each, SENSOR_PERIOD, handler);
-    }
+    Sensor gravity = gravitySensor();
+    if (gravity != null) sensors.registerListener(this, gravity, SENSOR_PERIOD, handler);
     askForSound();
     Game.state("active");
   }
@@ -392,7 +391,6 @@ public final class GameActivity extends Activity
     switch (event.sensor.getType()) {
       case Sensor.TYPE_GRAVITY: sensor = Game.GRAVITY; break;
       case Sensor.TYPE_ACCELEROMETER: sensor = Game.ACCELERATION; break;
-      case Sensor.TYPE_GYROSCOPE: sensor = Game.ROTATION; break;
       default: return;
     }
     // Sensors are timed by a clock that runs on while the device sleeps, and all else here by one that doesn't.

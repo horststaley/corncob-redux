@@ -14,9 +14,11 @@ enum class weapon_drawing {
   drop,
   charge,
   blast,
+  // FAST's, in flight and on foot.
+  fast,
 };
 
-// A step of a weapon's or an action's drawing, each point in the button's sides from the drawing's middle, across and down.
+// A step of a button's drawing, each point in the button's sides from the drawing's middle, across and down.
 struct outline_step {
   enum class kind {
     move,

@@ -63,7 +63,7 @@ std::optional<int> key_of(pad_button button);
 
 struct pad_key {
   pad_tap id;
-  std::string label;                                                           // Empty for a round one's, as a weapon's, which is drawn.
+  std::string label;                                                           // Empty for a round one's, as a weapon's or FAST's, which is drawn.
   menu_place frame;
   bool held;                                                                   // Acts while held, rather than when tapped.
   bool lit;                                                                    // What it turns on is on, such as the flaps.
@@ -124,6 +124,9 @@ std::array<pad_weapon, 4> constexpr pad_weapons{{
   {game::control_id::bomb, "BOMB", &flight_layout::bomb},
 }};
 
+// FAST, as round and by the weapons or the actions.
+pad_tap constexpr pad_fast{pad_button::control, game::control_id::fast_forward};
+
 // The pilot's actions at the right thumb, round as those are and in the order they are drawn in.
 struct pad_action {
   game::control_id id;
@@ -165,7 +168,7 @@ public:
   std::function<void(std::string const &)> placed;
   // Told of what a finger is to feel, where the phone can make it felt.
   enum class feeling {
-    thud,                                                                      // A weapon taken, or the brakes going on or off.
+    thud,                                                                      // A round button taken, or the brakes going on or off.
     click,                                                                     // A ninth of the throttle that the engine took: it refuses some.
     soon,                                                                      // A slider taken, whose clicks may come next.
   };
@@ -242,7 +245,7 @@ private:
   void lay_out_menu();
   void lay_out_flying();
   void lay_out_walking();
-  void lay_out_more(std::vector<item> const &items, menu_place const &place, double size, double gap);
+  void lay_out_more(std::vector<item> const &items, menu_place const &place, double middle, double size);
   void add(item const &each, menu_place const &frame);
   pad_key const *key_at(double x, double y) const;
   bool on_slider(std::optional<menu_place> const &place, double x, double y, bool to_edge) const;

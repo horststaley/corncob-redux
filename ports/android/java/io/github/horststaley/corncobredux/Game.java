@@ -65,7 +65,6 @@ final class Game {
 
   static final int GRAVITY = 0;
   static final int ACCELERATION = 1;
-  static final int ROTATION = 2;
   /** A sensor's measure, at a time of System.nanoTime's clock. */
   static native void sensed(int sensor, float x, float y, float z, long nanoseconds);
   static native void sensors(boolean any);

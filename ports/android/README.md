@@ -60,8 +60,6 @@ and what a game controller's buttons do are the iPhone's: see
 - The buttons stay clear of camera holes, round corners and the edges that
   Android's own gestures need, but for the top edge of a low screen, where there
   is no height to spare.
-- On foot, a device without a gyroscope goes by its lean alone: held nearly
-  upright, turn its screen like a wheel, and nearly flat, push a side away.
 - Leaving the game, a call, or pulling down the notifications pauses the flight
   and lets go of everything held. The sound stops while you are away or another
   app has it, and comes back after a call. Where another app has taken it for
@@ -125,7 +123,7 @@ ANDROID_HOME=~/Android/Sdk ports/android/emulator-test.py build-android/Corncob.
 | `hole` | A camera's hole that Android puts into the screen in flight. |
 | `landing` | The game's own scripted landing at White Sands: down on the runway once, and the aircraft whole at the end. |
 | `mall` | The start of the game's own scripted flight at the snowed-in shopping center, drawn by the graphics chip with every look: its picture is there, and it moves. |
-| `walking` | The pilot on foot by a made-up hand: turned and looking about by the tilt, not by turning round with the phone, turned by keys, strafed by the stick, and back aboard. |
+| `walking` | The pilot on foot by a made-up hand: still however the phone is tilted, turned by keys, strafed by the stick, and back aboard. |
 | `folding` | A phone that folds, in flight: twice folded and opened again, the first time with a finger on the guns, which are let go of. |
 | `pictures` | Five fixed scenes with every look on, the runway, the buildings and a banked horizon among them, drawn by the emulator's GPU and held to the desktop's, square by square. |
 

@@ -273,7 +273,7 @@ std::vector<std::string> const parked{"--theatre=white_sands", "--skip-intro", "
 
 // How the device is held: the screen turned clockwise by roll and tilted back from upright by back, in degrees.
 ios::motion_sample held_at(double const roll, double const back, double const when) {
-  return {ios::held_at(roll, back), when, {}};
+  return {ios::held_at(roll, back), when};
 }
 
 void check_placement() {
@@ -649,7 +649,7 @@ void check_absence(std::filesystem::path const &within) {
   check(run.session_text().contains("cause=long_pause"), "a long one doesn't");
   run.tap({pad_button::recentre});
   hold(60, 5);
-  check(run.session_text().contains("cause=level"), "and LEVEL takes it when tapped");
+  check(!run.session_text().contains("cause=level"), "LEVEL on foot takes the tilt's centre, which does nothing there");
 }
 
 void check_tilt(std::filesystem::path const &within) {
@@ -663,7 +663,7 @@ void check_tilt(std::filesystem::path const &within) {
   }), "free flight starts on foot");
   run.steps(30);
   for(auto const &bad : {tilt_vec3{0, 0, 0}, tilt_vec3{nothing, 0, 0}, tilt_vec3{0, std::numeric_limits<double>::infinity(), 0}}) {
-    run.phone.held = ios::motion_sample{bad, run.phone.now, {}};
+    run.phone.held = ios::motion_sample{bad, run.phone.now};
     run.step();
   }
   run.phone.held = held_at(0, 40, nothing);
@@ -686,8 +686,8 @@ std::string last_field(std::string const &text, std::string const &kind, std::st
 }
 
 void check_on_foot(std::filesystem::path const &within) {
-  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard's arrows still turn, with and
-  /// without the tilt; the charge is planted, set off once from a way off, and not shown when there is none
+  /// On foot the thumb stick walks, a finger on the picture turns, FIRE's aims, and a hardware keyboard's arrows still turn, however
+  /// the device is held, with the tilt on or off; the charge is planted, set off once from a way off, and not shown when there is none
   for(bool const tilting : {false, true}) {
     running run{within, tilting ? "on-foot-tilting" : "on-foot", parked};
     std::string const with{tilting ? ", tilt on" : ", tilt off"};
@@ -695,10 +695,12 @@ void check_on_foot(std::filesystem::path const &within) {
       run.phone.settings["tiltSensitivityChosen"] = 0;
       run.launch();
     }
-    double back{40};
+    // Held level until the pilot is out, and then in any way, a little otherwise in every frame.
+    bool out{false};
     auto steps{[&](int const count){
       for(int each{0}; each < count; ++each) {
-        run.phone.held = held_at(0, back, run.phone.now);
+        double const swung{out ? run.phone.now * 2 : 0};
+        run.phone.held = held_at(80 * std::sin(swung), 40 + 50 * std::sin(swung / 3), run.phone.now);
         run.step();
       }
     }};
@@ -717,14 +719,19 @@ void check_on_foot(std::filesystem::path const &within) {
     run.tap({pad_button::control, control_id::eject});
     steps(3);
     check(run.walking() && run.pad.stick_shown(), "stepping out doesn't bring the stick" + with);
-    check(run.pad.hinted() == (tilting ? "Drag to look. Or tilt to turn." : "Drag to look."), "the hint says what turns: " + std::string{run.pad.hinted()} + with);
+    out = true;
+    check(run.pad.hinted() == "Drag to look.", "the hint says what turns: " + std::string{run.pad.hinted()} + with);
     // Past the radio's welcome.
     for(int wait{0}; wait != 60; ++wait) {
       steps(10);
       if(!run.walking()) run.app->press(keys::enter);
     }
     check(run.walking() && run.phone.settings["walkingHints"] == 1 && !run.pad.hinted().empty(), "a radio message is another walk, or ends the hint" + with);
+    // The tilt, as it swings from side to side and back and forth, turns nobody and looks nowhere.
     double const facing{heading()};
+    check(heading() == facing && !run.session_text().contains(" walk source="), "the tilt turns the pilot, or is said to" + with);
+    auto const so_far{run.session_text()};
+    check(!so_far.substr(so_far.rfind(" to=walking")).contains(" stick "), "seconds on foot are told of as flown with a stick, or none" + with);
     // Across a quarter of the screen: 67.5 degrees.
     run.pad.touch(1, 400, 180, run.phone.now, run.phone.now);
     run.pad.move(1, 406, 180, run.phone.now, run.phone.now);
@@ -736,7 +743,7 @@ void check_on_foot(std::filesystem::path const &within) {
     double const turned{std::remainder(heading() - facing, 360.0)};
     check(std::abs(turned - 67.5) < 0.6, std::format("a drag to the right turned the compass {:+.1f}{}", turned, with));
     auto const text{run.session_text()};
-    check(last_field(text, "walk", "source") == (tilting ? "tilt" : "none"), "the walk is told by its tilt: " + last_field(text, "walk", "source") + with);
+    check(last_field(text, "walk", "source") == "none", "a second that only a finger turned in has a source: " + last_field(text, "walk", "source") + with);
     check(text.contains("drag_turn=67.") && text.contains(" by=drag") && text.contains("slide control=drag left=0 right=68 up=0 down=0"), "the drag is recorded" + with);
     check(text.contains("hint walks=1 shown=1") && text.contains("hint walks=5 shown=0"), "so is the hint" + with);
     // Looking up and down alone turns nobody.
@@ -756,23 +763,17 @@ void check_on_foot(std::filesystem::path const &within) {
     steps(1);
     check(std::abs(run.phone.frame.dragged - 87.89) < 0.1, std::format("after LEVEL a finger looks {:.2f} down{}", run.phone.frame.dragged, with));
     static_cast<void>(run.pad.lift(1, 400, 380, run.phone.now, run.phone.now));
-    // Between two samples of the tilt too, or in a frame that has none, with what a finger drags as it is pressed kept, 6.4 up; and with
-    // the tilt, a view that only a key raised. Pressed again as the next sample comes, it levels that as well.
+    // Between two samples of the tilt too, or in a frame that has none, with what a finger drags as it is pressed kept, 6.4 up.
+    // Pressed again as the next sample comes, it levels that as well.
     for(bool const measured : {true, false}) {
       for(bool const again : {false, true}) {
         run.tap({pad_button::recentre});
         steps(3);
-        if(tilting) {
-          run.app->key(keys::up, key_action::press, 0, 0, false);
-          steps(20);
-          run.app->key(keys::up, key_action::release, 0, 0, false);
-        } else {
-          run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
-          run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
-          run.pad.move(1, 400, 30, run.phone.now, run.phone.now);
-          steps(1);
-          static_cast<void>(run.pad.lift(1, 400, 30, run.phone.now, run.phone.now));
-        }
+        run.pad.touch(1, 400, 80, run.phone.now, run.phone.now);
+        run.pad.move(1, 400, 74, run.phone.now, run.phone.now);
+        run.pad.move(1, 400, 30, run.phone.now, run.phone.now);
+        steps(1);
+        static_cast<void>(run.pad.lift(1, 400, 30, run.phone.now, run.phone.now));
         auto const level{run.find({pad_button::recentre})->frame};
         auto press{[&]{run.down(9, {pad_button::recentre});}};
         auto lift{[&]{static_cast<void>(run.pad.lift(9, level.left + level.width / 2, level.top + level.height / 2, run.phone.now, run.phone.now));}};
@@ -836,7 +837,7 @@ void check_on_foot(std::filesystem::path const &within) {
 }
 
 void check_level(std::filesystem::path const &within) {
-  /// LEVEL levels any view with the tilt; with tilt off or a controller connected only one that a finger dragged, on this walk
+  /// LEVEL levels a view that a finger dragged on this walk, and leaves any other, with the tilt on, off, or a controller connected
   enum class holds {tilt, off, controller};
   for(auto const by : {holds::tilt, holds::off, holds::controller}) {
     std::string const with{by == holds::tilt ? ", tilt on" : by == holds::off ? ", tilt off" : ", a controller connected"};
@@ -889,16 +890,14 @@ void check_level(std::filesystem::path const &within) {
     look_up();
     level();
     double const by_key{height()};
-    check(by == holds::tilt ? std::abs(by_key) < 0.1 : std::abs(by_key - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30 at {:.2f}{}", by_key, with));
+    check(std::abs(by_key - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30 at {:.2f}{}", by_key, with));
     // Nor is one that keys have at its limit the finger's for a drag that can take it no further.
     level();
-    if(by != holds::tilt) {
-      for(int each{0}; each != 5; ++each) look_up();
-      check(drag(-60) == 0, "a finger looks past the limit" + with);
-      level();
-      double const highest{drag(220) + drag(220)};
-      check(highest > 130, std::format("LEVEL left a view that keys had at its limit, and a finger pushed at, {:.2f} above the lowest{}", highest, with));
-    }
+    for(int each{0}; each != 5; ++each) look_up();
+    check(drag(-60) == 0, "a finger looks past the limit" + with);
+    level();
+    double const highest{drag(220) + drag(220)};
+    check(highest > 130, std::format("LEVEL left a view that keys had at its limit, and a finger pushed at, {:.2f} above the lowest{}", highest, with));
     drag(-60);
     level();
     double const by_finger{height()};
@@ -927,6 +926,149 @@ void check_level(std::filesystem::path const &within) {
     level();
     double const next{height()};
     check(std::abs(next - 30) < 1.5, std::format("LEVEL left a view that a key raised by 30, on the walk after one with a finger, at {:.2f}", next));
+  }
+}
+
+// How high the view is on foot, by how far down there is from it, which leaves it all the way down.
+double view_height(running &run) {
+  double looked{0};
+  for(int each{0}; each != 2; ++each) {
+    run.pad.touch(1, 400, 120, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 126, run.phone.now, run.phone.now);
+    run.pad.move(1, 400, 346, run.phone.now, run.phone.now);
+    run.step();
+    static_cast<void>(run.pad.lift(1, 400, 346, run.phone.now, run.phone.now));
+    looked += run.phone.frame.dragged;
+  }
+  return looked - 87.89;
+}
+
+void check_held_anyhow(std::filesystem::path const &within) {
+  /// Lying down on foot, flying on by REMOTE and back on foot: the stick stays in the middle from the first frame, and the view
+  /// where it was; aboard again LEVEL is the tilt's. Out of an aircraft that the tilt flies nose up, the view is soon level
+  running run{within, "held-anyhow", parked};
+  double roll{0};
+  double back{40};
+  auto steps{[&](int const count){
+    for(int each{0}; each < count; ++each) {
+      run.phone.held = held_at(roll, back, run.phone.now);
+      run.step();
+      if(!run.flying()) run.app->press(keys::enter);
+    }
+  }};
+  auto step_out{[&]{
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::eject});
+  }};
+  auto remote{[&]{
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::remote});
+  }};
+  steps(300);
+  step_out();
+  steps(300);
+  check(run.walking() && run.phone.settings["walkingHints"] == 1, "EJECT steps out, which is a walk");
+  for(auto const &[over, leant] : {std::pair{75.0, 20.0}, {-30.0, 5.0}, {0.0, -50.0}}) {
+    roll = over;
+    back = leant;
+    steps(60);
+    double const walks{run.phone.settings["walkingHints"]};
+    remote();
+    steps(200);
+    auto const how{std::format(", held {} to the side and {} back", roll, back)};
+    check(run.flying() && !run.walking(), "REMOTE doesn't fly the aircraft left" + how);
+    auto const text{run.session_text()};
+    auto const since{text.substr(text.rfind("cause=boarded"))};
+    check(since.contains(" stick source=tilt x=0 y=0 ") && !std::regex_search(since, std::regex{" stick source=tilt x=(-?[1-9]|0 y=-?[1-9])"}), "REMOTE jolts the stick" + how);
+    remote();
+    steps(200);
+    check(run.walking() && run.phone.settings["walkingHints"] == walks, "REMOTE doesn't end, or is another walk" + how);
+    check(std::abs(view_height(run)) < 0.1, std::format("REMOTE moved the view{}", how));
+    run.tap({pad_button::recentre});
+    steps(3);
+  }
+  check(run.count("cause=boarded") == 3 && !run.session_text().contains("cause=level"), "the tilt isn't centred once for each time REMOTE begins");
+  remote();
+  steps(3);
+  run.tap({pad_button::recentre});
+  steps(3);
+  check(run.session_text().contains("cause=level"), "flying by REMOTE, LEVEL doesn't centre the tilt");
+  // Up into the air, the nose held up.
+  run.given = {"--theatre=white_sands", "--skip-intro", "--simulate-tilt=0,15", "--renderer=cpu", "--no-sound", "--no-music", "--resolution=320x200", "--save-dir=" + (run.folder / "saves").string()};
+  run.launch();
+  steps(150);
+  auto const nose{last_field(run.session_text(), "flight", "pitch")};
+  check(!nose.empty() && std::stod(nose) < -10, "the tilt doesn't hold the nose up: " + nose);
+  step_out();
+  steps(60 * 6);                                                               // No longer tumbling, and not down yet.
+  check(run.walking(), "the pilot isn't out of the aircraft");
+  double const left_at{view_height(run)};
+  check(std::abs(left_at) < 0.1, std::format("out of an aircraft flown nose up, the view is {:.2f} up", left_at));
+}
+
+void check_boarded_by_remote(std::filesystem::path const &within) {
+  /// An aircraft flown by REMOTE to the pilot, who climbs in as it passes: the tilt flies on from the centre that REMOTE took, and
+  /// the stick stays where the hand has it
+  running run{within, "boarded-by-remote", parked};
+  auto steps{[&](double const back, int const count){
+    for(int each{0}; each < count; ++each) {
+      run.phone.held = held_at(0, back, run.phone.now);
+      run.step();
+    }
+  }};
+  steps(40, 60);
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::eject});
+  steps(40, 60);
+  check(run.walking(), "EJECT doesn't step out");
+  run.app->key(keys::letter('W'), key_action::press, 0, 0, false);
+  steps(40, 60 * 20);
+  run.app->key(keys::letter('W'), key_action::release, 0, 0, false);
+  run.pad.show_more(true, run.phone.now);
+  run.tap({pad_button::control, control_id::remote});
+  steps(60, 30);
+  // Along the runway, on which the pilot stands now.
+  run.app->key(keys::equal, key_action::press, 0, 0, false);
+  std::string_view constexpr climbed_in{"name=player from=walking to=flying"};
+  for(int second{0}; second != 20 && !run.session_text().contains(climbed_in); ++second) steps(50, 60);
+  steps(50, 60);
+  auto const text{run.session_text()};
+  auto const at{text.find(climbed_in)};
+  check(at != std::string::npos, "the aircraft doesn't pick the pilot up");
+  if(at == std::string::npos) return;
+  auto const before{last_field(text.substr(0, at), "stick", "y")};
+  check(run.count("cause=boarded") == 1, "the tilt isn't centred just once, as REMOTE begins");
+  check(before != "0" && last_field(text, "stick", "y") == before, std::format("the stick goes from {} to {} as the pilot climbs in", before, last_field(text, "stick", "y")));
+}
+
+void check_missed_reading(std::filesystem::path const &within) {
+  /// Out of an aircraft that the tilt flew nose up, in a frame that has no reading of it: the view is soon level all the same;
+  /// but not with tilt off
+  for(bool const on : {true, false}) {
+    auto arguments{parked};
+    arguments.emplace_back("--throttle-up=30");
+    running run{within, on ? "missed-reading" : "missed-reading-tilt-off", arguments};
+    auto steps{[&](double const back, int const count){
+      for(int each{0}; each < count; ++each) {
+        run.phone.held = held_at(0, back, run.phone.now);
+        run.step();
+      }
+    }};
+    steps(40, 60);
+    run.pad.show_more(true, run.phone.now);
+    run.tap({pad_button::control, control_id::flaps});
+    steps(40, 60 * 29);
+    steps(25, 60 * 6);
+    auto const nose{last_field(run.session_text(), "flight", "pitch")};
+    check(!nose.empty() && std::stod(nose) < -10, "the tilt doesn't take off, nose up: " + nose);
+    if(!on) run.phone.settings["tiltSensitivityChosen"] = 0;
+    run.pad.show_more(true, run.phone.now);
+    run.phone.held.reset();
+    run.tap({pad_button::control, control_id::eject});
+    check(run.walking(), "EJECT doesn't step out");
+    run.steps(60 * 6);
+    double const left_at{view_height(run)};
+    check((std::abs(left_at) < 0.1) == on, std::format("out of an aircraft in a frame without a reading, tilt {}, the view is {:.2f} up", on ? "on" : "off", left_at));
   }
 }
 
@@ -1018,8 +1160,8 @@ void check_stepping_out(std::filesystem::path const &within) {
 }
 
 void check_hint_words(std::filesystem::path const &within) {
-  /// The hint says what turns: the tilt too only while it does. Turning by it teaches the hint, looking up by it doesn't. A still
-  /// of the controls shows it all the same
+  /// The hint says what turns, the same with the tilt, without it and with a controller. Tilting teaches nothing. A still of the
+  /// controls shows it all the same
   running run{within, "hint", parked};
   auto hold{[&](double const roll, double const back, double const seconds){
     for(int frame{0}; frame != std::lround(seconds * 60); ++frame) {
@@ -1036,15 +1178,14 @@ void check_hint_words(std::filesystem::path const &within) {
     check(run.walking(), "EJECT steps out for the hint");
   }};
   step_out();
-  check(run.pad.hinted() == "Drag to look. Or tilt to turn.", "with the tilt the hint is: " + std::string{run.pad.hinted()});
+  check(run.pad.hinted() == "Drag to look.", "with the tilt the hint is: " + std::string{run.pad.hinted()});
   run.phone.sticks.emplace();
   hold(0, 40, 0.1);
   check(run.pad.hinted() == "Drag to look.", "with a controller the hint is: " + std::string{run.pad.hinted()});
   run.phone.sticks.reset();
   hold(0, 20, 1);
-  check(run.pad.hinted() == "Drag to look. Or tilt to turn." && run.phone.settings["walkingHints"] == 1 && run.phone.frame.tilted == 0, "looking up by the tilt ends the hint");
-  hold(15, 40, 1.5);
-  check(run.pad.hinted().empty() && run.phone.settings["walkingHints"] == 5, "turning by the tilt doesn't end the hint");
+  hold(40, 40, 1.5);
+  check(run.pad.hinted() == "Drag to look." && run.phone.settings["walkingHints"] == 1, "tilting ends the hint");
   run.phone.settings["walkingHints"] = 0;
   run.phone.settings["tiltSensitivityChosen"] = 0;
   run.launch();
@@ -1058,7 +1199,7 @@ void check_hint_words(std::filesystem::path const &within) {
 }
 
 void check_dropped_frames(std::filesystem::path const &within) {
-  /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint, and the hold settles
+  /// Frames that the GPU drops hold up nothing on foot: the walk that begins in one has its hint
   using ios::port_renderer;
   port_renderer::there = true;
   std::vector<std::string> arguments{parked};
@@ -1096,7 +1237,6 @@ void check_dropped_frames(std::filesystem::path const &within) {
   step();
   check(port_renderer::drops == 0 && run.phone.settings["walkingHints"] == 5 && run.pad.hinted().empty(), "a drag in a dropped frame doesn't end the hint");
   run.pad.cancel(1, run.phone.now, run.phone.now);
-  check(run.session_text().contains("event=middle"), "with a frame a second dropped the hold never settles");
   run.launch();
   for(int frame{0}; frame != 300; ++frame) step();
   run.pad.show_more(true, run.phone.now);
@@ -1635,8 +1775,8 @@ std::array<mounting, 4> constexpr mountings{{
 }};
 
 void check_walk(std::filesystem::path const &within, mounting const &screen) {
-  /// The whole way from the device's measure to the pilot's turn: the made-up walking hand steps out of its aircraft, turns
-  /// left and right, looks up and down and strafes by the pad's stick
+  /// The made-up walking hand steps out of its aircraft, stands still however the device is held, turns left and right by keys,
+  /// strafes by the pad's stick and climbs in again, lying down, which centres the tilt on that
   running run{within, "walk-" + std::string{screen.name}, {"--theatre=white_sands", "--skip-intro", "--simulate-tilt=walk"}};
   run.phone.part.tilt.orientation = screen.orientation;
   run.phone.part.tilt.quarters = screen.quarters;
@@ -1652,7 +1792,8 @@ void check_walk(std::filesystem::path const &within, mounting const &screen) {
     if(line.contains(": as meant")) ++meant;
     else std::cerr << line << '\n';
   }
-  check(meant == 18, std::format("all 18 stretches of the walk go as meant, and not {}", meant));
+  check(meant == 11, std::format("all 11 stretches of the walk go as meant, and not {}", meant));
+  check(run.flying() && !run.walking() && last_field(run.session_text(), "tilt", "cause") == "boarded", "the walking hand doesn't climb in again");
 }
 
 // A run of the simulator's script that a finger takes through the pages: its steps, PAGE:TARGET, and its app's options.
@@ -1883,6 +2024,9 @@ int main(int const argc, char *const argv[]) {
     check_tilt(within);
     check_on_foot(within);
     check_level(within);
+    check_held_anyhow(within);
+    check_missed_reading(within);
+    check_boarded_by_remote(within);
     check_stepping_out(within);
     check_hint_words(within);
     check_dropped_frames(within);

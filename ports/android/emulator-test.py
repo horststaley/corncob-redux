@@ -91,7 +91,7 @@ def outdoors(picture):
 
 
 # How many stretches of the made-up hand's walk are measured: all of made_up_tilt.h's but the last, which climbs in.
-STRETCHES = 18
+STRETCHES = 11
 # The narrow screen on the outside of a phone that folds, for the folding part, in pixels as it is mounted.
 OUTSIDE = "884x2208"
 
@@ -171,6 +171,7 @@ class Emulator:
         device = self.home / "phone.avd"
         device.mkdir(parents=True)
         (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-{android}\n")
+        # The gyroscope is for Android's own gravity sensor, which the app reads the tilt from.
         (device / "config.ini").write_text("\n".join([
             "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
             "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=no",
@@ -1010,7 +1011,7 @@ def mall(phone, out):
 
 
 def walking(phone, out):
-    """The pilot on foot, by a made-up hand: turned and looking about by the tilt, turned by keys, strafed by the stick, and back aboard."""
+    """The pilot on foot, by a made-up hand: still however it tilts the phone, turned by keys, strafed by the stick, and back aboard."""
     run = Run(phone, out, "walking", "--theatre=white_sands", "--skip-intro", "--simulate-tilt=walk", "--telemetry=on", "--no-music", "--seconds=600")
     try:
         # The app itself measures each stretch of the walk, and says how it went.
@@ -1021,11 +1022,7 @@ def walking(phone, out):
         wrong = [each for each in said if not each.endswith(": as meant")]
         run.check(not wrong, f"the pilot did as was meant: {'; '.join(wrong)}")
         run.check(len(said) == STRETCHES, f"{STRETCHES} stretches of the walk were measured, not {len(said)}")
-        # A line tells of the swing since the one before, which is less where the app draws but a few frames a second.
-        run.recorded(r"walk source=made_up .* swing=(?:[5-9]|[12][0-9])\.[0-9] lean_turn=0\.0 swing_turn=0\.0 by=none$", "that turning round with the phone turned nobody")
-        run.recorded(r"walk source=made_up .* lean_turn=0\.0 swing_turn=[1-9][0-9.]* by=tilt$", "that a side pushed away, held nearly upright, turned the pilot")
-        run.recorded(r"walk source=made_up .* by=key$", "that a key turned the pilot")
-        run.recorded(r"tilt event=centre cause=stepped_out ", "that the tilt was centred on stepping out")
+        run.recorded(r"walk source=none by=key$", "that a key turned the pilot")
         run.pace()
         return run.checks
     finally:
