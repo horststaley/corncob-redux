@@ -479,7 +479,10 @@ then runs [check-workspace.sh](loop/check-workspace.sh) in it with no network:
 the Release build, every test, a flight, a picture and the three ROMs. It runs
 when what the image is made from changes, and every Monday, so that a download
 that has gone is noticed. A quicker job checks, whenever `CMakeLists.txt`
-changes, that the image still has the sources it names.
+changes, that the image still has the sources it names. Another checks,
+whenever `loop/Containerfile` changes, that V3 Studio can show it whole on its
+owner's card: only tabs and printable ASCII, no backtick, `**` or `__`, and
+16,000 characters at most.
 
 ## Credits and licence
 

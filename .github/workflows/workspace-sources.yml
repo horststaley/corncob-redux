@@ -1,12 +1,15 @@
 name: Workspace sources
 
 # Whether the workspace image still holds the sources CMakeLists.txt downloads, asked whenever that file changes, which
-# is too often to build the image for: see workspace-image.yml.
+# is too often to build the image for: see workspace-image.yml. And whether V3 Studio can show the image's file whole on
+# its owner's card, asked whenever the file changes.
 on:
   push:
     branches: [master]
     paths: &source_paths
       - 'CMakeLists.txt'
+      - 'loop/Containerfile'
+      - 'loop/check-card.sh'
       - 'loop/check-sources.sh'
       - 'loop/fetch-sources.sh'
       - '.github/workflows/workspace-sources.yml'
@@ -26,3 +29,13 @@ jobs:
         with:
           persist-credentials: false
       - run: loop/check-sources.sh
+
+  card:
+    name: workspace image / file as a card can show it
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: loop/check-card.sh
