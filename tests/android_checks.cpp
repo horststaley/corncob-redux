@@ -370,7 +370,7 @@ void check_walking_drawing() {
   check(!canvas.says("DROP") && !canvas.says("BOOM") && canvas.says("JUMP"), "and have gone");
 
   // The hint is over the rest while it shows.
-  std::string const hint{"Drag to look. Or tilt to turn."};
+  std::string const hint{"Drag to look."};
   check(!canvas.says(hint), "no hint shows unless there is one");
   pad.tell(hint);
   check(drawing.changed(pad) && !drawing.changed(pad), "the hint is drawn once");

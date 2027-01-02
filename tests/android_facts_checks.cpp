@@ -102,7 +102,7 @@ void check_readings() {
   motion.gravity(0, 1e-300, 0, 4);
   check(motion.sample().has_value(), "however weak");
 
-  // 3
+  // Once forgotten, a reading is none.
   motion.forget();
   check(!motion.sample(), "forgotten");
   motion.gravity(1, 2, 3, 4);

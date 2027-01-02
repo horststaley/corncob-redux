@@ -171,6 +171,7 @@ class Emulator:
         device = self.home / "phone.avd"
         device.mkdir(parents=True)
         (self.home / "phone.ini").write_text(f"avd.ini.encoding=UTF-8\npath={device}\ntarget=android-{android}\n")
+        # The gyroscope is for Android's own gravity sensor, which the app reads the tilt from.
         (device / "config.ini").write_text("\n".join([
             "AvdId=phone", "PlayStore.enabled=false", "abi.type=x86_64", "avd.ini.encoding=UTF-8", "disk.dataPartition.size=2G", "hw.accelerometer=yes",
             "hw.audioInput=no", "hw.audioOutput=yes", "hw.cpu.arch=x86_64", "hw.cpu.ncore=4", "hw.gpu.enabled=yes", "hw.gyroscope=yes", "hw.keyboard=no",

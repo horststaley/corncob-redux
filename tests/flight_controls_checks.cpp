@@ -667,7 +667,8 @@ void check_walk_layouts() {
 
 void check_windows() {
   /// In a narrow window of a tablet, where the controls may be over one another, FAST is on the screen, clear of the weapons and
-  /// of the actions, and as large in flight as on foot; and MORE's pop-out is clear of it too, but in the narrowest
+  /// of the actions, and as large in flight as on foot. MORE's pop-out and the stick are clear of it too, but in the narrowest,
+  /// where a thumb still has the stick by its middle
   auto clear_of{[](ios::menu_place const &place, double const cell, double const middle, std::size_t const count, ios::menu_place const &fast){
     auto const grid{ios::lay_out_grid(place, count, cell, 8, middle)};
     double const x{fast.left + fast.width / 2};
@@ -683,6 +684,8 @@ void check_windows() {
       ios::menu_place const area{0, 24, across, down};
       screen const window{"", across, down + 24, 0, 24, across, down, 2};
       auto const walking{ios::lay_out_walk(area)};
+      double const from_stick{gap_between(walking.fast, walking.stick, true)};
+      check(from_stick > (across >= 370 ? 0 : 8 - walking.stick.width / 2), std::format("FAST is {:.0f} points from the stick's ring in a window of {}x{}", from_stick, across, down));
       for(bool const panel : {true, false}) {
         auto const flying{ios::lay_out_flight(area, panel ? std::optional{gauges_on(window)} : std::nullopt)};
         std::string const on{std::format(" in a window of {}x{}{}", across, down, panel ? "" : " without the gauges")};
