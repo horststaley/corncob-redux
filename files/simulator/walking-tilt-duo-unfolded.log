@@ -1,0 +1,105 @@
+com.corncobredux.game: 50797
+screen: 951x669 points at 3x, safe area insets top 0 left 0 bottom 34 right 0, landscape left, size classes regular wide and regular high, the screen 951x669, 2007x2853 pixels as mounted, may be turned from the body, the device iPhone
+objc[50797]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffd3a93310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B91016s-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffd39cb398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+flight controls: of 951x669 points, throttle 8.0 60.0 76.0 344.1, idle at 335.1, full 250.1 above, rudder 100.0 344.1 240.0 60.0, guns 811.0 272.1 132.0 132.0
+presented: the first frame
+tilt at 1 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 2 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+on foot at 3 s, 0.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 4 s, 0.6 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 5 s, 1.3 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 6 s, 2.0 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 7 s, 2.7 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 8 s, 3.4 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 9 s, 3.9 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 10 s, 4.5 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, level: turned +0.0 degrees in 3.8 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 11 s, 5.3 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 12 s, 6.1 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 13 s, 6.9 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 15 s, 7.7 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 16 s, 8.5 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tilted to the left: turned +0.0 degrees in 2.8 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 17 s, 9.2 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 18 s, 10.0 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 19 s, 10.8 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 20 s, 11.6 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 21 s, 12.5 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tilted to the right: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 22 s, 13.4 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 23 s, 14.1 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 24 s, 14.9 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 25 s, 15.6 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 26 s, 16.5 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tipped back: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 27 s, 17.3 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 28 s, 18.1 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 30 s, 19.1 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 31 s, 19.9 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 32 s, 20.8 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tipped forward: turned +0.0 degrees in 2.8 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 33 s, 21.7 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 34 s, 22.6 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 35 s, 23.3 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 36 s, 24.0 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 37 s, 24.9 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, lying on the side: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 38 s, 25.8 s walking (right by key): heading 108.4, turned   +64.4 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 39 s, 26.8 s walking (right by key): heading 201.3, turned  +157.3 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 40 s, 27.8 s walking (right by key): heading 289.9, turned  +246.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, right by key: turned +173.7 degrees in 1.9 s, +89.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 41 s, 28.8 s walking (left by key): heading 242.1, turned  +198.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 42 s, 29.8 s walking (left by key): heading 150.7, turned  +106.8 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 43 s, 30.8 s walking (left by key): heading  56.3, turned   +12.3 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, left by key: turned -169.3 degrees in 1.9 s, -89.9 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 44 s, 31.8 s walking (strafe left): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 45 s, 32.9 s walking (strafe left): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 46 s, 33.9 s walking (strafe left): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 47 s, 34.9 s walking (strafe left): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 48 s, 35.9 s walking (strafe left): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, strafe left: turned +0.0 degrees in 3.9 s, +0.0 a second, moved -112.9 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 49 s, 36.9 s walking (strafe right): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 50 s, 37.9 s walking (strafe right): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, strafe right: turned +0.0 degrees in 1.0 s, +0.0 a second, moved +27.9 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 51 s, 38.9 s walking (level after strafing): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 52 s, 39.9 s walking (level after strafing): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 53 s, 40.9 s walking (level after strafing): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 54 s, 42.0 s walking (level after strafing): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, level after strafing: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 55 s, 42.9 s walking (climb in): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 56 s, 43.9 s walking (climb in): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 57 s, 45.0 s walking (climb in): heading  39.8, turned    -4.1 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+tilt at 57 s: stick +32767 -26343 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 59 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 60 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 61 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 62 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 63 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 64 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 65 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 66 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 67 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 68 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 69 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 70 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 71 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 72 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 73 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 74 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 75 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 76 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 77 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 78 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 79 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 80 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 81 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 82 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 83 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 84 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 85 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 86 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 87 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 88 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+tilt at 89 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees

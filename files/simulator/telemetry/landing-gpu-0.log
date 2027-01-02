@@ -1,0 +1,25 @@
+0.001 session format=1 began=2027-01-02T11:57:58Z
+0.002 play first=session-20270102-115758 part=1
+0.003 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.005 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.005 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.006 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.006 setting tilt=1.00 tilt_available=0
+0.006 storage backed_up=0
+0.006 thermal state=nominal
+0.006 power low=0
+0.057 app state=foreground
+0.098 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.215 controller state=connected category=MFi extended=1
+0.252 app state=active
+0.456 context scene=white_sands:flying:cockpit:gpu page=flight kind=scene world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+0.457 stick source=controller x=0.000 y=0.000 rudder=0.000
+0.457 flight speed=133 alt=492 heading=180 pitch=-2.9 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+0.602 slow ms=288.5 work=57.0 scene=white_sands:flying:cockpit:gpu
+0.667 slow ms=67.4 work=37.9 scene=white_sands:flying:cockpit:gpu
+0.698 slow ms=56.9 work=23.7 scene=white_sands:flying:cockpit:gpu
+1.294 stick source=controller x=0.000 y=-0.000 rudder=0.000
+1.294 flight speed=133 alt=492 heading=180 pitch=-2.9 roll=0.0 throttle=60 flaps=1 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+1.618 frames n=41 min=16.5 mean=32.5 max=288.5 dropped=38 work=22.1 work_max=57.0 ms=16:2,17:20,21:1,27:1,28:2,29:1,33:2,34:2,38:1,39:2,40:1,41:1,42:1,50:1,57:1,67:1,100:1 scene=white_sands:flying:cockpit:gpu
+2.196 frames n=15 min=16.2 mean=26.7 max=50.0 dropped=9 work=23.6 work_max=31.7 ms=16:1,17:6,23:1,25:1,26:1,34:1,41:2,43:1,50:1 scene=white_sands:flying:cockpit:gpu
+2.196 end

@@ -1,0 +1,42 @@
+0.000 session format=1 began=2027-01-02T12:07:52Z
+0.001 play first=session-20270102-120752 part=1
+0.002 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.003 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.003 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.004 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,send,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.004 setting tilt=1.00 tilt_available=0
+0.004 storage backed_up=0
+0.004 thermal state=nominal
+0.004 power low=0
+0.038 app state=foreground
+0.083 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.157 controller state=connected category=MFi extended=1
+0.171 app state=active
+0.221 context scene=menu:menu page=menu kind=- world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+0.374 slow ms=103.4 work=57.3 scene=menu:menu
+0.441 slow ms=97.0 work=27.7 scene=menu:menu
+0.949 slow ms=50.0 work=19.9 scene=menu:menu
+1.200 slow ms=50.0 work=20.6 scene=menu:menu
+1.381 frames n=43 min=16.2 mean=26.8 max=103.4 dropped=26 work=21.3 work_max=57.3 ms=16:1,17:27,20:1,27:1,33:5,34:1,39:1,47:1,50:3,97:1,100:1 scene=menu:menu
+1.915 slow ms=50.0 work=19.1 scene=menu:menu
+2.048 slow ms=50.0 work=18.8 scene=menu:menu
+2.393 frames n=47 min=16.1 mean=21.3 max=50.0 dropped=13 work=19.7 work_max=42.4 ms=16:1,17:37,23:1,33:2,34:1,43:1,50:4 scene=menu:menu
+3.398 frames n=50 min=15.7 mean=20.3 max=34.3 dropped=11 work=19.4 work_max=23.7 ms=16:2,17:37,33:9,34:2 scene=menu:menu
+3.782 slow ms=64.6 work=19.8 scene=menu:menu
+4.405 frames n=48 min=16.2 mean=20.8 max=64.6 dropped=12 work=20.0 work_max=54.4 ms=16:1,17:36,19:1,29:1,33:6,34:1,38:1,65:1 scene=menu:menu
+4.663 slow ms=50.0 work=17.1 scene=menu:menu
+5.409 frames n=50 min=15.7 mean=20.0 max=50.0 dropped=10 work=19.3 work_max=22.9 ms=16:2,17:39,33:6,34:2,50:1 scene=menu:menu
+5.583 slow ms=50.0 work=20.1 scene=menu:menu
+5.699 slow ms=50.0 work=19.4 scene=menu:menu
+5.797 slow ms=65.0 work=17.1 scene=menu:menu
+5.950 slow ms=50.0 work=20.6 scene=menu:menu
+6.412 frames n=46 min=15.7 mean=21.7 max=65.0 dropped=14 work=20.3 work_max=60.0 ms=16:1,17:35,18:1,33:4,34:1,50:3,65:1 scene=menu:menu
+6.551 slow ms=50.0 work=21.8 scene=menu:menu
+6.980 slow ms=50.0 work=17.6 scene=menu:menu
+7.423 frames n=48 min=15.7 mean=21.2 max=50.0 dropped=13 work=19.5 work_max=27.3 ms=16:1,17:36,28:1,33:6,34:1,39:1,50:2 scene=menu:menu
+7.583 slow ms=50.0 work=20.6 scene=menu:menu
+7.732 slow ms=50.0 work=19.2 scene=menu:menu
+7.813 slow ms=63.5 work=17.2 scene=menu:menu
+8.116 slow ms=50.0 work=19.8 scene=menu:menu
+8.232 frames n=36 min=16.7 mean=22.2 max=63.5 dropped=12 work=20.4 work_max=59.4 ms=17:28,20:1,33:3,50:3,64:1 scene=menu:menu
+8.232 end

@@ -1,0 +1,32 @@
+0.000 session format=1 began=2027-01-02T12:06:57Z
+0.000 play first=session-20270102-120643 part=2
+0.001 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.001 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.001 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.001 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,send,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.001 setting tilt=1.00 tilt_available=0
+0.002 storage backed_up=0
+0.002 thermal state=nominal
+0.002 power low=0
+0.002 controller state=connected category=MFi extended=1
+0.002 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.002 app state=foreground
+0.020 context scene=menu:menu page=menu kind=- world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+0.277 app state=active
+1.024 slow ms=61.4 work=20.2 scene=menu:menu
+1.067 frames n=41 min=15.9 mean=24.6 max=61.4 dropped=19 work=21.8 work_max=60.5 ms=16:2,17:24,22:1,24:1,33:4,34:2,37:1,39:1,45:1,47:1,49:1,50:1,61:1 scene=menu:menu
+1.123 slow ms=50.0 work=19.7 scene=menu:menu
+1.406 slow ms=50.0 work=19.1 scene=menu:menu
+1.790 slow ms=50.0 work=19.2 scene=menu:menu
+2.085 frames n=47 min=16.3 mean=21.6 max=50.0 dropped=14 work=19.8 work_max=24.1 ms=16:2,17:35,33:4,34:2,50:4 scene=menu:menu
+2.221 slow ms=50.0 work=17.2 scene=menu:menu
+2.475 slow ms=50.0 work=20.5 scene=menu:menu
+2.691 slow ms=50.0 work=20.2 scene=menu:menu
+3.025 slow ms=60.9 work=21.4 scene=menu:menu
+3.106 frames n=47 min=16.0 mean=21.6 max=60.9 dropped=14 work=20.2 work_max=58.1 ms=16:2,17:35,22:1,33:3,34:2,50:3,61:1 scene=menu:menu
+3.256 slow ms=50.0 work=19.3 scene=menu:menu
+3.572 slow ms=50.0 work=17.7 scene=menu:menu
+4.016 crash signal=SIGSEGV number=11 code=0 address=0x0
+4.016 bt n=0 addr=0x7ffff16e1c60 image=Corncob base=0x7ffff169d000 symbol=_ZN7corncob3ios9telemetry11write_crashEiPKvi offset=0x914
+4.016 bt n=1 addr=0x7ffff16e130c image=Corncob base=0x7ffff169d000 symbol=_ZN7corncob3ios9telemetry12_GLOBAL__N_18on_crashEiP9__siginfoPv offset=0x30
+4.016 bt n=2 addr=0x7ffff404d800

@@ -1,0 +1,38 @@
+com.corncobredux.game: 46369
+screen: 874x402 points at 3x, safe area insets top 0 left 62 bottom 20 right 62, landscape right, size classes compact wide and compact high, the screen 874x402, 1206x2622 pixels as mounted, mounted as the body, the device iPhone
+GPU renderer: Apple iOS simulator GPU, Metal, reading copies of its targets
+tilt at 0 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+objc[46369]: Class UIAccessibilityLoaderWebShared is implemented in both /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x7fffddc16310) and /Volumes/SystemRoot/sim/data/runtimes/ios-27.2-24B8117-arm64/extracted/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 27.2.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x7fffe7d44398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+flight controls: of 874x402 points, throttle 70.0 60.0 60.0 314.0, idle at 310.0, full 230.0 above, rudder 146.0 204.5 180.0 52.0, guns 712.0 181.5 92.0 92.0
+presented: the first frame
+tilt at 1 s: stick     +0     +0 of 32767, to the engine   +0   +0 of 512, a controller connected, aircraft pitch   +0.0 (positive nose down) roll   +0.0 degrees
+on foot at 2 s, 0.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 3 s, 1.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 4 s, 2.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 5 s, 3.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 6 s, 4.1 s walking (level): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, level: turned +0.0 degrees in 3.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 7 s, 5.0 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 8 s, 6.1 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 9 s, 7.0 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 10 s, 8.0 s walking (tilted to the left): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tilted to the left: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 11 s, 9.0 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 12 s, 10.0 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 13 s, 11.0 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 14 s, 12.1 s walking (tilted to the right): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tilted to the right: turned +0.0 degrees in 3.0 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 15 s, 13.1 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 16 s, 14.1 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 17 s, 15.1 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 18 s, 16.2 s walking (tipped back): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tipped back: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 20 s, 17.2 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 21 s, 18.2 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 22 s, 19.2 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 23 s, 20.3 s walking (tipped forward): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+walking hand, tipped forward: turned +0.0 degrees in 2.9 s, +0.0 a second, moved +0.0 m sideways (positive right); view pitch +0.00 to +0.00 degrees (positive up): as meant
+on foot at 24 s, 21.3 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 25 s, 22.3 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+on foot at 26 s, 23.3 s walking (lying on the side): heading  43.9, turned    +0.0 since walking began (positive right); view pitch  +0.0 degrees (positive up)
+Captured /Volumes/SystemRoot/sim/data/var/device-a64-run-hands/data/Containers/Data/Application/(hidden)/Documents/walking-lying.png

@@ -1,0 +1,57 @@
+0.001 session format=1 began=2027-01-02T12:03:18Z
+0.001 play first=session-20270102-120318 part=1
+0.003 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.004 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.005 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.006 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,send,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.006 setting tilt=1.00 tilt_available=0
+0.006 storage backed_up=0
+0.006 thermal state=nominal
+0.006 power low=0
+0.048 app state=foreground
+0.097 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.204 controller state=connected category=MFi extended=1
+0.264 app state=active
+0.279 context scene=menu:menu page=menu kind=- world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=cpu drawing=cpu
+0.447 slow ms=131.2 work=45.8 scene=menu:menu
+0.504 slow ms=67.5 work=36.5 scene=menu:menu
+0.762 slow ms=50.0 work=28.2 scene=menu:menu
+1.160 slow ms=50.0 work=26.5 scene=menu:menu
+1.225 slow ms=50.0 work=24.4 scene=menu:menu
+1.382 slow ms=55.3 work=32.0 scene=menu:menu
+1.463 frames n=29 min=16.7 mean=40.2 max=131.2 dropped=41 work=29.0 work_max=45.8 ms=17:5,25:1,27:2,28:1,29:1,33:2,38:1,39:1,40:3,41:1,43:1,45:1,50:6,55:1,67:1,100:1 scene=menu:menu
+1.608 slow ms=50.0 work=40.7 scene=menu:menu
+1.780 slow ms=50.0 work=29.3 scene=menu:menu
+1.908 slow ms=50.0 work=24.7 scene=menu:menu
+2.028 slow ms=50.0 work=27.3 scene=menu:menu
+2.343 slow ms=50.0 work=26.2 scene=menu:menu
+2.466 frames n=31 min=16.0 mean=32.3 max=50.0 dropped=30 work=27.4 work_max=40.7 ms=16:2,17:6,21:1,24:1,25:3,26:1,28:1,33:1,34:2,40:1,41:1,42:4,45:1,46:1,50:5 scene=menu:menu
+2.774 slow ms=50.0 work=23.2 scene=menu:menu
+3.007 slow ms=50.0 work=23.4 scene=menu:menu
+3.238 slow ms=50.0 work=21.0 scene=menu:menu
+3.441 slow ms=50.0 work=24.4 scene=menu:menu
+3.468 frames n=35 min=15.8 mean=28.6 max=50.0 dropped=25 work=24.9 work_max=33.5 ms=16:3,17:12,22:1,27:1,29:1,33:6,34:3,38:1,39:1,45:1,50:5 scene=menu:menu
+3.508 slow ms=50.0 work=24.8 scene=menu:menu
+3.678 slow ms=78.7 work=27.5 scene=menu:menu
+3.743 slow ms=50.0 work=25.6 scene=menu:menu
+3.805 slow ms=50.0 work=21.3 scene=menu:menu
+4.025 slow ms=50.0 work=24.2 scene=menu:menu
+4.092 slow ms=50.0 work=25.1 scene=menu:menu
+4.498 frames n=30 min=16.1 mean=34.3 max=78.7 dropped=32 work=28.2 work_max=68.1 ms=16:1,17:8,21:1,26:1,27:2,28:1,34:1,39:3,40:1,41:1,45:2,50:7,79:1 scene=menu:menu
+4.718 slow ms=50.6 work=34.0 scene=menu:menu
+5.097 slow ms=61.5 work=29.7 scene=menu:menu
+5.164 slow ms=51.0 work=29.5 scene=menu:menu
+5.388 slow ms=60.7 work=37.8 scene=menu:menu
+5.526 frames n=26 min=15.7 mean=39.1 max=61.5 dropped=36 work=33.8 work_max=43.3 ms=16:1,17:2,20:1,21:1,24:1,28:1,37:1,38:3,39:1,42:1,44:1,45:2,46:1,47:4,49:1,51:2,61:1,62:1 scene=menu:menu
+5.706 slow ms=95.0 work=38.9 scene=menu:menu
+6.542 frames n=28 min=16.7 mean=36.5 max=95.0 dropped=34 work=31.0 work_max=66.8 ms=17:4,21:1,22:1,24:2,26:1,29:1,33:1,38:1,39:3,40:1,41:1,42:1,43:2,44:1,45:4,46:1,49:1,95:1 scene=menu:menu
+7.010 slow ms=50.0 work=26.3 scene=menu:menu
+7.276 slow ms=50.0 work=26.0 scene=menu:menu
+7.476 slow ms=50.0 work=25.6 scene=menu:menu
+7.571 frames n=32 min=16.7 mean=32.3 max=50.0 dropped=30 work=26.2 work_max=29.8 ms=17:8,24:2,25:2,28:3,29:1,33:2,38:1,39:3,42:3,43:1,50:6 scene=menu:menu
+7.693 slow ms=57.0 work=25.9 scene=menu:menu
+7.875 slow ms=50.0 work=24.7 scene=menu:menu
+7.946 slow ms=50.0 work=29.4 scene=menu:menu
+8.007 slow ms=50.0 work=23.0 scene=menu:menu
+8.288 frames n=23 min=16.7 mean=31.2 max=57.0 dropped=20 work=26.0 work_max=49.5 ms=17:7,26:1,27:1,28:1,29:2,33:3,38:2,39:1,40:1,50:3,57:1 scene=menu:menu
+8.288 end

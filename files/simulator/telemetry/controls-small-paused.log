@@ -1,0 +1,77 @@
+0.000 session format=1 began=2027-01-02T12:05:39Z
+0.001 play first=session-20270102-120539 part=1
+0.002 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.004 device model=iPhone18,5 kind=iPhone os=iOS version=27.2 simulator=1
+0.004 display points=844x390 pixels=1170x2532 scale=3.00 max_fps=60
+0.005 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.005 setting tilt=1.00 tilt_available=0
+0.005 storage backed_up=0
+0.005 thermal state=nominal
+0.005 power low=0
+0.053 app state=foreground
+0.105 layout screen=844x390 view=844x390 safe=0,47,20,47 orientation=landscape_right turnable=0
+0.218 controller state=connected category=MFi extended=1
+0.260 app state=active
+1.611 context scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+1.611 stick source=made_up x=0 y=0 steadied=1
+1.611 flight speed=127 alt=984 heading=316 pitch=0.0 roll=0.0 throttle=160 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+1.730 stick source=made_up x=14027 y=-14412 steadied=1
+1.730 flight speed=128 alt=983 heading=316 pitch=0.1 roll=0.7 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+1.741 slow ms=1430.9 work=47.7 scene=white_sands:flying:cockpit:gpu
+1.818 slow ms=75.0 work=32.3 scene=white_sands:flying:cockpit:gpu
+1.843 slow ms=52.5 work=18.0 scene=white_sands:flying:cockpit:gpu
+2.720 stick source=made_up x=6932 y=-15184 steadied=1
+2.720 flight speed=142 alt=959 heading=314 pitch=2.0 roll=20.1 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+2.754 frames n=58 min=16.7 mean=42.7 max=1430.9 dropped=91 work=14.5 work_max=47.7 ms=17:54,21:1,53:1,75:1,100:1 scene=white_sands:flying:cockpit:gpu
+3.720 stick source=made_up x=-5028 y=-9740 steadied=1
+3.720 flight speed=154 alt=911 heading=308 pitch=1.4 roll=22.5 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+3.769 frames n=61 min=16.7 mean=16.7 max=16.7 dropped=0 work=10.7 work_max=16.2 ms=17:61 scene=white_sands:flying:cockpit:gpu
+4.734 stick source=made_up x=-18054 y=-1798 steadied=1
+4.734 flight speed=162 alt=870 heading=303 pitch=-3.2 roll=4.1 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+4.788 frames n=61 min=16.7 mean=16.7 max=16.7 dropped=0 work=10.8 work_max=13.5 ms=17:61 scene=white_sands:flying:cockpit:gpu
+5.753 stick source=made_up x=-10716 y=6960 steadied=1
+5.753 flight speed=172 alt=844 heading=309 pitch=-4.6 roll=-38.2 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+5.801 frames n=61 min=16.7 mean=16.7 max=16.7 dropped=0 work=11.3 work_max=14.5 ms=17:61 scene=white_sands:flying:cockpit:gpu
+6.770 stick source=made_up x=9303 y=13318 steadied=1
+6.770 flight speed=180 alt=810 heading=322 pitch=-2.7 roll=-44.8 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+6.807 frames n=60 min=16.7 mean=16.7 max=16.7 dropped=0 work=11.3 work_max=15.4 ms=17:60 scene=white_sands:flying:cockpit:gpu
+7.812 stick source=made_up x=21956 y=9603 steadied=1
+7.812 flight speed=182 alt=797 heading=332 pitch=-7.3 roll=-7.5 throttle=200 flaps=0 ground=0 stalled=0 autopilot=0 brakes=0 rudder=0
+7.812 slow ms=50.0 work=20.5 scene=white_sands:flying:cockpit:gpu
+7.812 frames n=53 min=16.7 mean=18.9 max=50.0 dropped=7 work=16.7 work_max=35.7 ms=17:47,26:1,33:3,41:1,50:1 scene=white_sands:flying:cockpit:gpu
+8.282 frames n=27 min=16.2 mean=17.3 max=33.8 dropped=1 work=15.5 work_max=20.4 ms=16:1,17:25,34:1 scene=white_sands:flying:cockpit:gpu
+8.282 context scene=menu:menu page=menu kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+8.464 slow ms=50.0 work=21.8 scene=menu:menu
+8.745 slow ms=50.0 work=19.9 scene=menu:menu
+9.218 slow ms=53.0 work=26.5 scene=menu:menu
+9.286 frames n=34 min=15.9 mean=29.1 max=53.0 dropped=26 work=25.4 work_max=40.3 ms=16:1,17:14,26:1,27:1,28:1,33:5,34:1,38:1,39:1,40:1,45:1,46:1,47:1,50:3,53:1 scene=menu:menu
+9.947 slow ms=50.0 work=21.8 scene=menu:menu
+10.198 slow ms=50.0 work=22.9 scene=menu:menu
+10.295 frames n=39 min=16.3 mean=26.3 max=50.0 dropped=23 work=22.5 work_max=29.4 ms=16:1,17:19,26:1,27:1,28:3,29:1,33:3,34:1,38:2,39:2,41:1,50:4 scene=menu:menu
+10.815 slow ms=50.0 work=22.9 scene=menu:menu
+11.226 slow ms=50.0 work=67.5 scene=menu:menu
+11.264 slow ms=83.3 work=22.4 scene=menu:menu
+11.308 frames n=39 min=16.3 mean=25.6 max=83.3 dropped=21 work=23.0 work_max=67.5 ms=16:1,17:25,29:1,33:4,34:1,38:1,50:5,83:1 scene=menu:menu
+11.462 slow ms=50.0 work=20.2 scene=menu:menu
+11.629 slow ms=50.0 work=20.4 scene=menu:menu
+11.780 slow ms=50.0 work=21.8 scene=menu:menu
+12.164 slow ms=50.0 work=21.9 scene=menu:menu
+12.246 slow ms=50.0 work=20.7 scene=menu:menu
+12.334 frames n=39 min=16.4 mean=26.5 max=50.0 dropped=23 work=22.5 work_max=27.2 ms=16:1,17:23,27:1,33:4,34:1,39:1,50:8 scene=menu:menu
+12.464 slow ms=50.0 work=21.9 scene=menu:menu
+12.713 slow ms=50.0 work=20.8 scene=menu:menu
+13.263 slow ms=71.2 work=20.9 scene=menu:menu
+13.346 slow ms=50.0 work=21.1 scene=menu:menu
+13.346 frames n=38 min=16.0 mean=26.8 max=71.2 dropped=23 work=23.4 work_max=58.6 ms=16:2,17:20,25:1,26:1,29:1,33:3,34:2,40:1,42:1,50:5,71:1 scene=menu:menu
+13.431 slow ms=50.0 work=22.7 scene=menu:menu
+13.697 slow ms=50.0 work=21.5 scene=menu:menu
+14.355 frames n=39 min=16.2 mean=25.6 max=50.0 dropped=21 work=23.3 work_max=30.7 ms=16:2,17:18,26:2,28:1,29:1,33:7,34:2,38:1,39:1,40:1,41:1,50:2 scene=menu:menu
+14.418 slow ms=50.0 work=25.8 scene=menu:menu
+14.499 slow ms=50.0 work=23.9 scene=menu:menu
+14.679 slow ms=50.0 work=20.1 scene=menu:menu
+15.161 slow ms=50.0 work=19.6 scene=menu:menu
+15.266 slow ms=65.4 work=24.2 scene=menu:menu
+15.381 frames n=38 min=15.7 mean=26.9 max=65.4 dropped=23 work=23.5 work_max=54.0 ms=16:3,17:18,18:1,26:1,29:1,33:2,34:3,38:1,39:1,41:1,50:5,65:1 scene=menu:menu
+15.465 slow ms=50.0 work=23.2 scene=menu:menu
+15.664 slow ms=50.0 work=21.8 scene=menu:menu
+15.881 slow ms=50.0 work=22.4 scene=menu:menu

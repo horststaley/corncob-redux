@@ -1,0 +1,1142 @@
+0.001 session format=1 began=2027-01-02T11:53:06Z
+0.001 play first=session-20270102-115306 part=1
+0.003 app version=0.1.0 build=654 uuid=4C4C446155553144A1B6FB0F92C63C35
+0.005 device model=iPhone19,2 kind=iPhone os=iOS version=27.2 simulator=1
+0.005 display points=874x402 pixels=1206x2622 scale=3.00 max_fps=60
+0.006 controls names=throttle,brakes,rudder,gun,missile,cannon,bomb,fast_forward,level,flaps,autopilot,more,view,menu,stick,drag,pistol,jump,drop_through,charge,detonate,rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue,up,down,left,right,ok,back,keyboard,tilt,log,item more=rocket,eject,parachute,look,rear,cockpit,map,messages,ground,remote,sound,mission,score,help,rescue
+0.006 setting tilt=1.00 tilt_available=0
+0.007 storage backed_up=0
+0.007 thermal state=nominal
+0.007 power low=0
+0.059 app state=foreground
+0.104 layout screen=874x402 view=874x402 safe=0,62,20,62 orientation=landscape_right turnable=0
+0.232 controller state=connected category=MFi extended=1
+0.333 app state=active
+2.133 context scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+2.133 stick source=made_up x=0 y=0 steadied=1
+2.133 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+2.405 stick source=made_up x=0 y=0 steadied=1
+2.405 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+2.428 slow ms=1971.5 work=98.5 scene=white_sands:flying:cockpit:gpu
+2.496 tilt event=centre cause=flight orientation=landscape_right quarters=0 x=-0.707 y=0.000 z=-0.707
+2.517 slow ms=127.5 work=80.6 scene=white_sands:flying:cockpit:gpu
+2.595 slow ms=110.5 work=44.5 scene=white_sands:flying:cockpit:gpu
+2.640 slow ms=50.0 work=39.2 scene=white_sands:flying:cockpit:gpu
+2.788 slow ms=50.8 work=37.4 scene=white_sands:flying:cockpit:gpu
+2.886 slow ms=52.6 work=36.1 scene=white_sands:flying:cockpit:gpu
+2.938 slow ms=58.8 work=37.6 scene=white_sands:flying:cockpit:gpu
+3.035 slow ms=61.5 work=35.1 scene=white_sands:flying:cockpit:gpu
+3.240 slow ms=54.7 work=39.4 scene=white_sands:flying:cockpit:gpu
+3.340 slow ms=54.4 work=39.6 scene=white_sands:flying:cockpit:gpu
+3.405 event name=player from=flying to=walking
+3.406 frames n=18 min=38.5 mean=164.4 max=1971.5 dropped=160 work=44.6 work_max=98.5 ms=38:1,40:1,45:1,47:1,48:2,50:3,51:1,53:1,54:1,55:1,59:1,62:1,100:3 scene=white_sands:flying:cockpit:gpu
+3.406 context scene=white_sands:walking:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=walking remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+3.406 pilot heading=43.9
+3.480 slow ms=85.3 work=46.5 scene=white_sands:walking:cockpit:gpu
+3.533 slow ms=54.7 work=50.1 scene=white_sands:walking:cockpit:gpu
+3.577 slow ms=53.6 work=43.5 scene=white_sands:walking:cockpit:gpu
+3.677 slow ms=50.0 work=43.2 scene=white_sands:walking:cockpit:gpu
+3.778 slow ms=54.0 work=44.7 scene=white_sands:walking:cockpit:gpu
+4.030 slow ms=50.5 work=46.3 scene=white_sands:walking:cockpit:gpu
+4.076 slow ms=54.6 work=42.5 scene=white_sands:walking:cockpit:gpu
+4.177 slow ms=50.1 work=43.4 scene=white_sands:walking:cockpit:gpu
+4.227 slow ms=51.0 work=43.2 scene=white_sands:walking:cockpit:gpu
+4.279 slow ms=50.3 work=45.8 scene=white_sands:walking:cockpit:gpu
+4.327 slow ms=51.8 work=43.6 scene=white_sands:walking:cockpit:gpu
+4.422 pilot heading=43.9
+4.423 frames n=21 min=43.8 mean=51.5 max=85.3 dropped=44 work=44.8 work_max=63.0 ms=44:1,46:2,47:2,48:2,49:2,50:5,51:1,52:1,54:2,55:2,85:1 scene=white_sands:walking:cockpit:gpu
+4.525 slow ms=52.0 work=41.7 scene=white_sands:walking:cockpit:gpu
+4.578 slow ms=50.6 work=44.1 scene=white_sands:walking:cockpit:gpu
+4.625 slow ms=52.7 work=41.4 scene=white_sands:walking:cockpit:gpu
+4.729 slow ms=51.5 work=45.3 scene=white_sands:walking:cockpit:gpu
+4.775 slow ms=52.6 work=41.5 scene=white_sands:walking:cockpit:gpu
+4.878 slow ms=50.1 work=44.0 scene=white_sands:walking:cockpit:gpu
+4.927 slow ms=52.5 work=43.5 scene=white_sands:walking:cockpit:gpu
+5.127 slow ms=52.4 work=43.8 scene=white_sands:walking:cockpit:gpu
+5.178 slow ms=51.4 work=44.3 scene=white_sands:walking:cockpit:gpu
+5.225 slow ms=50.1 work=41.8 scene=white_sands:walking:cockpit:gpu
+5.330 slow ms=54.2 work=46.9 scene=white_sands:walking:cockpit:gpu
+5.392 hint walks=1 shown=1
+5.394 slow ms=51.0 work=60.2 scene=white_sands:walking:cockpit:gpu
+5.445 pilot heading=43.9
+5.445 slow ms=63.2 work=44.8 scene=white_sands:walking:cockpit:gpu
+5.446 frames n=20 min=46.1 mean=51.0 max=63.2 dropped=41 work=43.9 work_max=60.2 ms=46:1,47:1,48:3,49:2,50:2,51:4,52:3,53:2,54:1,63:1 scene=white_sands:walking:cockpit:gpu
+5.495 slow ms=52.0 work=45.1 scene=white_sands:walking:cockpit:gpu
+5.633 slow ms=78.4 work=49.1 scene=white_sands:walking:cockpit:gpu
+5.678 slow ms=59.0 work=45.0 scene=white_sands:walking:cockpit:gpu
+5.780 slow ms=51.0 work=46.9 scene=white_sands:walking:cockpit:gpu
+5.828 slow ms=50.6 work=44.2 scene=white_sands:walking:cockpit:gpu
+5.949 slow ms=71.1 work=48.5 scene=white_sands:walking:cockpit:gpu
+6.159 slow ms=73.1 work=42.4 scene=white_sands:walking:cockpit:gpu
+6.266 slow ms=55.0 work=49.2 scene=white_sands:walking:cockpit:gpu
+6.308 slow ms=51.6 work=41.2 scene=white_sands:walking:cockpit:gpu
+6.467 pilot heading=43.9
+6.467 slow ms=52.7 work=50.4 scene=white_sands:walking:cockpit:gpu
+6.467 frames n=19 min=42.3 mean=53.5 max=78.4 dropped=43 work=48.0 work_max=73.5 ms=42:1,43:1,45:1,46:1,48:1,49:2,50:2,51:2,52:2,53:1,55:1,59:1,71:1,73:1,78:1 scene=white_sands:walking:cockpit:gpu
+6.533 slow ms=72.8 work=49.0 scene=white_sands:walking:cockpit:gpu
+6.583 slow ms=50.2 work=49.5 scene=white_sands:walking:cockpit:gpu
+6.640 slow ms=50.4 work=56.7 scene=white_sands:walking:cockpit:gpu
+6.698 slow ms=57.6 work=47.6 scene=white_sands:walking:cockpit:gpu
+6.747 slow ms=57.2 work=47.2 scene=white_sands:walking:cockpit:gpu
+6.867 slow ms=68.5 work=50.2 scene=white_sands:walking:cockpit:gpu
+6.929 slow ms=66.7 work=45.5 scene=white_sands:walking:cockpit:gpu
+7.152 slow ms=73.0 work=52.1 scene=white_sands:walking:cockpit:gpu
+7.212 slow ms=66.7 work=45.5 scene=white_sands:walking:cockpit:gpu
+7.315 slow ms=54.5 work=47.6 scene=white_sands:walking:cockpit:gpu
+7.460 slow ms=50.2 work=43.7 scene=white_sands:walking:cockpit:gpu
+7.516 pilot heading=43.9
+7.517 slow ms=50.8 work=49.4 scene=white_sands:walking:cockpit:gpu
+7.517 frames n=19 min=44.7 mean=55.3 max=73.0 dropped=43 work=47.9 work_max=56.7 ms=45:1,46:2,48:2,49:1,50:4,51:1,54:1,57:1,58:1,67:2,69:1,73:2 scene=white_sands:walking:cockpit:gpu
+7.560 slow ms=55.8 work=43.3 scene=white_sands:walking:cockpit:gpu
+7.663 slow ms=53.0 work=46.3 scene=white_sands:walking:cockpit:gpu
+7.809 slow ms=51.6 work=41.9 scene=white_sands:walking:cockpit:gpu
+7.910 slow ms=51.7 work=43.5 scene=white_sands:walking:cockpit:gpu
+8.017 slow ms=50.6 work=49.8 scene=white_sands:walking:cockpit:gpu
+8.061 slow ms=55.6 work=43.5 scene=white_sands:walking:cockpit:gpu
+8.228 slow ms=67.7 work=94.2 scene=white_sands:walking:cockpit:gpu
+8.326 slow ms=99.6 work=91.9 scene=white_sands:walking:cockpit:gpu
+8.382 slow ms=97.8 work=48.5 scene=white_sands:walking:cockpit:gpu
+8.440 slow ms=56.6 work=56.7 scene=white_sands:walking:cockpit:gpu
+8.493 slow ms=58.1 work=42.8 scene=white_sands:walking:cockpit:gpu
+8.539 pilot heading=43.9
+8.539 slow ms=52.6 work=39.3 scene=white_sands:walking:cockpit:gpu
+8.540 frames n=18 min=43.6 mean=57.4 max=99.6 dropped=43 work=51.1 work_max=94.2 ms=44:2,46:1,48:1,50:2,51:1,52:2,53:2,56:2,57:1,58:1,68:1,98:1,100:1 scene=white_sands:walking:cockpit:gpu
+8.641 slow ms=51.2 work=41.2 scene=white_sands:walking:cockpit:gpu
+8.693 slow ms=50.4 work=43.3 scene=white_sands:walking:cockpit:gpu
+8.744 slow ms=52.0 work=43.3 scene=white_sands:walking:cockpit:gpu
+8.796 slow ms=50.3 work=45.1 scene=white_sands:walking:cockpit:gpu
+8.844 slow ms=52.3 work=44.1 scene=white_sands:walking:cockpit:gpu
+9.040 slow ms=54.9 work=39.6 scene=white_sands:walking:cockpit:gpu
+9.143 slow ms=53.6 work=43.1 scene=white_sands:walking:cockpit:gpu
+9.195 slow ms=50.2 work=44.8 scene=white_sands:walking:cockpit:gpu
+9.251 slow ms=51.5 work=50.7 scene=white_sands:walking:cockpit:gpu
+9.322 slow ms=70.8 work=55.2 scene=white_sands:walking:cockpit:gpu
+9.378 slow ms=56.2 work=44.3 scene=white_sands:walking:cockpit:gpu
+9.428 slow ms=55.9 work=45.0 scene=white_sands:walking:cockpit:gpu
+9.492 slow ms=50.9 work=58.1 scene=white_sands:walking:cockpit:gpu
+9.546 pilot heading=43.9
+9.547 slow ms=62.9 work=46.3 scene=white_sands:walking:cockpit:gpu
+9.547 frames n=19 min=44.3 mean=52.6 max=70.8 dropped=40 work=45.0 work_max=58.1 ms=44:1,47:2,48:1,49:1,50:3,51:2,52:3,54:1,55:1,56:2,63:1,71:1 scene=white_sands:walking:cockpit:gpu
+9.595 slow ms=55.0 work=45.1 scene=white_sands:walking:cockpit:gpu
+9.747 slow ms=52.0 work=47.1 scene=white_sands:walking:cockpit:gpu
+9.795 slow ms=51.8 work=44.6 scene=white_sands:walking:cockpit:gpu
+9.947 slow ms=52.4 work=46.8 scene=white_sands:walking:cockpit:gpu
+9.998 slow ms=50.7 work=47.8 scene=white_sands:walking:cockpit:gpu
+10.049 slow ms=51.1 work=48.6 scene=white_sands:walking:cockpit:gpu
+10.093 slow ms=50.5 work=43.2 scene=white_sands:walking:cockpit:gpu
+10.212 slow ms=54.4 work=61.8 scene=white_sands:walking:cockpit:gpu
+10.269 slow ms=64.3 work=52.3 scene=white_sands:walking:cockpit:gpu
+10.331 slow ms=70.5 work=47.9 scene=white_sands:walking:cockpit:gpu
+10.464 slow ms=60.1 work=63.9 scene=white_sands:walking:cockpit:gpu
+10.513 slow ms=72.7 work=46.2 scene=white_sands:walking:cockpit:gpu
+10.566 pilot heading=43.9
+10.566 frames n=19 min=44.7 mean=53.8 max=72.7 dropped=42 work=48.8 work_max=63.9 ms=45:1,48:2,49:4,50:1,51:2,52:3,54:1,55:1,60:1,64:1,71:1,73:1 scene=white_sands:walking:cockpit:gpu
+10.623 slow ms=52.8 work=56.4 scene=white_sands:walking:cockpit:gpu
+10.683 slow ms=57.1 work=49.1 scene=white_sands:walking:cockpit:gpu
+10.734 slow ms=59.2 work=50.6 scene=white_sands:walking:cockpit:gpu
+10.800 slow ms=66.7 work=49.4 scene=white_sands:walking:cockpit:gpu
+10.862 slow ms=66.7 work=45.3 scene=white_sands:walking:cockpit:gpu
+10.964 slow ms=53.7 work=46.6 scene=white_sands:walking:cockpit:gpu
+11.060 slow ms=52.9 work=42.5 scene=white_sands:walking:cockpit:gpu
+11.403 slow ms=205.1 work=85.2 scene=white_sands:walking:cockpit:gpu
+11.495 slow ms=90.4 work=77.9 scene=white_sands:walking:cockpit:gpu
+11.579 slow ms=92.2 work=76.0 scene=white_sands:walking:cockpit:gpu
+11.579 frames n=14 min=42.9 mean=70.2 max=205.1 dropped=45 work=64.6 work_max=188.7 ms=43:1,46:1,48:2,53:2,54:1,57:1,59:1,67:2,90:1,92:1,100:1 scene=white_sands:walking:cockpit:gpu
+11.649 pilot heading=43.9
+11.650 slow ms=83.3 work=66.8 scene=white_sands:walking:cockpit:gpu
+11.716 slow ms=87.0 work=49.2 scene=white_sands:walking:cockpit:gpu
+11.767 slow ms=50.3 work=50.5 scene=white_sands:walking:cockpit:gpu
+11.837 slow ms=66.4 work=53.5 scene=white_sands:walking:cockpit:gpu
+11.900 slow ms=54.8 work=49.9 scene=white_sands:walking:cockpit:gpu
+11.946 slow ms=62.7 work=45.0 scene=white_sands:walking:cockpit:gpu
+12.072 slow ms=60.3 work=54.9 scene=white_sands:walking:cockpit:gpu
+12.130 slow ms=65.9 work=46.5 scene=white_sands:walking:cockpit:gpu
+12.182 slow ms=57.8 work=48.6 scene=white_sands:walking:cockpit:gpu
+12.241 slow ms=52.5 work=57.8 scene=white_sands:walking:cockpit:gpu
+12.299 slow ms=58.7 work=48.7 scene=white_sands:walking:cockpit:gpu
+12.343 slow ms=57.9 work=43.1 scene=white_sands:walking:cockpit:gpu
+12.483 slow ms=60.9 work=65.5 scene=white_sands:walking:cockpit:gpu
+12.551 slow ms=95.2 work=50.7 scene=white_sands:walking:cockpit:gpu
+12.616 slow ms=66.7 work=49.3 scene=white_sands:walking:cockpit:gpu
+12.616 frames n=17 min=43.9 mean=63.0 max=95.2 dropped=48 work=52.3 work_max=66.8 ms=44:1,46:1,50:1,53:1,55:1,58:2,59:1,60:1,61:1,63:1,66:2,67:1,83:1,87:1,95:1 scene=white_sands:walking:cockpit:gpu
+12.670 pilot heading=43.9
+12.670 slow ms=50.3 work=53.5 scene=white_sands:walking:cockpit:gpu
+12.728 slow ms=54.0 work=44.1 scene=white_sands:walking:cockpit:gpu
+12.781 slow ms=57.4 work=47.6 scene=white_sands:walking:cockpit:gpu
+12.834 slow ms=53.4 work=50.6 scene=white_sands:walking:cockpit:gpu
+12.893 slow ms=68.1 work=42.4 scene=white_sands:walking:cockpit:gpu
+13.011 slow ms=72.8 work=44.1 scene=white_sands:walking:cockpit:gpu
+13.111 slow ms=50.7 work=44.1 scene=white_sands:walking:cockpit:gpu
+13.241 slow ms=71.3 work=57.4 scene=white_sands:walking:cockpit:gpu
+13.293 slow ms=58.4 work=42.5 scene=white_sands:walking:cockpit:gpu
+13.342 slow ms=51.7 work=41.3 scene=white_sands:walking:cockpit:gpu
+13.451 slow ms=51.2 work=50.7 scene=white_sands:walking:cockpit:gpu
+13.514 slow ms=72.7 work=47.0 scene=white_sands:walking:cockpit:gpu
+13.620 slow ms=51.6 work=52.7 scene=white_sands:walking:cockpit:gpu
+13.620 frames n=18 min=43.8 mean=55.5 max=72.8 dropped=41 work=47.4 work_max=57.4 ms=44:1,45:1,48:1,49:1,50:2,51:2,52:2,53:1,54:1,57:1,58:1,68:1,71:1,73:2 scene=white_sands:walking:cockpit:gpu
+13.681 pilot heading=43.9
+13.681 slow ms=67.3 work=48.0 scene=white_sands:walking:cockpit:gpu
+13.806 slow ms=67.3 work=55.8 scene=white_sands:walking:cockpit:gpu
+13.883 slow ms=56.5 work=65.4 scene=white_sands:walking:cockpit:gpu
+13.927 slow ms=77.5 work=43.3 scene=white_sands:walking:cockpit:gpu
+14.085 slow ms=59.0 work=51.3 scene=white_sands:walking:cockpit:gpu
+14.147 slow ms=65.9 work=46.8 scene=white_sands:walking:cockpit:gpu
+14.304 slow ms=52.1 work=53.6 scene=white_sands:walking:cockpit:gpu
+14.358 slow ms=56.9 work=40.9 scene=white_sands:walking:cockpit:gpu
+14.421 slow ms=52.1 work=53.8 scene=white_sands:walking:cockpit:gpu
+14.483 slow ms=62.8 work=49.5 scene=white_sands:walking:cockpit:gpu
+14.527 slow ms=62.5 work=43.3 scene=white_sands:walking:cockpit:gpu
+14.623 frames n=18 min=43.6 mean=56.0 max=77.5 dropped=44 work=48.1 work_max=65.4 ms=44:2,47:2,48:1,49:1,50:1,52:2,57:2,59:1,62:1,63:1,66:1,67:2,77:1 scene=white_sands:walking:cockpit:gpu
+14.673 pilot heading=43.9
+14.723 slow ms=50.3 work=38.5 scene=white_sands:walking:cockpit:gpu
+14.826 slow ms=54.1 work=42.5 scene=white_sands:walking:cockpit:gpu
+14.972 slow ms=51.2 work=38.0 scene=white_sands:walking:cockpit:gpu
+15.078 slow ms=52.0 work=44.0 scene=white_sands:walking:cockpit:gpu
+15.130 slow ms=54.1 work=46.6 scene=white_sands:walking:cockpit:gpu
+15.173 slow ms=52.5 work=39.5 scene=white_sands:walking:cockpit:gpu
+15.277 slow ms=50.8 work=43.1 scene=white_sands:walking:cockpit:gpu
+15.328 slow ms=52.9 work=44.3 scene=white_sands:walking:cockpit:gpu
+15.376 slow ms=51.2 work=42.2 scene=white_sands:walking:cockpit:gpu
+15.472 slow ms=56.4 work=39.0 scene=white_sands:walking:cockpit:gpu
+15.577 slow ms=51.2 work=43.3 scene=white_sands:walking:cockpit:gpu
+15.623 slow ms=53.2 work=39.3 scene=white_sands:walking:cockpit:gpu
+15.674 pilot heading=43.9
+15.675 frames n=21 min=40.1 mean=49.9 max=56.4 dropped=41 work=41.6 work_max=48.7 ms=40:1,43:1,46:1,47:2,48:1,49:2,50:2,51:4,52:1,53:3,54:2,56:1 scene=white_sands:walking:cockpit:gpu
+15.725 slow ms=51.7 work=41.9 scene=white_sands:walking:cockpit:gpu
+15.778 slow ms=50.8 work=44.2 scene=white_sands:walking:cockpit:gpu
+15.833 slow ms=52.0 work=48.9 scene=white_sands:walking:cockpit:gpu
+15.874 slow ms=55.3 work=40.8 scene=white_sands:walking:cockpit:gpu
+15.980 slow ms=55.0 work=46.0 scene=white_sands:walking:cockpit:gpu
+16.026 slow ms=50.2 work=40.9 scene=white_sands:walking:cockpit:gpu
+16.125 slow ms=50.4 work=41.3 scene=white_sands:walking:cockpit:gpu
+16.280 slow ms=55.7 work=46.4 scene=white_sands:walking:cockpit:gpu
+16.325 slow ms=50.4 work=41.5 scene=white_sands:walking:cockpit:gpu
+16.478 slow ms=52.0 work=44.1 scene=white_sands:walking:cockpit:gpu
+16.529 slow ms=51.1 work=45.7 scene=white_sands:walking:cockpit:gpu
+16.578 slow ms=51.5 work=44.4 scene=white_sands:walking:cockpit:gpu
+16.676 slow ms=50.5 work=42.1 scene=white_sands:walking:cockpit:gpu
+16.676 frames n=20 min=41.4 mean=50.3 max=55.7 dropped=39 work=43.6 work_max=48.9 ms=41:1,45:1,46:1,49:4,50:3,51:4,52:3,55:2,56:1 scene=white_sands:walking:cockpit:gpu
+16.725 pilot heading=43.9
+16.773 slow ms=50.3 work=39.1 scene=white_sands:walking:cockpit:gpu
+16.876 slow ms=51.8 work=42.9 scene=white_sands:walking:cockpit:gpu
+16.931 slow ms=51.8 work=47.3 scene=white_sands:walking:cockpit:gpu
+16.975 slow ms=54.3 work=41.9 scene=white_sands:walking:cockpit:gpu
+17.077 slow ms=50.1 work=43.4 scene=white_sands:walking:cockpit:gpu
+17.125 slow ms=51.6 work=41.1 scene=white_sands:walking:cockpit:gpu
+17.276 slow ms=56.9 work=42.8 scene=white_sands:walking:cockpit:gpu
+17.425 slow ms=52.9 work=41.4 scene=white_sands:walking:cockpit:gpu
+17.535 slow ms=57.5 work=51.4 scene=white_sands:walking:cockpit:gpu
+17.596 slow ms=66.9 work=45.4 scene=white_sands:walking:cockpit:gpu
+17.692 frames n=20 min=44.6 mean=50.8 max=66.9 dropped=41 work=43.3 work_max=51.4 ms=45:1,46:1,47:4,48:4,50:2,52:3,53:1,54:1,57:2,67:1 scene=white_sands:walking:cockpit:gpu
+17.747 pilot heading=43.9
+17.795 slow ms=55.9 work=44.8 scene=white_sands:walking:cockpit:gpu
+17.891 slow ms=50.1 work=40.6 scene=white_sands:walking:cockpit:gpu
+18.003 slow ms=50.5 work=52.9 scene=white_sands:walking:cockpit:gpu
+18.059 slow ms=74.4 work=42.3 scene=white_sands:walking:cockpit:gpu
+18.160 slow ms=51.6 work=42.8 scene=white_sands:walking:cockpit:gpu
+18.262 slow ms=55.3 work=44.9 scene=white_sands:walking:cockpit:gpu
+18.465 slow ms=52.1 work=48.1 scene=white_sands:walking:cockpit:gpu
+18.511 slow ms=55.2 work=44.6 scene=white_sands:walking:cockpit:gpu
+18.612 slow ms=51.1 work=45.4 scene=white_sands:walking:cockpit:gpu
+18.712 frames n=20 min=43.0 mean=50.9 max=74.4 dropped=41 work=44.7 work_max=52.9 ms=43:1,46:2,47:2,48:2,49:3,50:3,51:1,52:2,55:2,56:1,74:1 scene=white_sands:walking:cockpit:gpu
+18.761 pilot heading=43.9
+18.808 slow ms=50.3 work=41.3 scene=white_sands:walking:cockpit:gpu
+18.908 slow ms=51.6 work=40.7 scene=white_sands:walking:cockpit:gpu
+19.010 slow ms=50.1 work=43.2 scene=white_sands:walking:cockpit:gpu
+19.058 slow ms=52.4 work=41.6 scene=white_sands:walking:cockpit:gpu
+19.159 slow ms=53.0 work=41.8 scene=white_sands:walking:cockpit:gpu
+19.262 slow ms=51.0 work=45.3 scene=white_sands:walking:cockpit:gpu
+19.308 slow ms=52.5 work=41.2 scene=white_sands:walking:cockpit:gpu
+19.510 slow ms=50.5 work=43.0 scene=white_sands:walking:cockpit:gpu
+19.559 slow ms=52.2 work=42.1 scene=white_sands:walking:cockpit:gpu
+19.709 slow ms=53.6 work=42.3 scene=white_sands:walking:cockpit:gpu
+19.760 frames n=21 min=46.2 mean=49.9 max=53.6 dropped=42 work=42.3 work_max=45.3 ms=46:2,47:1,48:4,49:3,50:3,51:2,52:3,53:2,54:1 scene=white_sands:walking:cockpit:gpu
+19.808 pilot heading=43.9
+19.808 slow ms=51.0 work=41.2 scene=white_sands:walking:cockpit:gpu
+19.907 slow ms=50.2 work=40.1 scene=white_sands:walking:cockpit:gpu
+20.010 slow ms=53.8 work=43.1 scene=white_sands:walking:cockpit:gpu
+20.108 slow ms=50.2 work=41.3 scene=white_sands:walking:cockpit:gpu
+20.310 slow ms=56.7 work=43.1 scene=white_sands:walking:cockpit:gpu
+20.460 slow ms=51.1 work=43.2 scene=white_sands:walking:cockpit:gpu
+20.511 slow ms=52.5 work=44.1 scene=white_sands:walking:cockpit:gpu
+20.557 slow ms=51.1 work=40.7 scene=white_sands:walking:cockpit:gpu
+20.708 slow ms=51.7 work=41.3 scene=white_sands:walking:cockpit:gpu
+20.804 pilot heading=43.9
+20.804 frames n=21 min=46.1 mean=49.8 max=56.7 dropped=42 work=41.7 work_max=47.0 ms=46:2,47:1,48:3,49:4,50:4,51:3,52:2,54:1,57:1 scene=white_sands:walking:cockpit:gpu
+20.907 slow ms=52.0 work=39.8 scene=white_sands:walking:cockpit:gpu
+20.955 slow ms=50.3 work=37.6 scene=white_sands:walking:cockpit:gpu
+21.058 slow ms=52.8 work=41.0 scene=white_sands:walking:cockpit:gpu
+21.119 slow ms=50.6 work=51.4 scene=white_sands:walking:cockpit:gpu
+21.173 slow ms=74.8 work=39.6 scene=white_sands:walking:cockpit:gpu
+21.280 slow ms=51.6 work=46.5 scene=white_sands:walking:cockpit:gpu
+21.325 slow ms=55.9 work=41.3 scene=white_sands:walking:cockpit:gpu
+21.427 slow ms=51.7 work=43.1 scene=white_sands:walking:cockpit:gpu
+21.474 slow ms=50.2 work=40.9 scene=white_sands:walking:cockpit:gpu
+21.574 slow ms=55.7 work=40.6 scene=white_sands:walking:cockpit:gpu
+21.723 slow ms=54.8 work=39.2 scene=white_sands:walking:cockpit:gpu
+21.822 pilot heading=43.9
+21.822 slow ms=59.5 work=38.7 scene=white_sands:walking:cockpit:gpu
+21.822 frames n=20 min=40.3 mean=51.3 max=74.8 dropped=41 work=41.4 work_max=51.4 ms=40:1,44:2,47:2,48:3,50:2,51:1,52:3,53:1,55:1,56:2,60:1,75:1 scene=white_sands:walking:cockpit:gpu
+21.922 slow ms=50.8 work=38.6 scene=white_sands:walking:cockpit:gpu
+22.023 slow ms=54.4 work=40.0 scene=white_sands:walking:cockpit:gpu
+22.123 slow ms=50.4 work=39.4 scene=white_sands:walking:cockpit:gpu
+22.223 slow ms=50.1 work=38.9 scene=white_sands:walking:cockpit:gpu
+22.324 slow ms=52.7 work=40.6 scene=white_sands:walking:cockpit:gpu
+22.473 slow ms=51.8 work=39.2 scene=white_sands:walking:cockpit:gpu
+22.571 slow ms=54.0 work=37.8 scene=white_sands:walking:cockpit:gpu
+22.674 slow ms=54.1 work=40.9 scene=white_sands:walking:cockpit:gpu
+22.772 slow ms=50.1 work=38.3 scene=white_sands:walking:cockpit:gpu
+22.830 pilot heading=43.9
+22.830 frames n=20 min=39.3 mean=49.5 max=54.4 dropped=39 work=40.5 work_max=46.8 ms=39:1,45:1,47:2,48:1,49:6,50:3,51:1,52:1,53:1,54:3 scene=white_sands:walking:cockpit:gpu
+22.874 slow ms=58.5 work=41.0 scene=white_sands:walking:cockpit:gpu
+23.028 slow ms=56.0 work=44.1 scene=white_sands:walking:cockpit:gpu
+23.175 slow ms=50.3 work=41.3 scene=white_sands:walking:cockpit:gpu
+23.218 slow ms=54.0 work=34.3 scene=white_sands:walking:cockpit:gpu
+23.271 slow ms=57.7 work=37.6 scene=white_sands:walking:cockpit:gpu
+23.424 slow ms=51.0 work=40.5 scene=white_sands:walking:cockpit:gpu
+23.475 slow ms=52.7 work=40.9 scene=white_sands:walking:cockpit:gpu
+23.529 slow ms=50.5 work=45.7 scene=white_sands:walking:cockpit:gpu
+23.574 slow ms=54.7 work=40.0 scene=white_sands:walking:cockpit:gpu
+23.828 slow ms=62.3 work=44.5 scene=white_sands:walking:cockpit:gpu
+23.873 pilot heading=43.9
+23.874 frames n=21 min=38.3 mean=50.3 max=62.3 dropped=43 work=39.8 work_max=46.1 ms=38:1,43:1,44:2,45:1,48:1,49:4,50:3,51:1,53:1,54:1,55:1,56:1,58:1,59:1,62:1 scene=white_sands:walking:cockpit:gpu
+24.025 slow ms=51.0 work=41.0 scene=white_sands:walking:cockpit:gpu
+24.079 slow ms=52.3 work=45.3 scene=white_sands:walking:cockpit:gpu
+24.123 slow ms=54.3 work=39.6 scene=white_sands:walking:cockpit:gpu
+24.276 slow ms=61.3 work=42.2 scene=white_sands:walking:cockpit:gpu
+24.425 slow ms=52.1 work=41.2 scene=white_sands:walking:cockpit:gpu
+24.469 slow ms=50.6 work=35.2 scene=white_sands:walking:cockpit:gpu
+24.628 slow ms=54.2 work=41.4 scene=white_sands:walking:cockpit:gpu
+24.676 slow ms=53.5 work=42.2 scene=white_sands:walking:cockpit:gpu
+24.825 slow ms=50.7 work=41.9 scene=white_sands:walking:cockpit:gpu
+24.871 slow ms=53.9 work=38.0 scene=white_sands:walking:cockpit:gpu
+24.922 pilot heading=43.9
+24.923 frames n=21 min=42.9 mean=49.7 max=61.3 dropped=43 work=39.4 work_max=45.3 ms=43:1,44:1,45:1,46:3,47:2,48:3,51:3,52:2,53:1,54:3,61:1 scene=white_sands:walking:cockpit:gpu
+24.979 slow ms=51.2 work=45.7 scene=white_sands:walking:cockpit:gpu
+25.026 slow ms=56.6 work=42.7 scene=white_sands:walking:cockpit:gpu
+25.128 slow ms=52.6 work=44.4 scene=white_sands:walking:cockpit:gpu
+25.220 slow ms=54.8 work=36.3 scene=white_sands:walking:cockpit:gpu
+25.374 slow ms=51.3 work=40.8 scene=white_sands:walking:cockpit:gpu
+25.461 slow ms=50.1 work=75.9 scene=white_sands:walking:cockpit:gpu
+25.548 slow ms=86.5 work=81.3 scene=white_sands:walking:cockpit:gpu
+25.639 slow ms=87.5 work=88.8 scene=white_sands:walking:cockpit:gpu
+25.718 slow ms=90.7 work=67.7 scene=white_sands:walking:cockpit:gpu
+25.774 slow ms=93.7 work=40.6 scene=white_sands:walking:cockpit:gpu
+25.878 slow ms=55.7 work=44.7 scene=white_sands:walking:cockpit:gpu
+25.923 frames n=17 min=40.3 mean=59.2 max=93.7 dropped=41 work=50.4 work_max=88.8 ms=40:1,41:1,47:1,49:2,50:2,51:2,53:1,55:1,56:1,57:1,86:1,88:1,91:1,94:1 scene=white_sands:walking:cockpit:gpu
+25.971 pilot heading=43.9
+26.074 slow ms=55.4 work=40.0 scene=white_sands:walking:cockpit:gpu
+26.226 slow ms=52.7 work=42.5 scene=white_sands:walking:cockpit:gpu
+26.275 slow ms=52.3 work=42.0 scene=white_sands:walking:cockpit:gpu
+26.426 slow ms=57.6 work=42.3 scene=white_sands:walking:cockpit:gpu
+26.520 slow ms=57.0 work=36.6 scene=white_sands:walking:cockpit:gpu
+26.572 slow ms=50.0 work=38.9 scene=white_sands:walking:cockpit:gpu
+26.721 slow ms=52.9 work=37.8 scene=white_sands:walking:cockpit:gpu
+26.824 slow ms=54.0 work=40.9 scene=white_sands:walking:cockpit:gpu
+26.925 slow ms=54.1 work=41.2 scene=white_sands:walking:cockpit:gpu
+26.925 frames n=20 min=39.6 mean=50.0 max=57.6 dropped=39 work=40.0 work_max=45.0 ms=40:1,43:1,45:1,47:3,48:1,49:3,50:2,52:1,53:2,54:2,55:1,57:1,58:1 scene=white_sands:walking:cockpit:gpu
+27.046 pilot heading=43.9
+27.046 slow ms=74.6 work=46.1 scene=white_sands:walking:cockpit:gpu
+27.172 slow ms=69.8 work=55.1 scene=white_sands:walking:cockpit:gpu
+27.220 slow ms=56.1 work=36.2 scene=white_sands:walking:cockpit:gpu
+27.270 slow ms=60.5 work=36.9 scene=white_sands:walking:cockpit:gpu
+27.377 slow ms=55.0 work=43.5 scene=white_sands:walking:cockpit:gpu
+27.435 slow ms=52.0 work=51.3 scene=white_sands:walking:cockpit:gpu
+27.494 slow ms=72.2 work=43.4 scene=white_sands:walking:cockpit:gpu
+27.639 slow ms=57.3 work=38.7 scene=white_sands:walking:cockpit:gpu
+27.740 slow ms=53.3 work=39.5 scene=white_sands:walking:cockpit:gpu
+27.841 slow ms=56.7 work=40.9 scene=white_sands:walking:cockpit:gpu
+27.939 frames n=19 min=37.6 mean=53.3 max=74.6 dropped=41 work=43.4 work_max=55.1 ms=38:1,44:3,45:1,46:1,47:1,48:1,50:1,52:1,53:1,55:1,56:1,57:2,61:1,70:1,72:1,75:1 scene=white_sands:walking:cockpit:gpu
+28.047 slow ms=53.4 work=47.3 scene=white_sands:walking:cockpit:gpu
+28.095 pilot heading=43.9
+28.096 slow ms=55.2 work=45.5 scene=white_sands:walking:cockpit:gpu
+28.295 slow ms=54.5 work=44.7 scene=white_sands:walking:cockpit:gpu
+28.341 slow ms=50.7 work=41.0 scene=white_sands:walking:cockpit:gpu
+28.488 slow ms=57.7 work=38.3 scene=white_sands:walking:cockpit:gpu
+28.589 slow ms=50.3 work=38.3 scene=white_sands:walking:cockpit:gpu
+28.687 slow ms=60.9 work=37.1 scene=white_sands:walking:cockpit:gpu
+28.794 slow ms=51.7 work=43.4 scene=white_sands:walking:cockpit:gpu
+28.999 slow ms=55.1 work=198.6 scene=white_sands:walking:cockpit:gpu
+28.999 frames n=18 min=37.8 mean=50.2 max=60.9 dropped=36 work=49.9 work_max=198.6 ms=38:1,44:1,45:1,46:2,48:2,49:1,50:2,51:1,52:1,53:1,54:1,55:2,58:1,61:1 scene=white_sands:walking:cockpit:gpu
+29.071 slow ms=204.9 work=70.5 scene=white_sands:walking:cockpit:gpu
+29.132 walk source=none by=key
+29.132 pilot heading=91.9
+29.133 slow ms=72.2 work=49.2 scene=white_sands:walking:cockpit:gpu
+29.213 slow ms=62.1 work=79.2 scene=white_sands:walking:cockpit:gpu
+29.261 slow ms=79.8 work=44.1 scene=white_sands:walking:cockpit:gpu
+29.403 slow ms=56.4 work=36.3 scene=white_sands:walking:cockpit:gpu
+29.771 slow ms=51.8 work=37.9 scene=white_sands:walking:cockpit:gpu
+29.916 slow ms=62.0 work=32.7 scene=white_sands:walking:cockpit:gpu
+30.023 frames n=21 min=16.7 mean=56.6 max=204.9 dropped=50 work=40.3 work_max=79.2 ms=17:1,33:1,34:1,38:2,47:1,48:2,49:2,50:4,52:1,56:1,62:2,72:1,80:1,100:1 scene=white_sands:walking:cockpit:gpu
+30.126 walk source=none by=key
+30.126 pilot heading=183.3
+30.126 slow ms=50.0 work=26.4 scene=white_sands:walking:cockpit:gpu
+30.456 slow ms=50.0 work=22.2 scene=white_sands:walking:cockpit:gpu
+30.617 slow ms=50.0 work=17.1 scene=white_sands:walking:cockpit:gpu
+31.031 frames n=47 min=16.3 mean=22.0 max=50.0 dropped=15 work=17.7 work_max=26.7 ms=16:2,17:34,27:2,33:1,34:2,39:1,40:1,50:4 scene=white_sands:walking:cockpit:gpu
+31.111 walk source=none by=key
+31.111 pilot heading=273.2
+31.567 slow ms=50.0 work=33.4 scene=white_sands:walking:cockpit:gpu
+31.599 slow ms=50.0 work=15.9 scene=white_sands:walking:cockpit:gpu
+32.043 frames n=56 min=16.7 mean=18.2 max=50.0 dropped=5 work=13.3 work_max=33.4 ms=17:53,33:1,50:2 scene=white_sands:walking:cockpit:gpu
+32.112 walk source=none by=key
+32.112 pilot heading=261.3
+32.625 slow ms=50.0 work=25.1 scene=white_sands:walking:cockpit:gpu
+32.914 slow ms=57.2 work=30.5 scene=white_sands:walking:cockpit:gpu
+33.079 frames n=41 min=15.7 mean=24.2 max=57.2 dropped=19 work=21.6 work_max=45.3 ms=16:1,17:26,25:1,33:4,34:2,41:2,42:1,43:2,50:1,57:1 scene=white_sands:walking:cockpit:gpu
+33.127 slow ms=53.9 work=43.3 scene=white_sands:walking:cockpit:gpu
+33.190 walk source=none by=key
+33.190 pilot heading=168.3
+33.252 slow ms=63.4 work=51.8 scene=white_sands:walking:cockpit:gpu
+33.333 slow ms=65.0 work=66.1 scene=white_sands:walking:cockpit:gpu
+33.389 slow ms=77.5 work=55.4 scene=white_sands:walking:cockpit:gpu
+33.456 slow ms=55.8 work=55.4 scene=white_sands:walking:cockpit:gpu
+33.534 slow ms=66.9 work=67.0 scene=white_sands:walking:cockpit:gpu
+33.598 slow ms=93.6 work=47.6 scene=white_sands:walking:cockpit:gpu
+33.717 slow ms=68.1 work=49.7 scene=white_sands:walking:cockpit:gpu
+33.765 slow ms=51.0 work=48.1 scene=white_sands:walking:cockpit:gpu
+33.878 slow ms=61.2 work=44.4 scene=white_sands:walking:cockpit:gpu
+33.932 slow ms=51.3 work=48.4 scene=white_sands:walking:cockpit:gpu
+33.986 slow ms=54.2 work=52.0 scene=white_sands:walking:cockpit:gpu
+34.048 slow ms=67.0 work=48.2 scene=white_sands:walking:cockpit:gpu
+34.155 frames n=17 min=48.2 mean=60.2 max=93.6 dropped=45 work=55.8 work_max=104.5 ms=48:1,49:3,51:2,54:2,56:1,61:1,63:1,65:1,67:2,68:1,78:1,94:1 scene=white_sands:walking:cockpit:gpu
+34.217 walk source=none by=key
+34.217 pilot heading=76.9
+34.218 slow ms=106.9 work=50.8 scene=white_sands:walking:cockpit:gpu
+34.277 slow ms=77.5 work=43.8 scene=white_sands:walking:cockpit:gpu
+34.379 slow ms=54.4 work=45.9 scene=white_sands:walking:cockpit:gpu
+34.593 slow ms=58.8 work=59.3 scene=white_sands:walking:cockpit:gpu
+34.659 slow ms=59.8 work=58.3 scene=white_sands:walking:cockpit:gpu
+34.730 slow ms=66.1 work=62.8 scene=white_sands:walking:cockpit:gpu
+34.803 slow ms=70.5 work=69.0 scene=white_sands:walking:cockpit:gpu
+34.880 slow ms=86.0 work=63.2 scene=white_sands:walking:cockpit:gpu
+34.945 slow ms=64.0 work=61.6 scene=white_sands:walking:cockpit:gpu
+35.012 slow ms=65.2 work=61.8 scene=white_sands:walking:cockpit:gpu
+35.071 slow ms=66.8 work=53.7 scene=white_sands:walking:cockpit:gpu
+35.140 slow ms=58.4 work=56.0 scene=white_sands:walking:cockpit:gpu
+35.210 slow ms=69.3 work=59.9 scene=white_sands:walking:cockpit:gpu
+35.210 frames n=17 min=44.6 mean=64.2 max=106.9 dropped=50 work=54.6 work_max=69.0 ms=45:1,47:1,48:2,54:1,58:1,59:1,60:1,64:1,65:1,66:1,67:1,69:1,71:1,77:1,86:1,100:1 scene=white_sands:walking:cockpit:gpu
+35.271 walk source=none by=key
+35.271 pilot heading=43.9
+35.272 slow ms=70.3 work=54.9 scene=white_sands:walking:cockpit:gpu
+35.332 slow ms=61.9 work=48.2 scene=white_sands:walking:cockpit:gpu
+35.392 slow ms=59.9 work=58.4 scene=white_sands:walking:cockpit:gpu
+35.455 slow ms=60.1 work=54.8 scene=white_sands:walking:cockpit:gpu
+35.576 slow ms=63.0 work=109.0 scene=white_sands:walking:cockpit:gpu
+35.624 slow ms=121.2 work=40.1 scene=white_sands:walking:cockpit:gpu
+35.725 slow ms=59.4 work=40.9 scene=white_sands:walking:cockpit:gpu
+35.816 slow ms=58.0 work=32.2 scene=white_sands:walking:cockpit:gpu
+36.179 slow ms=50.0 work=29.1 scene=white_sands:walking:cockpit:gpu
+36.257 frames n=22 min=16.7 mean=48.5 max=121.2 dropped=42 work=41.8 work_max=109.0 ms=17:1,32:1,33:4,34:3,41:1,42:1,48:1,50:2,58:1,59:1,60:2,62:1,63:1,70:1,100:1 scene=white_sands:walking:cockpit:gpu
+36.309 pilot heading=43.9
+36.370 slow ms=53.1 work=52.8 scene=white_sands:walking:cockpit:gpu
+36.440 slow ms=72.5 work=56.0 scene=white_sands:walking:cockpit:gpu
+36.492 slow ms=57.4 work=41.9 scene=white_sands:walking:cockpit:gpu
+36.543 slow ms=52.6 work=43.1 scene=white_sands:walking:cockpit:gpu
+36.589 slow ms=51.2 work=39.0 scene=white_sands:walking:cockpit:gpu
+36.708 slow ms=51.1 work=54.3 scene=white_sands:walking:cockpit:gpu
+36.755 slow ms=68.2 work=37.7 scene=white_sands:walking:cockpit:gpu
+36.859 slow ms=51.4 work=42.1 scene=white_sands:walking:cockpit:gpu
+36.903 slow ms=53.0 work=36.1 scene=white_sands:walking:cockpit:gpu
+36.950 slow ms=56.9 work=32.8 scene=white_sands:walking:cockpit:gpu
+37.086 slow ms=52.7 work=35.4 scene=white_sands:walking:cockpit:gpu
+37.147 slow ms=50.0 work=46.5 scene=white_sands:walking:cockpit:gpu
+37.295 slow ms=51.0 work=44.8 scene=white_sands:walking:cockpit:gpu
+37.295 frames n=20 min=33.6 mean=51.5 max=72.5 dropped=40 work=42.0 work_max=56.0 ms=34:1,40:1,45:1,46:1,47:1,48:1,49:1,50:1,51:4,53:4,57:2,68:1,72:1 scene=white_sands:walking:cockpit:gpu
+37.342 pilot heading=43.9
+37.342 slow ms=57.1 work=41.5 scene=white_sands:walking:cockpit:gpu
+37.441 slow ms=50.2 work=40.1 scene=white_sands:walking:cockpit:gpu
+37.575 slow ms=79.2 work=41.2 scene=white_sands:walking:cockpit:gpu
+37.622 slow ms=54.7 work=38.9 scene=white_sands:walking:cockpit:gpu
+37.725 slow ms=51.0 work=41.7 scene=white_sands:walking:cockpit:gpu
+37.778 slow ms=51.9 work=44.3 scene=white_sands:walking:cockpit:gpu
+37.830 slow ms=52.6 work=45.8 scene=white_sands:walking:cockpit:gpu
+37.876 slow ms=51.9 work=42.8 scene=white_sands:walking:cockpit:gpu
+37.973 slow ms=52.3 work=39.2 scene=white_sands:walking:cockpit:gpu
+38.200 slow ms=52.7 work=66.0 scene=white_sands:walking:cockpit:gpu
+38.294 slow ms=91.1 work=77.5 scene=white_sands:walking:cockpit:gpu
+38.345 slow ms=78.4 work=44.5 scene=white_sands:walking:cockpit:gpu
+38.345 frames n=19 min=44.4 mean=55.6 max=91.1 dropped=44 work=46.2 work_max=77.5 ms=44:1,47:2,48:2,49:1,50:2,51:1,52:3,53:2,55:1,57:1,78:1,79:1,91:1 scene=white_sands:walking:cockpit:gpu
+38.386 pilot heading=43.9
+38.387 slow ms=50.3 work=36.7 scene=white_sands:walking:cockpit:gpu
+38.495 slow ms=56.5 work=44.4 scene=white_sands:walking:cockpit:gpu
+38.542 slow ms=51.4 work=41.9 scene=white_sands:walking:cockpit:gpu
+38.643 slow ms=52.9 work=42.9 scene=white_sands:walking:cockpit:gpu
+38.744 slow ms=56.2 work=43.5 scene=white_sands:walking:cockpit:gpu
+38.851 slow ms=52.3 work=51.2 scene=white_sands:walking:cockpit:gpu
+38.926 slow ms=69.9 work=59.6 scene=white_sands:walking:cockpit:gpu
+38.977 slow ms=60.4 work=43.6 scene=white_sands:walking:cockpit:gpu
+39.030 slow ms=51.3 work=46.7 scene=white_sands:walking:cockpit:gpu
+39.072 slow ms=52.5 work=38.7 scene=white_sands:walking:cockpit:gpu
+39.175 slow ms=56.8 work=41.6 scene=white_sands:walking:cockpit:gpu
+39.280 slow ms=53.2 work=46.1 scene=white_sands:walking:cockpit:gpu
+39.334 slow ms=51.6 work=49.9 scene=white_sands:walking:cockpit:gpu
+39.387 slow ms=53.7 work=52.9 scene=white_sands:walking:cockpit:gpu
+39.387 frames n=20 min=41.9 mean=52.0 max=69.9 dropped=42 work=44.8 work_max=59.6 ms=42:2,44:1,46:1,47:1,48:1,50:1,51:2,52:3,53:2,54:1,56:1,57:2,60:1,70:1 scene=white_sands:walking:cockpit:gpu
+39.443 pilot heading=43.9
+39.444 slow ms=53.4 work=43.3 scene=white_sands:walking:cockpit:gpu
+39.490 slow ms=56.7 work=39.4 scene=white_sands:walking:cockpit:gpu
+39.601 slide control=stick forward=0.00 back=0.00 left=5.00 right=0.00 held=5.000
+39.646 slow ms=52.1 work=45.8 scene=white_sands:walking:cockpit:gpu
+39.690 slow ms=54.9 work=39.8 scene=white_sands:walking:cockpit:gpu
+39.792 slow ms=51.6 work=41.6 scene=white_sands:walking:cockpit:gpu
+39.843 slow ms=50.4 work=42.8 scene=white_sands:walking:cockpit:gpu
+39.890 slow ms=51.3 work=40.1 scene=white_sands:walking:cockpit:gpu
+39.986 slow ms=51.6 work=36.1 scene=white_sands:walking:cockpit:gpu
+40.036 slow ms=57.1 work=35.5 scene=white_sands:walking:cockpit:gpu
+40.197 slow ms=60.5 work=47.1 scene=white_sands:walking:cockpit:gpu
+40.395 slow ms=53.7 work=44.6 scene=white_sands:walking:cockpit:gpu
+40.395 frames n=20 min=39.5 mean=50.6 max=60.5 dropped=40 work=41.3 work_max=47.1 ms=40:1,43:1,44:1,46:1,47:1,49:1,50:4,51:1,52:3,53:1,54:1,55:1,57:2,60:1 scene=white_sands:walking:cockpit:gpu
+40.439 pilot heading=43.9
+40.549 slow ms=56.9 work=49.0 scene=white_sands:walking:cockpit:gpu
+40.597 slow ms=52.5 work=46.5 scene=white_sands:walking:cockpit:gpu
+40.720 slow ms=69.2 work=52.7 scene=white_sands:walking:cockpit:gpu
+40.781 slow ms=66.7 work=47.7 scene=white_sands:walking:cockpit:gpu
+40.877 slow ms=51.5 work=43.7 scene=white_sands:walking:cockpit:gpu
+40.971 slow ms=52.3 work=37.8 scene=white_sands:walking:cockpit:gpu
+41.105 slow ms=65.7 work=54.9 scene=white_sands:walking:cockpit:gpu
+41.162 slow ms=69.0 work=44.9 scene=white_sands:walking:cockpit:gpu
+41.220 slow ms=56.0 work=53.0 scene=white_sands:walking:cockpit:gpu
+41.273 slow ms=70.7 work=39.8 scene=white_sands:walking:cockpit:gpu
+41.452 slow ms=52.0 work=68.2 scene=white_sands:walking:cockpit:gpu
+41.453 frames n=19 min=40.6 mean=54.1 max=70.7 dropped=42 work=47.5 work_max=68.2 ms=41:1,42:1,44:1,45:1,48:1,49:2,50:1,52:4,56:1,57:1,66:1,67:1,69:2,71:1 scene=white_sands:walking:cockpit:gpu
+41.506 pilot heading=43.9
+41.507 slow ms=91.0 work=39.7 scene=white_sands:walking:cockpit:gpu
+41.624 slow ms=50.5 work=55.9 scene=white_sands:walking:cockpit:gpu
+41.634 slide control=stick forward=0.00 back=0.00 left=0.00 right=2.03 held=2.033
+41.679 slow ms=66.3 work=45.6 scene=white_sands:walking:cockpit:gpu
+41.732 slow ms=58.4 work=48.7 scene=white_sands:walking:cockpit:gpu
+41.775 slow ms=50.5 work=41.3 scene=white_sands:walking:cockpit:gpu
+41.876 slow ms=56.5 work=42.2 scene=white_sands:walking:cockpit:gpu
+42.034 slow ms=57.3 work=50.7 scene=white_sands:walking:cockpit:gpu
+42.096 slow ms=67.3 work=45.5 scene=white_sands:walking:cockpit:gpu
+42.281 slow ms=77.6 work=64.6 scene=white_sands:walking:cockpit:gpu
+42.359 slow ms=65.6 work=75.8 scene=white_sands:walking:cockpit:gpu
+42.407 slow ms=77.6 work=39.6 scene=white_sands:walking:cockpit:gpu
+42.459 frames n=18 min=40.8 mean=57.3 max=91.0 dropped=45 work=47.5 work_max=75.8 ms=41:1,42:2,45:1,47:1,48:1,49:1,51:2,56:1,57:1,58:1,66:2,67:1,78:2,91:1 scene=white_sands:walking:cockpit:gpu
+42.502 pilot heading=43.9
+42.502 slow ms=51.8 work=35.5 scene=white_sands:walking:cockpit:gpu
+42.553 slow ms=57.2 work=36.0 scene=white_sands:walking:cockpit:gpu
+42.607 slow ms=50.0 work=40.3 scene=white_sands:walking:cockpit:gpu
+42.804 slow ms=59.9 work=36.9 scene=white_sands:walking:cockpit:gpu
+42.902 slow ms=53.6 work=35.2 scene=white_sands:walking:cockpit:gpu
+42.965 slow ms=58.6 work=47.6 scene=white_sands:walking:cockpit:gpu
+43.108 slow ms=54.3 work=41.2 scene=white_sands:walking:cockpit:gpu
+43.207 slow ms=54.0 work=40.4 scene=white_sands:walking:cockpit:gpu
+43.353 slow ms=50.9 work=35.7 scene=white_sands:walking:cockpit:gpu
+43.411 slow ms=58.8 work=43.7 scene=white_sands:walking:cockpit:gpu
+43.504 frames n=21 min=37.8 mean=50.0 max=59.9 dropped=43 work=39.5 work_max=47.6 ms=38:1,41:1,42:1,45:2,46:1,47:1,49:3,50:2,51:1,52:1,54:3,57:1,59:2,60:1 scene=white_sands:walking:cockpit:gpu
+43.590 pilot heading=43.9
+43.648 slow ms=87.4 work=47.9 scene=white_sands:walking:cockpit:gpu
+43.694 slow ms=57.3 work=43.9 scene=white_sands:walking:cockpit:gpu
+43.800 slow ms=54.8 work=49.3 scene=white_sands:walking:cockpit:gpu
+43.842 slow ms=50.6 work=41.8 scene=white_sands:walking:cockpit:gpu
+43.945 slow ms=52.9 work=44.9 scene=white_sands:walking:cockpit:gpu
+44.074 slow ms=70.9 work=57.4 scene=white_sands:walking:cockpit:gpu
+44.121 slow ms=58.4 work=37.4 scene=white_sands:walking:cockpit:gpu
+44.234 slow ms=57.3 work=50.1 scene=white_sands:walking:cockpit:gpu
+44.300 slow ms=71.2 work=50.1 scene=white_sands:walking:cockpit:gpu
+44.340 slow ms=50.9 work=39.7 scene=white_sands:walking:cockpit:gpu
+44.442 slow ms=59.0 work=41.4 scene=white_sands:walking:cockpit:gpu
+44.544 frames n=19 min=40.0 mean=54.4 max=87.4 dropped=43 work=46.6 work_max=74.1 ms=40:1,42:1,43:1,46:2,47:1,48:1,50:1,51:2,53:1,55:1,57:2,58:1,59:1,71:2,87:1 scene=white_sands:walking:cockpit:gpu
+44.604 pilot heading=43.9
+44.604 slow ms=54.9 work=54.0 scene=white_sands:walking:cockpit:gpu
+44.656 slow ms=60.0 work=38.8 scene=white_sands:walking:cockpit:gpu
+44.707 slow ms=51.6 work=40.5 scene=white_sands:walking:cockpit:gpu
+44.763 slow ms=51.7 work=45.8 scene=white_sands:walking:cockpit:gpu
+44.806 slow ms=55.7 work=38.7 scene=white_sands:walking:cockpit:gpu
+44.906 slow ms=56.8 work=39.3 scene=white_sands:walking:cockpit:gpu
+45.014 slow ms=57.1 work=47.4 scene=white_sands:walking:cockpit:gpu
+45.056 slow ms=51.2 work=39.2 scene=white_sands:walking:cockpit:gpu
+45.156 slow ms=56.9 work=38.9 scene=white_sands:walking:cockpit:gpu
+45.266 slow ms=54.4 work=49.4 scene=white_sands:walking:cockpit:gpu
+45.307 slow ms=56.2 work=39.8 scene=white_sands:walking:cockpit:gpu
+45.414 slow ms=60.0 work=46.8 scene=white_sands:walking:cockpit:gpu
+45.593 frames n=20 min=40.3 mean=51.2 max=60.0 dropped=40 work=45.9 work_max=75.6 ms=40:1,42:1,43:2,44:1,47:1,50:2,51:1,52:2,54:1,55:1,56:2,57:3,60:2 scene=white_sands:walking:cockpit:gpu
+45.647 pilot heading=43.9
+45.647 slow ms=78.6 work=47.1 scene=white_sands:walking:cockpit:gpu
+45.754 slow ms=54.8 work=103.9 scene=white_sands:walking:cockpit:gpu
+45.824 slow ms=107.5 work=57.3 scene=white_sands:walking:cockpit:gpu
+45.935 slow ms=69.3 work=101.8 scene=white_sands:walking:cockpit:gpu
+46.057 slow ms=113.7 work=106.8 scene=white_sands:walking:cockpit:gpu
+46.122 slow ms=119.3 work=55.3 scene=white_sands:walking:cockpit:gpu
+46.232 slow ms=65.7 work=98.2 scene=white_sands:walking:cockpit:gpu
+46.352 slow ms=109.8 work=118.3 scene=white_sands:walking:cockpit:gpu
+46.447 slow ms=133.3 work=79.3 scene=white_sands:walking:cockpit:gpu
+46.521 slow ms=81.2 work=70.5 scene=white_sands:walking:cockpit:gpu
+46.576 slow ms=73.6 work=41.9 scene=white_sands:walking:cockpit:gpu
+46.620 slow ms=54.8 work=36.2 scene=white_sands:walking:cockpit:gpu
+46.620 frames n=12 min=54.8 mean=88.5 max=133.3 dropped=51 work=76.4 work_max=118.3 ms=55:2,66:1,69:1,74:1,79:1,81:1,100:5 scene=white_sands:walking:cockpit:gpu
+46.678 pilot heading=43.9
+46.679 slow ms=57.1 work=45.1 scene=white_sands:walking:cockpit:gpu
+46.813 slow ms=83.3 work=46.3 scene=white_sands:walking:cockpit:gpu
+46.864 slow ms=51.1 work=47.0 scene=white_sands:walking:cockpit:gpu
+46.908 slow ms=50.3 work=41.6 scene=white_sands:walking:cockpit:gpu
+47.031 slow ms=73.6 work=47.6 scene=white_sands:walking:cockpit:gpu
+47.164 slow ms=82.0 work=47.0 scene=white_sands:walking:cockpit:gpu
+47.247 slow ms=50.7 work=79.9 scene=white_sands:walking:cockpit:gpu
+47.301 slow ms=82.6 work=51.0 scene=white_sands:walking:cockpit:gpu
+47.368 slow ms=69.2 work=51.4 scene=white_sands:walking:cockpit:gpu
+47.447 slow ms=66.7 work=63.2 scene=white_sands:walking:cockpit:gpu
+47.504 slow ms=64.1 work=53.6 scene=white_sands:walking:cockpit:gpu
+47.566 slow ms=57.3 work=49.2 scene=white_sands:walking:cockpit:gpu
+47.622 slow ms=62.3 work=55.1 scene=white_sands:walking:cockpit:gpu
+47.622 frames n=16 min=44.4 mean=61.9 max=83.3 dropped=43 work=56.4 work_max=80.0 ms=44:1,47:1,49:1,50:1,51:2,57:2,62:1,64:1,67:1,69:1,74:1,82:1,83:2 scene=white_sands:walking:cockpit:gpu
+47.731 pilot heading=43.9
+47.732 slow ms=55.5 work=98.1 scene=white_sands:walking:cockpit:gpu
+47.799 slow ms=110.1 work=65.5 scene=white_sands:walking:cockpit:gpu
+47.846 slow ms=67.0 work=45.9 scene=white_sands:walking:cockpit:gpu
+47.972 slow ms=63.5 work=55.5 scene=white_sands:walking:cockpit:gpu
+48.045 slow ms=62.8 work=60.9 scene=white_sands:walking:cockpit:gpu
+48.112 slow ms=72.5 work=61.6 scene=white_sands:walking:cockpit:gpu
+48.177 slow ms=66.9 work=59.6 scene=white_sands:walking:cockpit:gpu
+48.254 slow ms=65.3 work=70.6 scene=white_sands:walking:cockpit:gpu
+48.348 slow ms=77.8 work=80.9 scene=white_sands:walking:cockpit:gpu
+48.431 slow ms=93.1 work=80.0 scene=white_sands:walking:cockpit:gpu
+48.519 slow ms=83.2 work=85.3 scene=white_sands:walking:cockpit:gpu
+48.635 slow ms=101.5 work=101.6 scene=white_sands:walking:cockpit:gpu
+48.635 frames n=13 min=47.2 mean=74.3 max=110.1 dropped=46 work=71.1 work_max=101.6 ms=47:1,56:1,63:1,64:1,65:1,67:2,73:1,78:1,83:1,93:1,100:2 scene=white_sands:walking:cockpit:gpu
+48.710 pilot heading=43.9
+48.711 slow ms=116.7 work=60.7 scene=white_sands:walking:cockpit:gpu
+48.780 slow ms=61.5 work=63.4 scene=white_sands:walking:cockpit:gpu
+48.857 event name=player from=walking to=flying
+48.858 frames n=2 min=61.5 mean=89.1 max=116.7 dropped=9 work=62.0 work_max=63.4 ms=62:1,100:1 scene=white_sands:walking:cockpit:gpu
+48.858 context scene=white_sands:flying:cockpit:gpu page=flight kind=free_flight world=white_sands aircraft=standard player=flying remote=0 view=cockpit paused=0 renderer=gpu drawing=gpu
+48.859 slide control=stick forward=0.00 back=0.00 left=0.00 right=3.21 held=3.208
+48.862 slow ms=69.7 work=78.0 scene=white_sands:flying:cockpit:gpu
+48.957 tilt event=centre cause=boarded orientation=landscape_right quarters=0 x=-0.242 y=-0.664 z=-0.707 lean=41.6
+48.957 slow ms=92.7 work=73.8 scene=white_sands:flying:cockpit:gpu
+49.018 slow ms=84.2 work=50.7 scene=white_sands:flying:cockpit:gpu
+49.094 slow ms=75.1 work=60.5 scene=white_sands:flying:cockpit:gpu
+49.142 slow ms=61.6 work=41.6 scene=white_sands:flying:cockpit:gpu
+49.267 slow ms=74.0 work=49.7 scene=white_sands:flying:cockpit:gpu
+49.307 slow ms=50.6 work=39.9 scene=white_sands:flying:cockpit:gpu
+49.409 slow ms=52.3 work=42.5 scene=white_sands:flying:cockpit:gpu
+49.462 slow ms=50.1 work=44.9 scene=white_sands:flying:cockpit:gpu
+49.520 slow ms=52.4 work=52.8 scene=white_sands:flying:cockpit:gpu
+49.585 slow ms=71.1 work=51.1 scene=white_sands:flying:cockpit:gpu
+49.648 slow ms=66.7 work=47.9 scene=white_sands:flying:cockpit:gpu
+49.699 stick source=made_up x=0 y=0 steadied=1
+49.699 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+49.736 slow ms=51.5 work=35.9 scene=white_sands:flying:cockpit:gpu
+49.893 frames n=19 min=40.2 mean=59.4 max=92.7 dropped=49 work=49.4 work_max=78.0 ms=40:1,43:1,47:1,48:1,49:1,50:2,51:1,52:3,62:1,67:1,70:1,71:1,74:1,75:1,84:1,93:1 scene=white_sands:flying:cockpit:gpu
+49.946 slow ms=52.8 work=45.5 scene=white_sands:flying:cockpit:gpu
+49.999 slow ms=53.3 work=48.9 scene=white_sands:flying:cockpit:gpu
+50.045 slow ms=53.4 work=44.6 scene=white_sands:flying:cockpit:gpu
+50.151 slow ms=52.4 work=51.3 scene=white_sands:flying:cockpit:gpu
+50.227 slow ms=68.8 work=59.8 scene=white_sands:flying:cockpit:gpu
+50.288 slow ms=60.7 work=54.1 scene=white_sands:flying:cockpit:gpu
+50.346 slow ms=61.1 work=46.0 scene=white_sands:flying:cockpit:gpu
+50.407 slow ms=59.4 work=55.2 scene=white_sands:flying:cockpit:gpu
+50.465 slow ms=59.3 work=47.5 scene=white_sands:flying:cockpit:gpu
+50.511 slow ms=58.0 work=44.1 scene=white_sands:flying:cockpit:gpu
+50.637 slow ms=66.3 work=53.9 scene=white_sands:flying:cockpit:gpu
+50.696 stick source=made_up x=0 y=0 steadied=1
+50.696 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+50.696 slow ms=60.5 work=45.9 scene=white_sands:flying:cockpit:gpu
+50.751 slow ms=58.5 work=50.4 scene=white_sands:flying:cockpit:gpu
+50.813 slow ms=69.6 work=46.6 scene=white_sands:flying:cockpit:gpu
+50.910 frames n=18 min=45.7 mean=56.8 max=69.6 dropped=45 work=49.4 work_max=60.6 ms=46:1,47:1,48:1,49:1,52:1,53:3,58:2,59:2,61:3,66:1,69:1,70:1 scene=white_sands:flying:cockpit:gpu
+51.009 slow ms=56.7 work=41.8 scene=white_sands:flying:cockpit:gpu
+51.119 slow ms=56.1 work=51.6 scene=white_sands:flying:cockpit:gpu
+51.177 slow ms=67.8 work=43.5 scene=white_sands:flying:cockpit:gpu
+51.293 slow ms=63.0 work=42.0 scene=white_sands:flying:cockpit:gpu
+51.349 slow ms=52.5 work=48.3 scene=white_sands:flying:cockpit:gpu
+51.398 slow ms=56.2 work=47.3 scene=white_sands:flying:cockpit:gpu
+51.589 slow ms=74.4 work=54.9 scene=white_sands:flying:cockpit:gpu
+51.640 slow ms=68.0 work=40.2 scene=white_sands:flying:cockpit:gpu
+51.698 stick source=made_up x=0 y=0 steadied=1
+51.698 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+51.699 slow ms=51.8 work=48.3 scene=white_sands:flying:cockpit:gpu
+51.749 slow ms=58.5 work=48.8 scene=white_sands:flying:cockpit:gpu
+51.896 slow ms=53.4 work=45.9 scene=white_sands:flying:cockpit:gpu
+51.945 slow ms=50.6 work=45.2 scene=white_sands:flying:cockpit:gpu
+51.945 frames n=19 min=42.5 mean=54.4 max=74.4 dropped=43 work=48.2 work_max=70.4 ms=43:2,44:1,47:1,49:2,50:1,51:1,52:1,53:2,56:2,57:1,59:1,63:1,68:2,74:1 scene=white_sands:flying:cockpit:gpu
+52.059 slow ms=70.4 work=42.3 scene=white_sands:flying:cockpit:gpu
+52.225 slow ms=51.9 work=57.9 scene=white_sands:flying:cockpit:gpu
+52.299 slow ms=65.3 work=65.6 scene=white_sands:flying:cockpit:gpu
+52.350 slow ms=74.4 work=49.3 scene=white_sands:flying:cockpit:gpu
+52.398 slow ms=50.2 work=48.2 scene=white_sands:flying:cockpit:gpu
+52.510 slow ms=50.9 work=59.4 scene=white_sands:flying:cockpit:gpu
+52.566 slow ms=60.8 work=49.1 scene=white_sands:flying:cockpit:gpu
+52.618 slow ms=55.8 work=51.6 scene=white_sands:flying:cockpit:gpu
+52.683 slow ms=66.7 work=49.1 scene=white_sands:flying:cockpit:gpu
+52.725 stick source=made_up x=0 y=0 steadied=1
+52.725 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+52.829 slow ms=56.0 work=45.1 scene=white_sands:flying:cockpit:gpu
+52.979 slow ms=53.6 work=45.2 scene=white_sands:flying:cockpit:gpu
+52.979 frames n=19 min=42.9 mean=54.5 max=74.4 dropped=43 work=48.8 work_max=65.6 ms=43:2,48:2,49:3,50:2,51:1,52:1,54:1,56:2,61:1,65:1,67:1,70:1,74:1 scene=white_sands:flying:cockpit:gpu
+53.102 slow ms=58.3 work=51.9 scene=white_sands:flying:cockpit:gpu
+53.182 slow ms=79.0 work=64.7 scene=white_sands:flying:cockpit:gpu
+53.228 slow ms=65.8 work=44.5 scene=white_sands:flying:cockpit:gpu
+53.347 slow ms=71.1 work=46.7 scene=white_sands:flying:cockpit:gpu
+53.468 slow ms=61.7 work=51.4 scene=white_sands:flying:cockpit:gpu
+53.529 slow ms=74.1 work=45.5 scene=white_sands:flying:cockpit:gpu
+53.640 slow ms=70.3 work=39.9 scene=white_sands:flying:cockpit:gpu
+53.765 stick source=made_up x=0 y=0 steadied=1
+53.765 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+53.766 slow ms=76.0 work=49.2 scene=white_sands:flying:cockpit:gpu
+53.910 slow ms=59.4 work=76.8 scene=white_sands:flying:cockpit:gpu
+53.971 slow ms=85.3 work=54.3 scene=white_sands:flying:cockpit:gpu
+54.036 slow ms=61.1 work=52.4 scene=white_sands:flying:cockpit:gpu
+54.036 frames n=17 min=40.7 mean=61.2 max=85.3 dropped=46 work=53.0 work_max=76.8 ms=41:1,46:2,48:2,50:1,58:1,59:1,61:1,62:1,66:1,70:1,71:1,74:1,76:1,79:1,85:1 scene=white_sands:flying:cockpit:gpu
+54.106 slow ms=77.6 work=55.7 scene=white_sands:flying:cockpit:gpu
+54.166 slow ms=56.5 work=49.3 scene=white_sands:flying:cockpit:gpu
+54.212 slow ms=60.2 work=45.1 scene=white_sands:flying:cockpit:gpu
+54.328 slow ms=69.2 work=45.0 scene=white_sands:flying:cockpit:gpu
+54.434 slow ms=54.0 work=50.8 scene=white_sands:flying:cockpit:gpu
+54.493 slow ms=66.4 work=43.1 scene=white_sands:flying:cockpit:gpu
+54.604 slow ms=54.1 work=53.5 scene=white_sands:flying:cockpit:gpu
+54.664 slow ms=56.5 work=47.4 scene=white_sands:flying:cockpit:gpu
+54.720 slow ms=60.8 work=53.4 scene=white_sands:flying:cockpit:gpu
+54.777 stick source=made_up x=0 y=0 steadied=1
+54.777 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+54.778 slow ms=68.2 work=44.2 scene=white_sands:flying:cockpit:gpu
+54.878 slow ms=50.7 work=44.8 scene=white_sands:flying:cockpit:gpu
+54.939 slow ms=50.1 work=55.1 scene=white_sands:flying:cockpit:gpu
+54.996 slow ms=60.3 work=45.9 scene=white_sands:flying:cockpit:gpu
+55.054 slow ms=57.5 work=53.6 scene=white_sands:flying:cockpit:gpu
+55.054 frames n=18 min=43.8 mean=56.9 max=77.6 dropped=44 work=49.6 work_max=64.3 ms=44:1,45:1,46:1,48:1,50:1,51:1,54:2,57:2,58:1,60:2,61:1,66:1,68:1,69:1,78:1 scene=white_sands:flying:cockpit:gpu
+55.118 slow ms=57.7 work=51.0 scene=white_sands:flying:cockpit:gpu
+55.190 slow ms=78.8 work=56.8 scene=white_sands:flying:cockpit:gpu
+55.261 slow ms=57.6 work=60.9 scene=white_sands:flying:cockpit:gpu
+55.316 slow ms=72.1 work=48.8 scene=white_sands:flying:cockpit:gpu
+55.375 slow ms=53.2 work=57.8 scene=white_sands:flying:cockpit:gpu
+55.429 slow ms=59.3 work=45.8 scene=white_sands:flying:cockpit:gpu
+55.486 slow ms=54.3 work=52.3 scene=white_sands:flying:cockpit:gpu
+55.547 slow ms=70.1 work=47.2 scene=white_sands:flying:cockpit:gpu
+55.750 slow ms=59.3 work=50.2 scene=white_sands:flying:cockpit:gpu
+55.794 stick source=made_up x=0 y=0 steadied=1
+55.794 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+55.794 slow ms=50.7 work=43.5 scene=white_sands:flying:cockpit:gpu
+55.901 slow ms=53.3 work=51.2 scene=white_sands:flying:cockpit:gpu
+55.960 slow ms=68.7 work=43.6 scene=white_sands:flying:cockpit:gpu
+56.065 slow ms=54.6 work=48.0 scene=white_sands:flying:cockpit:gpu
+56.065 frames n=18 min=43.7 mean=56.6 max=78.8 dropped=43 work=49.3 work_max=60.9 ms=44:2,45:1,48:2,51:1,53:2,54:1,55:1,58:2,59:2,69:1,70:1,72:1,79:1 scene=white_sands:flying:cockpit:gpu
+56.184 slow ms=60.3 work=49.9 scene=white_sands:flying:cockpit:gpu
+56.246 slow ms=74.2 work=46.0 scene=white_sands:flying:cockpit:gpu
+56.376 slow ms=61.3 work=58.7 scene=white_sands:flying:cockpit:gpu
+56.435 slow ms=72.6 work=51.6 scene=white_sands:flying:cockpit:gpu
+56.495 slow ms=69.3 work=44.0 scene=white_sands:flying:cockpit:gpu
+56.590 slow ms=50.3 work=40.2 scene=white_sands:flying:cockpit:gpu
+56.688 slow ms=52.4 work=37.9 scene=white_sands:flying:cockpit:gpu
+56.793 slow ms=55.6 work=42.7 scene=white_sands:flying:cockpit:gpu
+56.840 stick source=made_up x=0 y=0 steadied=1
+56.840 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+56.939 slow ms=51.0 work=38.7 scene=white_sands:flying:cockpit:gpu
+57.040 slow ms=54.5 work=39.6 scene=white_sands:flying:cockpit:gpu
+57.095 frames n=19 min=45.1 mean=53.9 max=74.2 dropped=43 work=45.5 work_max=58.7 ms=45:2,46:2,47:2,48:1,49:1,50:2,51:1,52:1,55:1,56:1,60:1,61:1,69:1,73:1,74:1 scene=white_sands:flying:cockpit:gpu
+57.146 slow ms=55.5 work=45.6 scene=white_sands:flying:cockpit:gpu
+57.192 slow ms=50.4 work=41.4 scene=white_sands:flying:cockpit:gpu
+57.297 slow ms=55.2 work=46.8 scene=white_sands:flying:cockpit:gpu
+57.345 slow ms=50.7 work=45.0 scene=white_sands:flying:cockpit:gpu
+57.537 slow ms=51.6 work=36.6 scene=white_sands:flying:cockpit:gpu
+57.589 slow ms=56.9 work=38.9 scene=white_sands:flying:cockpit:gpu
+57.688 slow ms=51.9 work=37.7 scene=white_sands:flying:cockpit:gpu
+57.790 slow ms=53.8 work=39.6 scene=white_sands:flying:cockpit:gpu
+57.889 stick source=made_up x=0 y=0 steadied=1
+57.889 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+57.941 slow ms=50.0 work=41.2 scene=white_sands:flying:cockpit:gpu
+57.988 slow ms=52.0 work=38.1 scene=white_sands:flying:cockpit:gpu
+58.089 slow ms=50.5 work=38.8 scene=white_sands:flying:cockpit:gpu
+58.139 slow ms=50.1 work=38.5 scene=white_sands:flying:cockpit:gpu
+58.139 frames n=21 min=39.6 mean=50.0 max=56.9 dropped=41 work=40.9 work_max=46.8 ms=40:1,46:1,47:2,48:4,50:4,51:2,52:3,54:1,55:2,57:1 scene=white_sands:flying:cockpit:gpu
+58.295 slow ms=52.7 work=44.5 scene=white_sands:flying:cockpit:gpu
+58.343 slow ms=54.1 work=42.6 scene=white_sands:flying:cockpit:gpu
+58.491 slow ms=52.7 work=40.8 scene=white_sands:flying:cockpit:gpu
+58.603 slow ms=75.0 work=36.3 scene=white_sands:flying:cockpit:gpu
+58.658 slow ms=50.0 work=40.8 scene=white_sands:flying:cockpit:gpu
+58.806 slow ms=56.8 work=39.2 scene=white_sands:flying:cockpit:gpu
+58.920 stick source=made_up x=0 y=0 steadied=1
+58.921 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+58.921 slow ms=51.7 work=54.2 scene=white_sands:flying:cockpit:gpu
+58.974 slow ms=63.0 work=40.6 scene=white_sands:flying:cockpit:gpu
+59.025 slow ms=53.3 work=41.8 scene=white_sands:flying:cockpit:gpu
+59.077 slow ms=51.1 work=42.9 scene=white_sands:flying:cockpit:gpu
+59.127 slow ms=51.2 work=43.6 scene=white_sands:flying:cockpit:gpu
+59.178 slow ms=50.6 work=44.2 scene=white_sands:flying:cockpit:gpu
+59.178 frames n=20 min=41.5 mean=51.9 max=75.0 dropped=42 work=42.4 work_max=54.2 ms=41:1,45:1,47:2,48:2,49:1,50:2,51:3,52:1,53:3,54:1,57:1,63:1,75:1 scene=white_sands:flying:cockpit:gpu
+59.221 slow ms=50.7 work=37.6 scene=white_sands:flying:cockpit:gpu
+59.317 slow ms=50.8 work=33.1 scene=white_sands:flying:cockpit:gpu
+59.509 slow ms=53.9 work=42.3 scene=white_sands:flying:cockpit:gpu
+59.566 slow ms=51.6 work=49.3 scene=white_sands:flying:cockpit:gpu
+59.631 slow ms=57.3 work=64.1 scene=white_sands:flying:cockpit:gpu
+59.681 slow ms=64.7 work=47.7 scene=white_sands:flying:cockpit:gpu
+59.733 slow ms=50.3 work=49.1 scene=white_sands:flying:cockpit:gpu
+59.779 slow ms=51.6 work=45.4 scene=white_sands:flying:cockpit:gpu
+59.916 slow ms=55.7 work=65.4 scene=white_sands:flying:cockpit:gpu
+59.964 stick source=made_up x=0 y=0 steadied=1
+59.964 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+59.965 slow ms=79.0 work=48.0 scene=white_sands:flying:cockpit:gpu
+60.108 slow ms=73.3 work=57.7 scene=white_sands:flying:cockpit:gpu
+60.199 slow ms=69.9 work=82.4 scene=white_sands:flying:cockpit:gpu
+60.199 frames n=18 min=40.3 mean=54.5 max=79.0 dropped=40 work=50.1 work_max=82.4 ms=40:1,43:1,45:1,47:1,48:1,49:1,50:1,51:2,52:2,54:1,56:1,57:1,65:1,70:1,73:1,79:1 scene=white_sands:flying:cockpit:gpu
+60.245 slow ms=91.5 work=44.6 scene=white_sands:flying:cockpit:gpu
+60.406 slow ms=95.8 work=55.6 scene=white_sands:flying:cockpit:gpu
+60.470 slow ms=65.3 work=52.6 scene=white_sands:flying:cockpit:gpu
+60.548 slow ms=76.8 work=64.5 scene=white_sands:flying:cockpit:gpu
+60.617 slow ms=66.2 work=65.8 scene=white_sands:flying:cockpit:gpu
+60.680 slow ms=67.7 work=63.5 scene=white_sands:flying:cockpit:gpu
+60.734 slow ms=63.8 work=50.2 scene=white_sands:flying:cockpit:gpu
+60.876 slow ms=68.9 work=126.1 scene=white_sands:flying:cockpit:gpu
+60.944 slow ms=127.1 work=59.9 scene=white_sands:flying:cockpit:gpu
+61.059 stick source=made_up x=0 y=0 steadied=1
+61.059 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+61.059 slow ms=68.4 work=109.1 scene=white_sands:flying:cockpit:gpu
+61.176 slow ms=114.4 work=109.2 scene=white_sands:flying:cockpit:gpu
+61.254 slow ms=117.0 work=70.5 scene=white_sands:flying:cockpit:gpu
+61.254 frames n=13 min=45.3 mean=82.2 max=127.1 dropped=52 work=74.0 work_max=126.1 ms=45:1,64:1,65:1,66:1,68:2,69:1,77:1,91:1,96:1,100:3 scene=white_sands:flying:cockpit:gpu
+61.382 slow ms=78.0 work=113.1 scene=white_sands:flying:cockpit:gpu
+61.462 slow ms=127.5 work=78.5 scene=white_sands:flying:cockpit:gpu
+61.593 slow ms=81.2 work=125.8 scene=white_sands:flying:cockpit:gpu
+61.724 slow ms=130.5 work=123.3 scene=white_sands:flying:cockpit:gpu
+61.846 slow ms=130.5 work=112.1 scene=white_sands:flying:cockpit:gpu
+61.942 slow ms=121.9 work=91.7 scene=white_sands:flying:cockpit:gpu
+62.028 stick source=made_up x=0 y=0 steadied=1
+62.028 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+62.029 slow ms=97.1 work=79.0 scene=white_sands:flying:cockpit:gpu
+62.180 slow ms=87.3 work=145.6 scene=white_sands:flying:cockpit:gpu
+62.400 slow ms=169.0 work=199.8 scene=white_sands:flying:cockpit:gpu
+62.400 frames n=9 min=78.0 mean=113.7 max=169.0 dropped=53 work=118.8 work_max=199.8 ms=78:1,81:1,87:1,97:1,100:5 scene=white_sands:flying:cockpit:gpu
+62.545 slow ms=216.7 work=128.1 scene=white_sands:flying:cockpit:gpu
+62.644 slow ms=129.8 work=89.9 scene=white_sands:flying:cockpit:gpu
+62.710 slow ms=98.6 work=59.5 scene=white_sands:flying:cockpit:gpu
+62.840 slow ms=69.9 work=118.6 scene=white_sands:flying:cockpit:gpu
+62.950 slow ms=126.0 work=98.8 scene=white_sands:flying:cockpit:gpu
+63.148 stick source=made_up x=0 y=0 steadied=1
+63.148 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+63.149 slow ms=125.8 work=181.9 scene=white_sands:flying:cockpit:gpu
+63.235 slow ms=188.8 work=68.4 scene=white_sands:flying:cockpit:gpu
+63.381 slow ms=94.5 work=129.9 scene=white_sands:flying:cockpit:gpu
+63.550 slow ms=131.6 work=164.6 scene=white_sands:flying:cockpit:gpu
+63.550 frames n=9 min=69.9 mean=131.3 max=216.7 dropped=63 work=115.5 work_max=181.9 ms=70:1,95:1,99:1,100:6 scene=white_sands:flying:cockpit:gpu
+63.686 slow ms=185.0 work=118.9 scene=white_sands:flying:cockpit:gpu
+63.871 slow ms=123.5 work=170.8 scene=white_sands:flying:cockpit:gpu
+64.018 slow ms=208.7 work=117.4 scene=white_sands:flying:cockpit:gpu
+64.146 stick source=made_up x=0 y=0 steadied=1
+64.146 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+64.149 slow ms=134.5 work=114.9 scene=white_sands:flying:cockpit:gpu
+64.322 slow ms=117.7 work=170.7 scene=white_sands:flying:cockpit:gpu
+64.494 slow ms=172.4 work=159.8 scene=white_sands:flying:cockpit:gpu
+64.636 slow ms=171.3 work=135.8 scene=white_sands:flying:cockpit:gpu
+64.636 frames n=7 min=117.7 mean=159.0 max=208.7 dropped=59 work=141.2 work_max=170.8 ms=100:7 scene=white_sands:flying:cockpit:gpu
+64.784 slow ms=142.9 work=133.1 scene=white_sands:flying:cockpit:gpu
+64.870 slow ms=162.3 work=67.5 scene=white_sands:flying:cockpit:gpu
+64.994 slow ms=83.3 work=109.7 scene=white_sands:flying:cockpit:gpu
+65.096 slow ms=112.2 work=95.0 scene=white_sands:flying:cockpit:gpu
+65.218 stick source=made_up x=0 y=0 steadied=1
+65.218 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+65.219 slow ms=100.8 work=118.7 scene=white_sands:flying:cockpit:gpu
+65.309 slow ms=136.9 work=74.4 scene=white_sands:flying:cockpit:gpu
+65.498 slow ms=76.7 work=180.8 scene=white_sands:flying:cockpit:gpu
+65.621 slow ms=188.6 work=120.3 scene=white_sands:flying:cockpit:gpu
+65.752 slow ms=123.4 work=117.5 scene=white_sands:flying:cockpit:gpu
+65.752 frames n=9 min=76.7 mean=125.2 max=188.6 dropped=59 work=113.0 work_max=180.8 ms=77:1,83:1,100:7 scene=white_sands:flying:cockpit:gpu
+65.867 slow ms=144.8 work=99.7 scene=white_sands:flying:cockpit:gpu
+65.967 slow ms=100.6 work=99.8 scene=white_sands:flying:cockpit:gpu
+66.043 slow ms=116.1 work=59.7 scene=white_sands:flying:cockpit:gpu
+66.107 slow ms=62.5 work=56.7 scene=white_sands:flying:cockpit:gpu
+66.280 stick source=made_up x=0 y=0 steadied=1
+66.280 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+66.282 slow ms=64.2 work=165.0 scene=white_sands:flying:cockpit:gpu
+66.389 slow ms=173.9 work=104.4 scene=white_sands:flying:cockpit:gpu
+66.481 slow ms=105.8 work=79.8 scene=white_sands:flying:cockpit:gpu
+66.609 slow ms=110.2 work=109.0 scene=white_sands:flying:cockpit:gpu
+66.733 slow ms=112.0 work=115.9 scene=white_sands:flying:cockpit:gpu
+66.814 slow ms=138.0 work=64.1 scene=white_sands:flying:cockpit:gpu
+66.814 frames n=10 min=62.5 mean=112.8 max=173.9 dropped=58 work=95.4 work_max=165.0 ms=63:1,64:1,100:8 scene=white_sands:flying:cockpit:gpu
+66.955 slow ms=65.4 work=138.6 scene=white_sands:flying:cockpit:gpu
+67.062 slow ms=141.2 work=95.2 scene=white_sands:flying:cockpit:gpu
+67.126 slow ms=109.7 work=58.9 scene=white_sands:flying:cockpit:gpu
+67.263 stick source=made_up x=0 y=0 steadied=1
+67.263 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+67.263 slow ms=60.2 work=129.6 scene=white_sands:flying:cockpit:gpu
+67.392 slow ms=137.8 work=124.3 scene=white_sands:flying:cockpit:gpu
+67.522 slow ms=128.5 work=121.5 scene=white_sands:flying:cockpit:gpu
+67.632 slow ms=129.8 work=93.3 scene=white_sands:flying:cockpit:gpu
+67.746 slow ms=110.7 work=112.4 scene=white_sands:flying:cockpit:gpu
+67.873 slow ms=115.5 work=122.3 scene=white_sands:flying:cockpit:gpu
+67.873 frames n=9 min=60.2 mean=111.0 max=141.2 dropped=52 work=110.7 work_max=138.6 ms=60:1,65:1,100:7 scene=white_sands:flying:cockpit:gpu
+67.950 slow ms=124.4 work=66.6 scene=white_sands:flying:cockpit:gpu
+68.070 slow ms=93.4 work=103.5 scene=white_sands:flying:cockpit:gpu
+68.194 slow ms=104.9 work=109.7 scene=white_sands:flying:cockpit:gpu
+68.309 stick source=made_up x=0 y=0 steadied=1
+68.309 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+68.310 slow ms=122.8 work=108.3 scene=white_sands:flying:cockpit:gpu
+68.435 slow ms=117.4 work=118.3 scene=white_sands:flying:cockpit:gpu
+68.572 slow ms=138.3 work=121.9 scene=white_sands:flying:cockpit:gpu
+68.704 slow ms=123.4 work=119.6 scene=white_sands:flying:cockpit:gpu
+68.846 slow ms=131.0 work=128.2 scene=white_sands:flying:cockpit:gpu
+68.953 slow ms=142.6 work=102.3 scene=white_sands:flying:cockpit:gpu
+68.953 frames n=9 min=93.4 mean=122.0 max=142.6 dropped=56 work=108.7 work_max=128.2 ms=93:1,100:8 scene=white_sands:flying:cockpit:gpu
+69.056 slow ms=107.7 work=88.6 scene=white_sands:flying:cockpit:gpu
+69.187 slow ms=103.4 work=120.0 scene=white_sands:flying:cockpit:gpu
+69.256 slow ms=129.7 work=55.5 scene=white_sands:flying:cockpit:gpu
+69.362 stick source=made_up x=0 y=0 steadied=1
+69.362 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+69.362 slow ms=69.0 work=95.5 scene=white_sands:flying:cockpit:gpu
+69.466 slow ms=106.7 work=98.6 scene=white_sands:flying:cockpit:gpu
+69.571 slow ms=102.8 work=104.5 scene=white_sands:flying:cockpit:gpu
+69.664 slow ms=105.9 work=79.9 scene=white_sands:flying:cockpit:gpu
+69.738 slow ms=93.2 work=71.1 scene=white_sands:flying:cockpit:gpu
+69.857 slow ms=75.7 work=105.4 scene=white_sands:flying:cockpit:gpu
+69.979 slow ms=118.0 work=111.3 scene=white_sands:flying:cockpit:gpu
+69.979 frames n=10 min=69.0 mean=101.2 max=129.7 dropped=50 work=93.0 work_max=120.0 ms=69:1,76:1,93:1,100:7 scene=white_sands:flying:cockpit:gpu
+70.088 slow ms=121.2 work=103.7 scene=white_sands:flying:cockpit:gpu
+70.197 slow ms=109.0 work=94.5 scene=white_sands:flying:cockpit:gpu
+70.254 slow ms=109.4 work=53.5 scene=white_sands:flying:cockpit:gpu
+70.378 stick source=made_up x=0 y=0 steadied=1
+70.378 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+70.379 slow ms=56.7 work=111.8 scene=white_sands:flying:cockpit:gpu
+70.499 slow ms=125.1 work=113.4 scene=white_sands:flying:cockpit:gpu
+70.576 slow ms=120.2 work=75.4 scene=white_sands:flying:cockpit:gpu
+70.699 slow ms=76.2 work=114.5 scene=white_sands:flying:cockpit:gpu
+70.758 slow ms=122.9 work=57.5 scene=white_sands:flying:cockpit:gpu
+70.880 slow ms=58.6 work=113.3 scene=white_sands:flying:cockpit:gpu
+71.053 slow ms=123.5 work=169.2 scene=white_sands:flying:cockpit:gpu
+71.053 frames n=10 min=56.7 mean=102.3 max=125.1 dropped=52 work=100.7 work_max=169.2 ms=57:1,59:1,76:1,100:7 scene=white_sands:flying:cockpit:gpu
+71.183 slow ms=172.4 work=115.6 scene=white_sands:flying:cockpit:gpu
+71.321 slow ms=129.3 work=135.8 scene=white_sands:flying:cockpit:gpu
+71.417 stick source=made_up x=0 y=0 steadied=1
+71.417 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+71.417 slow ms=138.4 work=83.3 scene=white_sands:flying:cockpit:gpu
+71.576 slow ms=99.8 work=142.0 scene=white_sands:flying:cockpit:gpu
+71.726 slow ms=166.4 work=125.7 scene=white_sands:flying:cockpit:gpu
+71.848 slow ms=138.8 work=114.5 scene=white_sands:flying:cockpit:gpu
+71.923 slow ms=122.2 work=73.2 scene=white_sands:flying:cockpit:gpu
+72.045 slow ms=74.9 work=111.1 scene=white_sands:flying:cockpit:gpu
+72.215 slow ms=142.5 work=147.8 scene=white_sands:flying:cockpit:gpu
+72.215 frames n=9 min=74.9 mean=131.6 max=172.4 dropped=61 work=116.6 work_max=147.8 ms=75:1,100:8 scene=white_sands:flying:cockpit:gpu
+72.275 slow ms=148.7 work=58.3 scene=white_sands:flying:cockpit:gpu
+72.338 slow ms=60.5 work=54.9 scene=white_sands:flying:cockpit:gpu
+72.409 stick source=made_up x=0 y=0 steadied=1
+72.409 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+72.410 slow ms=63.4 work=59.5 scene=white_sands:flying:cockpit:gpu
+72.498 slow ms=72.1 work=80.8 scene=white_sands:flying:cockpit:gpu
+72.558 slow ms=87.0 work=57.4 scene=white_sands:flying:cockpit:gpu
+72.632 slow ms=59.9 work=65.1 scene=white_sands:flying:cockpit:gpu
+72.687 slow ms=75.2 work=53.1 scene=white_sands:flying:cockpit:gpu
+72.763 slow ms=54.5 work=62.5 scene=white_sands:flying:cockpit:gpu
+72.826 slow ms=75.9 work=58.9 scene=white_sands:flying:cockpit:gpu
+72.893 slow ms=62.6 work=59.4 scene=white_sands:flying:cockpit:gpu
+73.000 slow ms=67.5 work=99.9 scene=white_sands:flying:cockpit:gpu
+73.102 slow ms=122.7 work=85.3 scene=white_sands:flying:cockpit:gpu
+73.208 slow ms=100.0 work=90.4 scene=white_sands:flying:cockpit:gpu
+73.280 slow ms=92.0 work=62.9 scene=white_sands:flying:cockpit:gpu
+73.280 frames n=14 min=54.5 mean=81.6 max=148.7 dropped=56 work=67.7 work_max=99.9 ms=54:1,60:1,61:1,63:2,68:1,72:1,75:1,76:1,87:1,92:1,100:3 scene=white_sands:flying:cockpit:gpu
+73.351 slow ms=72.2 work=66.2 scene=white_sands:flying:cockpit:gpu
+73.420 stick source=made_up x=0 y=0 steadied=1
+73.420 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+73.421 slow ms=85.8 work=54.2 scene=white_sands:flying:cockpit:gpu
+73.507 slow ms=55.0 work=73.3 scene=white_sands:flying:cockpit:gpu
+73.564 slow ms=86.3 work=47.1 scene=white_sands:flying:cockpit:gpu
+73.614 slow ms=56.9 work=46.9 scene=white_sands:flying:cockpit:gpu
+73.750 slow ms=85.2 work=49.9 scene=white_sands:flying:cockpit:gpu
+73.810 slow ms=50.9 work=58.8 scene=white_sands:flying:cockpit:gpu
+73.886 slow ms=59.6 work=68.6 scene=white_sands:flying:cockpit:gpu
+73.960 slow ms=89.5 work=59.4 scene=white_sands:flying:cockpit:gpu
+74.039 slow ms=60.4 work=70.8 scene=white_sands:flying:cockpit:gpu
+74.104 slow ms=79.8 work=53.9 scene=white_sands:flying:cockpit:gpu
+74.178 slow ms=64.7 work=60.6 scene=white_sands:flying:cockpit:gpu
+74.250 slow ms=74.7 work=66.2 scene=white_sands:flying:cockpit:gpu
+74.355 slow ms=87.1 work=85.1 scene=white_sands:flying:cockpit:gpu
+74.355 frames n=15 min=50.0 mean=70.5 max=89.5 dropped=47 work=61.9 work_max=85.1 ms=50:1,51:1,55:1,57:1,60:2,65:1,72:1,75:1,80:1,85:1,86:2,87:1,90:1 scene=white_sands:flying:cockpit:gpu
+74.472 slow ms=88.8 work=104.7 scene=white_sands:flying:cockpit:gpu
+74.543 stick source=made_up x=0 y=0 steadied=1
+74.543 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+74.544 slow ms=117.0 work=59.8 scene=white_sands:flying:cockpit:gpu
+74.603 slow ms=71.8 work=52.0 scene=white_sands:flying:cockpit:gpu
+74.690 slow ms=72.5 work=73.0 scene=white_sands:flying:cockpit:gpu
+74.755 slow ms=73.8 work=55.1 scene=white_sands:flying:cockpit:gpu
+74.845 slow ms=65.6 work=78.2 scene=white_sands:flying:cockpit:gpu
+74.938 slow ms=89.8 work=87.4 scene=white_sands:flying:cockpit:gpu
+75.051 slow ms=92.7 work=99.5 scene=white_sands:flying:cockpit:gpu
+75.114 slow ms=128.1 work=47.5 scene=white_sands:flying:cockpit:gpu
+75.253 slow ms=61.4 work=69.4 scene=white_sands:flying:cockpit:gpu
+75.364 slow ms=77.7 work=96.0 scene=white_sands:flying:cockpit:gpu
+75.364 frames n=12 min=48.5 mean=82.3 max=128.1 dropped=47 work=73.4 work_max=104.7 ms=49:1,61:1,66:1,72:2,74:1,78:1,89:1,90:1,93:1,100:2 scene=white_sands:flying:cockpit:gpu
+75.427 slow ms=110.2 work=60.5 scene=white_sands:flying:cockpit:gpu
+75.543 slow ms=63.5 work=108.1 scene=white_sands:flying:cockpit:gpu
+75.662 stick source=made_up x=0 y=0 steadied=1
+75.662 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+75.663 slow ms=116.1 work=111.8 scene=white_sands:flying:cockpit:gpu
+75.729 slow ms=119.4 work=62.1 scene=white_sands:flying:cockpit:gpu
+75.793 slow ms=66.8 work=58.9 scene=white_sands:flying:cockpit:gpu
+75.872 slow ms=63.4 work=71.2 scene=white_sands:flying:cockpit:gpu
+75.939 slow ms=79.8 work=55.3 scene=white_sands:flying:cockpit:gpu
+76.044 slow ms=66.4 work=93.2 scene=white_sands:flying:cockpit:gpu
+76.106 slow ms=105.1 work=56.1 scene=white_sands:flying:cockpit:gpu
+76.230 slow ms=62.1 work=109.5 scene=white_sands:flying:cockpit:gpu
+76.334 slow ms=123.7 work=100.6 scene=white_sands:flying:cockpit:gpu
+76.414 slow ms=107.6 work=63.7 scene=white_sands:flying:cockpit:gpu
+76.414 frames n=12 min=62.1 mean=90.3 max=123.7 dropped=53 work=79.3 work_max=111.8 ms=62:1,63:1,64:1,66:1,67:1,80:1,100:6 scene=white_sands:flying:cockpit:gpu
+76.515 slow ms=76.9 work=98.4 scene=white_sands:flying:cockpit:gpu
+76.609 slow ms=100.7 work=92.3 scene=white_sands:flying:cockpit:gpu
+76.733 stick source=made_up x=0 y=0 steadied=1
+76.733 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+76.733 slow ms=94.8 work=116.1 scene=white_sands:flying:cockpit:gpu
+76.858 slow ms=139.3 work=107.8 scene=white_sands:flying:cockpit:gpu
+76.980 slow ms=108.7 work=112.6 scene=white_sands:flying:cockpit:gpu
+77.090 slow ms=121.7 work=106.4 scene=white_sands:flying:cockpit:gpu
+77.246 slow ms=110.7 work=145.2 scene=white_sands:flying:cockpit:gpu
+77.405 slow ms=155.9 work=153.8 scene=white_sands:flying:cockpit:gpu
+77.547 slow ms=161.8 work=130.1 scene=white_sands:flying:cockpit:gpu
+77.547 frames n=9 min=76.9 mean=118.9 max=161.8 dropped=56 work=118.1 work_max=153.8 ms=77:1,95:1,100:7 scene=white_sands:flying:cockpit:gpu
+77.618 slow ms=139.0 work=68.0 scene=white_sands:flying:cockpit:gpu
+77.684 stick source=made_up x=0 y=0 steadied=1
+77.684 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+77.686 slow ms=85.6 work=52.8 scene=white_sands:flying:cockpit:gpu
+77.804 slow ms=54.7 work=103.6 scene=white_sands:flying:cockpit:gpu
+77.903 slow ms=116.9 work=86.2 scene=white_sands:flying:cockpit:gpu
+77.999 slow ms=99.5 work=79.1 scene=white_sands:flying:cockpit:gpu
+78.149 slow ms=112.3 work=131.6 scene=white_sands:flying:cockpit:gpu
+78.271 slow ms=133.9 work=120.3 scene=white_sands:flying:cockpit:gpu
+78.404 slow ms=121.3 work=118.6 scene=white_sands:flying:cockpit:gpu
+78.559 slow ms=133.4 work=142.2 scene=white_sands:flying:cockpit:gpu
+78.559 frames n=9 min=54.7 mean=110.7 max=139.0 dropped=50 work=100.3 work_max=142.2 ms=55:1,86:1,99:1,100:6 scene=white_sands:flying:cockpit:gpu
+78.636 slow ms=155.5 work=69.2 scene=white_sands:flying:cockpit:gpu
+78.736 stick source=made_up x=0 y=0 steadied=1
+78.736 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+78.736 slow ms=89.2 work=80.4 scene=white_sands:flying:cockpit:gpu
+78.847 slow ms=91.6 work=95.7 scene=white_sands:flying:cockpit:gpu
+78.918 slow ms=106.1 work=67.4 scene=white_sands:flying:cockpit:gpu
+79.021 slow ms=85.6 work=84.4 scene=white_sands:flying:cockpit:gpu
+79.112 slow ms=89.3 work=78.5 scene=white_sands:flying:cockpit:gpu
+79.210 slow ms=91.0 work=92.9 scene=white_sands:flying:cockpit:gpu
+79.366 slow ms=100.3 work=148.5 scene=white_sands:flying:cockpit:gpu
+79.458 slow ms=169.5 work=73.4 scene=white_sands:flying:cockpit:gpu
+79.626 slow ms=75.6 work=158.8 scene=white_sands:flying:cockpit:gpu
+79.626 frames n=10 min=75.6 mean=105.4 max=169.5 dropped=51 work=94.9 work_max=158.8 ms=76:1,86:1,89:2,91:1,92:1,100:4 scene=white_sands:flying:cockpit:gpu
+79.703 slow ms=168.9 work=68.8 scene=white_sands:flying:cockpit:gpu
+79.851 stick source=made_up x=0 y=0 steadied=1
+79.851 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+79.852 slow ms=77.5 work=135.2 scene=white_sands:flying:cockpit:gpu
+79.996 slow ms=161.4 work=129.2 scene=white_sands:flying:cockpit:gpu
+80.137 slow ms=130.3 work=134.8 scene=white_sands:flying:cockpit:gpu
+80.269 slow ms=141.1 work=118.4 scene=white_sands:flying:cockpit:gpu
+80.444 slow ms=134.5 work=160.2 scene=white_sands:flying:cockpit:gpu
+80.538 slow ms=172.3 work=86.1 scene=white_sands:flying:cockpit:gpu
+80.692 slow ms=94.0 work=141.0 scene=white_sands:flying:cockpit:gpu
+80.692 frames n=8 min=77.5 mean=135.0 max=172.3 dropped=57 work=121.7 work_max=160.2 ms=77:1,94:1,100:6 scene=white_sands:flying:cockpit:gpu
+80.769 slow ms=156.9 work=68.6 scene=white_sands:flying:cockpit:gpu
+80.906 stick source=made_up x=0 y=0 steadied=1
+80.906 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+80.907 slow ms=87.6 work=123.3 scene=white_sands:flying:cockpit:gpu
+81.042 slow ms=125.5 work=121.7 scene=white_sands:flying:cockpit:gpu
+81.168 slow ms=133.9 work=118.0 scene=white_sands:flying:cockpit:gpu
+81.255 slow ms=140.6 work=70.6 scene=white_sands:flying:cockpit:gpu
+81.339 slow ms=74.5 work=71.8 scene=white_sands:flying:cockpit:gpu
+81.465 slow ms=82.0 work=113.6 scene=white_sands:flying:cockpit:gpu
+81.591 slow ms=126.4 work=124.1 scene=white_sands:flying:cockpit:gpu
+81.703 slow ms=125.7 work=100.8 scene=white_sands:flying:cockpit:gpu
+81.703 frames n=9 min=74.5 mean=117.0 max=156.9 dropped=54 work=101.4 work_max=124.1 ms=74:1,82:1,88:1,100:6 scene=white_sands:flying:cockpit:gpu
+81.782 slow ms=124.7 work=64.7 scene=white_sands:flying:cockpit:gpu
+81.858 slow ms=66.2 work=74.2 scene=white_sands:flying:cockpit:gpu
+81.944 stick source=made_up x=0 y=0 steadied=1
+81.944 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+81.945 slow ms=76.3 work=75.7 scene=white_sands:flying:cockpit:gpu
+82.071 slow ms=86.1 work=120.5 scene=white_sands:flying:cockpit:gpu
+82.145 slow ms=126.4 work=60.8 scene=white_sands:flying:cockpit:gpu
+82.215 slow ms=73.8 work=64.5 scene=white_sands:flying:cockpit:gpu
+82.381 slow ms=70.0 work=162.9 scene=white_sands:flying:cockpit:gpu
+82.540 slow ms=167.8 work=156.1 scene=white_sands:flying:cockpit:gpu
+82.682 slow ms=157.1 work=130.9 scene=white_sands:flying:cockpit:gpu
+82.806 slow ms=142.0 work=122.8 scene=white_sands:flying:cockpit:gpu
+82.806 frames n=10 min=66.2 mean=109.0 max=167.8 dropped=55 work=103.3 work_max=162.9 ms=66:1,70:1,74:1,76:1,86:1,100:5 scene=white_sands:flying:cockpit:gpu
+82.886 slow ms=126.4 work=68.9 scene=white_sands:flying:cockpit:gpu
+83.037 stick source=made_up x=0 y=0 steadied=1
+83.037 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+83.037 slow ms=91.2 work=132.3 scene=white_sands:flying:cockpit:gpu
+83.197 slow ms=138.8 work=144.5 scene=white_sands:flying:cockpit:gpu
+83.331 slow ms=159.5 work=129.6 scene=white_sands:flying:cockpit:gpu
+83.425 slow ms=133.4 work=91.2 scene=white_sands:flying:cockpit:gpu
+83.509 slow ms=97.0 work=70.5 scene=white_sands:flying:cockpit:gpu
+83.636 slow ms=81.3 work=119.1 scene=white_sands:flying:cockpit:gpu
+83.729 slow ms=140.1 work=78.6 scene=white_sands:flying:cockpit:gpu
+83.800 slow ms=82.4 work=66.8 scene=white_sands:flying:cockpit:gpu
+83.936 slow ms=68.6 work=134.7 scene=white_sands:flying:cockpit:gpu
+83.936 frames n=10 min=68.6 mean=111.9 max=159.5 dropped=57 work=103.6 work_max=144.5 ms=69:1,81:1,82:1,91:1,97:1,100:5 scene=white_sands:flying:cockpit:gpu
+84.087 stick source=made_up x=0 y=0 steadied=1
+84.087 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+84.088 slow ms=149.0 work=137.0 scene=white_sands:flying:cockpit:gpu
+84.231 slow ms=138.9 work=130.5 scene=white_sands:flying:cockpit:gpu
+84.298 slow ms=144.3 work=63.9 scene=white_sands:flying:cockpit:gpu
+84.409 slow ms=65.4 work=108.1 scene=white_sands:flying:cockpit:gpu
+84.501 slow ms=111.3 work=81.8 scene=white_sands:flying:cockpit:gpu
+84.649 slow ms=106.9 work=130.0 scene=white_sands:flying:cockpit:gpu
+84.791 slow ms=150.0 work=123.4 scene=white_sands:flying:cockpit:gpu
+84.926 slow ms=126.4 work=125.2 scene=white_sands:flying:cockpit:gpu
+84.993 slow ms=133.7 work=58.0 scene=white_sands:flying:cockpit:gpu
+84.993 frames n=9 min=65.4 mean=125.1 max=150.0 dropped=59 work=106.4 work_max=137.0 ms=65:1,100:8 scene=white_sands:flying:cockpit:gpu
+85.076 stick source=made_up x=0 y=0 steadied=1
+85.076 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+85.076 slow ms=66.9 work=76.0 scene=white_sands:flying:cockpit:gpu
+85.214 slow ms=83.7 work=129.5 scene=white_sands:flying:cockpit:gpu
+85.346 slow ms=137.1 work=129.1 scene=white_sands:flying:cockpit:gpu
+85.480 slow ms=132.8 work=129.4 scene=white_sands:flying:cockpit:gpu
+85.614 slow ms=135.0 work=130.0 scene=white_sands:flying:cockpit:gpu
+85.740 slow ms=134.0 work=122.6 scene=white_sands:flying:cockpit:gpu
+85.810 slow ms=128.2 work=59.8 scene=white_sands:flying:cockpit:gpu
+85.895 slow ms=66.9 work=75.1 scene=white_sands:flying:cockpit:gpu
+86.030 slow ms=84.6 work=130.0 scene=white_sands:flying:cockpit:gpu
+86.030 frames n=9 min=66.9 mean=107.7 max=137.1 dropped=49 work=109.1 work_max=130.0 ms=67:2,84:1,85:1,100:5 scene=white_sands:flying:cockpit:gpu
+86.092 stick source=made_up x=0 y=0 steadied=1
+86.092 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+86.093 slow ms=135.6 work=58.8 scene=white_sands:flying:cockpit:gpu
+86.161 slow ms=61.7 work=60.8 scene=white_sands:flying:cockpit:gpu
+86.221 slow ms=69.2 work=53.6 scene=white_sands:flying:cockpit:gpu
+86.352 slow ms=58.7 work=118.6 scene=white_sands:flying:cockpit:gpu
+86.452 slow ms=145.5 work=84.5 scene=white_sands:flying:cockpit:gpu
+86.549 slow ms=100.0 work=81.6 scene=white_sands:flying:cockpit:gpu
+86.676 slow ms=83.1 work=126.3 scene=white_sands:flying:cockpit:gpu
+86.760 slow ms=127.7 work=76.4 scene=white_sands:flying:cockpit:gpu
+86.871 slow ms=83.4 work=103.4 scene=white_sands:flying:cockpit:gpu
+86.934 slow ms=110.8 work=50.3 scene=white_sands:flying:cockpit:gpu
+87.024 slow ms=78.3 work=73.6 scene=white_sands:flying:cockpit:gpu
+87.085 slow ms=74.5 work=51.5 scene=white_sands:flying:cockpit:gpu
+87.085 frames n=12 min=58.7 mean=94.0 max=145.5 dropped=57 work=78.3 work_max=126.3 ms=59:1,62:1,69:1,74:1,78:1,83:2,100:5 scene=white_sands:flying:cockpit:gpu
+87.158 stick source=made_up x=0 y=0 steadied=1
+87.158 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+87.158 slow ms=75.5 work=58.1 scene=white_sands:flying:cockpit:gpu
+87.221 slow ms=59.4 work=54.1 scene=white_sands:flying:cockpit:gpu
+87.355 slow ms=62.8 work=121.8 scene=white_sands:flying:cockpit:gpu
+87.486 slow ms=133.9 work=118.9 scene=white_sands:flying:cockpit:gpu
+87.554 slow ms=143.9 work=53.7 scene=white_sands:flying:cockpit:gpu
+87.627 slow ms=55.4 work=60.0 scene=white_sands:flying:cockpit:gpu
+87.689 slow ms=72.7 work=55.1 scene=white_sands:flying:cockpit:gpu
+87.808 slow ms=61.5 work=107.7 scene=white_sands:flying:cockpit:gpu
+87.920 slow ms=120.7 work=103.2 scene=white_sands:flying:cockpit:gpu
+88.045 slow ms=122.9 work=111.8 scene=white_sands:flying:cockpit:gpu
+88.153 slow ms=113.2 work=101.7 scene=white_sands:flying:cockpit:gpu
+88.153 frames n=11 min=55.4 mean=92.9 max=143.9 dropped=51 work=86.0 work_max=121.8 ms=55:1,59:1,62:1,63:1,73:1,76:1,100:5 scene=white_sands:flying:cockpit:gpu
+88.263 stick source=made_up x=0 y=0 steadied=1
+88.263 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+88.264 slow ms=110.9 work=96.9 scene=white_sands:flying:cockpit:gpu
+88.345 slow ms=107.5 work=77.9 scene=white_sands:flying:cockpit:gpu
+88.421 slow ms=81.7 work=70.8 scene=white_sands:flying:cockpit:gpu
+88.497 slow ms=75.8 work=63.2 scene=white_sands:flying:cockpit:gpu
+88.614 slow ms=76.2 work=112.1 scene=white_sands:flying:cockpit:gpu
+88.683 slow ms=116.2 work=65.8 scene=white_sands:flying:cockpit:gpu
+88.810 slow ms=85.2 work=109.7 scene=white_sands:flying:cockpit:gpu
+88.946 slow ms=112.2 work=128.2 scene=white_sands:flying:cockpit:gpu
+89.022 slow ms=134.6 work=71.3 scene=white_sands:flying:cockpit:gpu
+89.141 slow ms=75.9 work=107.8 scene=white_sands:flying:cockpit:gpu
+89.208 slow ms=119.8 work=58.0 scene=white_sands:flying:cockpit:gpu
+89.208 frames n=11 min=75.8 mean=99.6 max=134.6 dropped=56 work=87.4 work_max=128.2 ms=76:3,82:1,85:1,100:6 scene=white_sands:flying:cockpit:gpu
+89.341 stick source=made_up x=0 y=0 steadied=1
+89.341 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+89.341 slow ms=67.9 work=124.1 scene=white_sands:flying:cockpit:gpu
+89.425 slow ms=133.1 work=74.5 scene=white_sands:flying:cockpit:gpu
+89.492 slow ms=82.7 work=58.1 scene=white_sands:flying:cockpit:gpu
+89.579 slow ms=68.4 work=79.0 scene=white_sands:flying:cockpit:gpu
+89.703 slow ms=86.0 work=118.9 scene=white_sands:flying:cockpit:gpu
+89.837 slow ms=136.1 work=120.6 scene=white_sands:flying:cockpit:gpu
+89.971 slow ms=121.5 work=120.3 scene=white_sands:flying:cockpit:gpu
+90.108 slow ms=133.5 work=124.2 scene=white_sands:flying:cockpit:gpu
+90.242 slow ms=137.0 work=122.8 scene=white_sands:flying:cockpit:gpu
+90.242 frames n=9 min=67.9 mean=107.4 max=137.0 dropped=48 work=104.7 work_max=124.2 ms=68:2,83:1,86:1,100:5 scene=white_sands:flying:cockpit:gpu
+90.364 stick source=made_up x=0 y=0 steadied=1
+90.364 flight speed=0 alt=0 heading=316 pitch=0.0 roll=0.0 throttle=20 flaps=0 ground=1 stalled=0 autopilot=0 brakes=0 rudder=0
+90.365 slow ms=137.1 work=114.3 scene=white_sands:flying:cockpit:gpu
+90.390 frames n=1 min=137.1 mean=137.1 max=137.1 dropped=7 work=114.3 work_max=114.3 ms=100:1 scene=white_sands:flying:cockpit:gpu
+90.390 end

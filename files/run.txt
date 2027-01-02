@@ -1,0 +1,2 @@
+Commit 88a3a520f398728dc06035deb9b3d96c7823ae3d, its app from https://github.com/horststaley/corncob-redux/actions/runs/53289041087
+Parts: all
