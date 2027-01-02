@@ -609,6 +609,16 @@ void briefing_checks(std::filesystem::path const &directory) {
   std::filesystem::remove_all(directory);
 }
 
+// Holds an aircraft's nose at something ahead of it, above or below, and shoots at it or not.
+game::input_state nose_at(game::session const &flight, maths::world_position const &target, bool const shooting) {
+  auto const &craft{flight.craft()};
+  double const up{std::atan2(static_cast<double>(target.z) - craft.position.z, std::max(1.0, distance(target, craft.position)))};
+  game::input_state input;
+  input.stick.pitch = static_cast<int16_t>(std::clamp((up + maths::word(craft.attitude.pitch) * std::numbers::pi / 32'768) * 1'600, -200.0, 200.0));
+  input.weapons.cannon = shooting;
+  return input;
+}
+
 void fight_checks(resources::geometry_bank const &geometry) {
   // In the middle of Present Danger, a mission on foot sends the saucers that are left back to sleep: what was shot down
   // stays down, what was hurt stays hurt, and nothing flies after the walker.
@@ -627,12 +637,7 @@ void fight_checks(resources::geometry_bank const &geometry) {
       start.heading = 0;
       flight.relocate(start);
       for(double time{0}; time < 8 && flight.world().saucers == saucer_posts::asleep; time += frame) {
-        auto const &craft{flight.craft()};
-        double const up{std::atan2(static_cast<double>(posts[target].position.z) - craft.position.z, std::max(1.0, distance(posts[target].position, craft.position)))};
-        game::input_state input;
-        input.stick.pitch = static_cast<int16_t>(std::clamp((up + maths::word(craft.attitude.pitch) * std::numbers::pi / 32'768) * 1'600, -200.0, 200.0));
-        input.weapons.cannon = shooting;
-        flight.advance_time(input, frame);
+        flight.advance_time(nose_at(flight, posts[target].position, shooting), frame);
       }
       if(flight.world().saucers != saucer_posts::awake) continue;
       for(double time{0}; time < 9 && !flight.finished(); time += frame) flight.advance_time({}, frame);
@@ -754,6 +759,59 @@ void together_checks(resources::geometry_bank const &geometry) {
               "what a charge set off at once left is in the saved world for good");
     }
   }
+}
+
+// How many craters and how many shards lie about in a world.
+std::pair<size_t, size_t> debris(world::theatre const &theatre) {
+  auto const count{[&](auto const &...types){
+    return static_cast<size_t>(std::ranges::count_if(theatre.objects, [&](auto const &object){return object.has(world::object_flag::present) && ((object.type == types) || ...);}));
+  }};
+  return {count(object_type::crater), count(object_type::shard, object_type::shard_2)};
+}
+
+void debris_checks(resources::geometry_bank const &geometry) {
+  // What is bombed and shot from an aircraft is saved as it lies, whether a mission on foot was begun before or comes after:
+  // only what such a mission blows up is left out.
+  auto const mall{world::load_theatre(mall_name)};
+  ways const around{mall};
+  auto const plane{*std::ranges::find(mall.objects, object_type::aircraft, &world::placed_object::type)};
+  auto const tower{*std::ranges::find(mall.objects, object_type::control_tower, &world::placed_object::type)};
+  auto const raid{[&](game::session &flight){
+    // at the control tower from its west, shooting, with a bomb on the way
+    auto start{mall.missions.front()};
+    start.position = {tower.position.x - 60'000, tower.position.y, 8'000};
+    start.heading = 0;
+    flight.relocate(start);
+    flight.press(game::action::drop_bomb);
+    for(double time{0}; time < 8; time += frame) flight.advance_time(nose_at(flight, tower.position, true), frame);
+    auto const left{debris(flight.world())};
+    require(left.first != 0 && left.second != 0, "a raid leaves no crater, or no pieces: " + std::to_string(left.first) + ", " + std::to_string(left.second));
+    require(debris(flight.snapshot()) == left, "what a raid left isn't saved");
+    return left;
+  }};
+  {
+    game::session flight{geometry, mall, true};
+    flight.set_invincible(true);
+    auto const left{raid(flight)};
+    flight.relocate(mission(mall, errand::lost_presents));
+    require(flight.on_errand() == errand::lost_presents && debris(flight.snapshot()) == left, "a mission on foot keeps what a raid before it left from being saved");
+  }
+  auto const present{things(mall, errand::lost_presents).front().position};
+  auto world{walked_into(mall, {present.x - static_cast<int32_t>(5 * metre), present.y, 720})};
+  world.objects.push_back(tower);
+  world.objects.push_back(plane);
+  maths::world_position const boarded{present.x + 6'000, present.y, plane.position.z};
+  world.objects.back().position = boarded;
+  game::session flight{geometry, world};
+  flight.set_invincible(true);
+  walker player{flight, around};
+  auto const all{world::presents_left(flight.world())};
+  player.go(present, 0, [&]{return world::presents_left(flight.world()) < all;});
+  require(flight.on_errand() == errand::lost_presents, "a present found doesn't begin its mission");
+  player.go(boarded, 0, [&]{return flight.player() == game::player_mode::in_aircraft;});
+  player.wait(0.1);
+  require(flight.on_errand() == errand::none, "a mission on foot goes on in an aircraft");
+  raid(flight);
 }
 
 // A win after this many seconds scores a point more for every four it is short of ten minutes.
@@ -978,6 +1036,7 @@ int main(int const argc, char const *const argv[]) try {
     start_checks(geometry);
     briefing_checks(directory / part);
     fight_checks(geometry);
+    debris_checks(geometry);
     unfinished_checks(geometry);
   }
   if(all || part == "presents") presents_checks(geometry);

@@ -76,6 +76,9 @@ combat::combat(resources::geometry_bank const &geometry, world::theatre &theatre
   /// Reserve the original independent effect and bullet pools without ever moving live object indices
   theatre.objects.resize(scenery_count + effect_capacity + bullet_capacity);
   firers.resize(theatre.objects.size());
+#ifndef N64
+  from_errands.resize(theatre.objects.size());
+#endif
   theatre.empty_slots.clear();
   for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) theatre.mark_slot(i, true);
   for(unsigned int i{0}; i != scenery_count; ++i) {
@@ -100,6 +103,9 @@ std::optional<unsigned int> combat::allocate(bool const bullet) {
     if(theatre.objects[index].flags == 0 && index != held_slots[0] && index != held_slots[1]) {
       std::erase_if(contact_pairs, [index](uint64_t pair){return static_cast<uint32_t>(pair >> 32) == index || static_cast<uint32_t>(pair) == index;});
       firers[index] = 0;
+#ifndef N64
+      from_errands[index] = theatre.saucers == world::saucer_posts::undisturbed;
+#endif
       theatre.mark_slot(index, false);
       return index;
     }
@@ -133,9 +139,15 @@ void combat::second_pool(bool const wanted) {
   // room for every list first, so that none grows without the others
   theatre.objects.reserve(count);
   firers.reserve(count);
+#ifndef N64
+  from_errands.reserve(count);
+#endif
   theatre.empty_slots.reserve((count + 31) / 32);
   theatre.objects.resize(count);
   firers.resize(count);
+#ifndef N64
+  from_errands.resize(count);
+#endif
   if(wanted != had) {
     for(unsigned int i{first}; i != first + bullet_capacity; ++i) theatre.mark_slot(i, wanted);
   }
@@ -413,6 +425,7 @@ void combat::detonate(unsigned int const index) {
       object.flags = source.flags & 0x911u;
 #ifndef N64
       // A planted charge's crater stays for good, but for one left on an errand, which snows over as a bomb's does.
+      if(source.has(world::object_flag::special)) from_errands[index] = theatre.saucers == world::saucer_posts::undisturbed;
       if(theatre.saucers == world::saucer_posts::undisturbed) object.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
 #endif
       object.pose = world::model_pose::blast_crater;
@@ -1009,6 +1022,9 @@ std::optional<maths::world_position> combat::planted_charge() const noexcept {
 bool combat::charge_out() const noexcept {
   return std::ranges::any_of(theatre.objects, is_charge);
 }
+bool combat::from_errand(unsigned int const index) const noexcept {
+  return index < from_errands.size() && from_errands[index] != 0;
+}
 void combat::carry_charge() noexcept {
   for(auto &object : theatre.objects) {
     if(is_charge(object)) object.flags = 0;
@@ -1028,8 +1044,11 @@ void combat::burst(unsigned int const index, maths::world_position const &blast)
   shatter(source, 12, false);
   impact_sound();
   // The charge's crater snows over like any other left on an errand, though this may have been none yet as it went off.
-  for(auto &crater : theatre.objects) {
-    if(crater.type == world::object_type::crater && crater.position.x == blast.x && crater.position.y == blast.y) crater.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
+  for(unsigned int i{scenery_count}; i != theatre.objects.size(); ++i) {
+    auto &crater{theatre.objects[i]};
+    if(crater.type != world::object_type::crater || crater.position.x != blast.x || crater.position.y != blast.y) continue;
+    crater.flags &= static_cast<uint16_t>(~flag(world::object_flag::special));
+    from_errands[i] = true;
   }
 }
 void combat::count_errand(uint16_t const quick_points) noexcept {

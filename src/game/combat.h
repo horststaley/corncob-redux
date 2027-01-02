@@ -176,6 +176,7 @@ public:
 #ifndef N64
 private:
   std::optional<maths::world_position> charge_blast;
+  std::vector<uint8_t> from_errands;                                           // Over the objects: whether each came to be while the player was on an errand.
 
 public:
   // Where the planted charge that waits to be set off is; none if none does.
@@ -186,6 +187,8 @@ public:
   std::optional<maths::world_position> take_charge_blast() noexcept {
     return std::exchange(charge_blast, std::nullopt);
   }
+  // Whether what is now at this index came of an errand: something blown up on one, or a planted charge's crater.
+  bool from_errand(unsigned int index) const noexcept;
   // Takes back what is planted, and has the walking pilot carry a charge.
   void carry_charge() noexcept;
   // Blows up one of the world's own objects that stands for an errand, for good, by the charge that has gone off here.

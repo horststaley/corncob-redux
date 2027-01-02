@@ -1782,16 +1782,12 @@ world::theatre session::snapshot() const {
   result.forcefields = theatre.forcefields;
   result.set_saucers(theatre.saucers, theatre.grounds);
   result.set_errands(theatre.errands);
-#ifndef N64
-  bool const on_errands{std::ranges::any_of(errands.begun, [](auto const &begun){return begun.has_value();})};
-#endif
   for(unsigned int i{0}; i != theatre.objects.size(); ++i) {
     auto const &object{theatre.objects[i]};
     auto const &definition{geometry.definition(object.type)};
 #ifndef N64
     // what an errand's blasts leave is gone by the next flight, as nothing would clear it from a saved world
-    if(on_errands && i >= weapons.stored_objects() && (object.type == world::object_type::shard || object.type == world::object_type::shard_2
-      || (object.type == world::object_type::crater && !object.has(world::object_flag::special)))) continue;
+    if(weapons.from_errand(i) && (object.type == world::object_type::shard || object.type == world::object_type::shard_2 || object.type == world::object_type::crater)) continue;
 #endif
     if(i >= weapons.stored_objects() && (definition.properties & std::to_underlying(world::object_property::temporary)) != 0) continue;
     if(auto const *const owner{flown_by(i)}) {
