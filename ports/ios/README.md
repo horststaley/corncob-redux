@@ -30,10 +30,12 @@ too, until the next is taken. If you play lying down or leaning, press
 12 degrees that it takes stays your level through radio messages, climbing in and
 folding or unfolding, until the next flight starts, you are away for a minute or
 more, or you press it again. A smaller lean lasts only until the next centre is
-taken. If you climb in, or take an aircraft by **REMOTE**, with the device more
-than 12 degrees to a side of your level, as when you have lain down or sat up on
-foot, that whole hold becomes the centre, as if you had pressed **LEVEL**, so the
-stick starts in the middle. From the centre:
+taken. Climbing in, or taking an aircraft by **REMOTE**, looks at how you then hold
+the device from side to side: within 12 degrees of your level, that stays your level;
+otherwise, within 12 degrees of true level, as when you have sat up, true level is
+your level again; and otherwise, as when you have lain down on foot, that whole hold
+becomes the centre, as if you had pressed **LEVEL**, so the stick starts in the
+middle. From the centre:
 
 - turn the screen like a steering wheel to roll: clockwise rolls right;
 - tilt the top edge away from you to push the nose down, and towards you to

@@ -46,9 +46,10 @@ struct tilt_moment {
 // minute or more, or another screen, as when a foldable folds, takes it as a flight's start does, and so does climbing into an
 // aircraft, or taking one by remote control. LEVEL makes the whole attitude held the centre, side to side too, until the next
 // is taken; and a lean of more than 12 degrees that it took, as when lying down, is kept as the level of the centres after it,
-// until the next flight, a pause of a minute or more or LEVEL again. On foot the device may be held in any way, so climbing in
-// with it more than 12 degrees to a side of the level in force takes the whole attitude as LEVEL does, and the stick stays in
-// the middle; nearer, as held carelessly, that level stays.
+// until the next flight, a pause of a minute or more or LEVEL again. On foot the device may be held in any way. Climbing in with
+// it within 12 degrees to a side of the level in force, as held carelessly, leaves that level; else within 12 of true level, as
+// by who has sat up, it is true level again; and else, as when lying down, the whole attitude is taken as LEVEL does, and the
+// stick stays in the middle.
 class tilt_centre {
 public:
   // Seconds out of flight after which the hold has most likely changed.

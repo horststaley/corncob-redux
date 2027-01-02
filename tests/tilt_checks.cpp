@@ -1116,54 +1116,57 @@ void centre_checks() {
 
 void boarding_checks() {
   /// Climbing in, held within 12 degrees to a side of the level in force, true level or a lean that LEVEL kept, leaves that level
-  /// and takes fore and aft alone, to the bit as a flight's start or another screen does; held farther off, as when lying on a
-  /// side, it takes the whole hold, and the stick is in the middle from the first frame aboard
+  /// and takes fore and aft alone, to the bit as a flight's start or another screen does; held farther off but within 12 of true
+  /// level, as by who has sat up, it is true level again, to the bit as at a flight's start; and farther off both, as when lying
+  /// on a side, it takes the whole hold, and the stick is in the middle from the first frame aboard
   for(auto const orientation : {TILT_LANDSCAPE_RIGHT, TILT_LANDSCAPE_LEFT}) {
     for(bool const unfolded : {false, true}) {
       for(double const level : {0.0, 40.0, -40.0, 75.0, -75.0}) {
-        for(double const off : {0.0, 3.0, 8.0, 11.9, 12.1, 30.0, 60.0, 90.0, 130.0}) {
-          for(int const side : {1, -1}) {
-            for(double const back : {-60.0, -10.0, 15.0, 45.0, 80.0}) {
-              // Held so that gravity's share across the screen is that of this lean, which tilting back would take from.
-              double const lean{level + off * side};
-              if(std::abs(lean) > 90) continue;
-              auto const exactly{[&](double const to){
-                auto const upright{held(0, back)};
-                double const along{std::cos(to * pi / 180)};
-                return tilt_vec3{upright.x * along, -std::sin(to * pi / 180), upright.z * along};
-              }};
-              auto const ready{[&]{
-                auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
-                device.start(0, 20);
-                if(level != 0) device.centre.level(device.now);
-                for(int frame{0}; frame != 20; ++frame) device.frame(exactly(level), {.flying{true}});
-                return device;
-              }};
-              auto const how{std::format("climbing in held {} to the side and {} back, {} the level before", lean, back, level)};
-              auto device{ready()};
-              // On foot, held otherwise.
-              for(int frame{0}; frame != 30; ++frame) device.frame(held(20, 60), {.flying{true}});
-              device.frame(exactly(lean), {.flying{true}, .boarded{true}});
-              auto const first{device.frame(exactly(lean), {.flying{true}})};
-              require(first && first->measured && device.last().starts_with("event=centre cause=boarded"), how + ": no centre was taken");
-              if(off > ios::tilt_centre::least_lean) {
-                for(int frame{0}; frame != 60; ++frame) {
-                  auto const stick{tilt_shape(device.frame(exactly(lean), {.flying{true}})->deflection, 1)};
-                  require(stick.x == 0 && stick.y == 0, std::format("{}: the stick went to {} {}", how, stick.x, stick.y));
-                }
-                require(device.last().contains(" lean=") == (std::abs(lean) > ios::tilt_centre::least_lean), how + ": its lean isn't kept as LEVEL's is: " + device.last());
-                continue;
+        std::vector<double> leans{-11.9, -5, 0, 5, 11.9};                      // Near true level, and then off the level before.
+        for(double const off : {0.0, 3.0, 8.0, 11.9, 12.1, 30.0, 60.0, 90.0, 130.0}) leans.insert(leans.end(), {level + off, level - off});
+        for(double const lean : leans) {
+          double const off{std::abs(lean - level)};
+          for(double const back : {-60.0, -10.0, 15.0, 45.0, 80.0}) {
+            // Held so that gravity's share across the screen is that of this lean, which tilting back would take from.
+            if(std::abs(lean) > 90) continue;
+            auto const exactly{[&](double const to){
+              auto const upright{held(0, back)};
+              double const along{std::cos(to * pi / 180)};
+              return tilt_vec3{upright.x * along, -std::sin(to * pi / 180), upright.z * along};
+            }};
+            auto const ready{[&]{
+              auto device{unfolded ? duo(orientation) : made_up_device{.screen{.orientation{orientation}, .settled{true}, .width{1206}, .height{2622}}}};
+              device.start(0, 20);
+              if(level != 0) device.centre.level(device.now);
+              for(int frame{0}; frame != 20; ++frame) device.frame(exactly(level), {.flying{true}});
+              return device;
+            }};
+            auto const how{std::format("climbing in held {} to the side and {} back, {} the level before", lean, back, level)};
+            auto device{ready()};
+            // On foot, held otherwise.
+            for(int frame{0}; frame != 30; ++frame) device.frame(held(20, 60), {.flying{true}});
+            device.frame(exactly(lean), {.flying{true}, .boarded{true}});
+            auto const first{device.frame(exactly(lean), {.flying{true}})};
+            require(first && first->measured && device.last().starts_with("event=centre cause=boarded"), how + ": no centre was taken");
+            if(off > ios::tilt_centre::least_lean && std::abs(lean) > ios::tilt_centre::least_lean) {
+              for(int frame{0}; frame != 60; ++frame) {
+                auto const stick{tilt_shape(device.frame(exactly(lean), {.flying{true}})->deflection, 1)};
+                require(stick.x == 0 && stick.y == 0, std::format("{}: the stick went to {} {}", how, stick.x, stick.y));
               }
-              // The same hold taken by another screen, which keeps the level too.
-              auto other{ready()};
-              other.screen.width += 1;
-              auto const kept{other.frame(exactly(lean), {.flying{true}})};
-              require(other.last().starts_with("event=centre cause=screen") && kept && kept->measured, how + ": another screen takes no centre");
-              require(first->deflection.roll == kept->deflection.roll && first->deflection.pitch == kept->deflection.pitch,
-                      std::format("{}: the tilt is {} {}, and by the level before {} {}", how, first->deflection.roll, first->deflection.pitch, kept->deflection.roll, kept->deflection.pitch));
-              require(std::abs(first->deflection.roll * 180 / pi - off * side) < 0.01 && std::abs(first->deflection.pitch) < 1e-9,
-                      std::format("{}: the level moved, or fore and aft isn't the hold's", how));
+              require(device.last().contains(" lean="), how + ": its lean isn't kept as LEVEL's is: " + device.last());
+              continue;
             }
+            // The same hold taken by another screen, which keeps the level too, or as a flight starts, by true level.
+            auto other{ready()};
+            bool const sat_up{off > ios::tilt_centre::least_lean};
+            if(sat_up) other.frame(exactly(lean), {.started{true}, .flying{true}});
+            else other.screen.width += 1;
+            auto const kept{other.frame(exactly(lean), {.flying{true}})};
+            require(other.last().starts_with(sat_up ? "event=centre cause=flight" : "event=centre cause=screen") && kept && kept->measured, how + ": another screen or flight takes no centre");
+            require(first->deflection.roll == kept->deflection.roll && first->deflection.pitch == kept->deflection.pitch,
+                    std::format("{}: the tilt is {} {}, and not {} {}", how, first->deflection.roll, first->deflection.pitch, kept->deflection.roll, kept->deflection.pitch));
+            require(std::abs(first->deflection.roll * 180 / pi - (sat_up ? lean : lean - level)) < 0.01 && std::abs(first->deflection.pitch) < 1e-9,
+                    std::format("{}: the level moved, or fore and aft isn't the hold's", how));
           }
         }
       }
