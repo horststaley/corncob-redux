@@ -74,7 +74,7 @@ COPY --from=cmake /opt/cmake /opt/cmake
 COPY --from=boost /opt/boost /opt/boost
 COPY --from=n64 /opt/libdragon /opt/libdragon
 COPY --from=sources /opt/corncob /opt/corncob
-# A plain `cmake -B build` finds the compiler, Boost and the sources by these, and ports/n64's Makefile its toolchain.
+# A plain "cmake -B build" finds the compiler, Boost and the sources by these, and ports/n64's Makefile its toolchain.
 ENV PATH=/opt/cmake/bin:$PATH \
     CC=gcc-16 \
     CXX=g++-16 \
