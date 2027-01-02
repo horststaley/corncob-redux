@@ -119,6 +119,7 @@ ROADS = [
 ]
 # The runway lies along the north edge of the north car park, clear of every building beyond its ends.
 RUNWAY_WEST, RUNWAY_Y, RUNWAY_PIECES = -108, 233, 10
+RUNWAY_WIDE = 5                           # The original's runway pieces' width, in metres.
 CLEAR_OF_RUNWAY = 15                      # Metres either side of its middle that no car, tree or lamp stands in.
 # Where the mission's saucers wait, each over a car park, in metres, and how high, in world units: over every roof.
 SAUCERS = {'north': (10, 195), 'north_east': (160, 130), 'west': (-180, -20), 'boulevard': (-20, -300), 'snowstrom_west': (65, -450)}
@@ -1339,9 +1340,9 @@ def draw_map(path):
                      outline=(60, 50, 45))
     for points, _ in PAVILIONS.values():
         draw.polygon(at(points), fill=(120, 170, 120), outline=(40, 80, 40))
-    length = kit.RUNWAY_PIECE * RUNWAY_PIECES / SCALE
-    west = RUNWAY_WEST - kit.RUNWAY_PIECE / SCALE / 2
-    draw.rectangle([*at([(west, RUNWAY_Y + 4)])[0], *at([(west + length, RUNWAY_Y - 4)])[0]], fill=(30, 30, 30))
+    # The west end's piece is half as long as the others, and starts where it is placed; they lie about their middles.
+    east = RUNWAY_WEST + kit.RUNWAY_PIECE * (RUNWAY_PIECES - 0.5) / SCALE
+    draw.rectangle([*at([(RUNWAY_WEST, RUNWAY_Y + RUNWAY_WIDE / 2)])[0], *at([(east, RUNWAY_Y - RUNWAY_WIDE / 2)])[0]], fill=(30, 30, 30))
 
     def label(text, x, y, colour=(255, 255, 255)):
         rectangles, width = kit.text_rectangles(text, 2)
@@ -1355,7 +1356,7 @@ def draw_map(path):
     for (x, y), in (at([place]) for place in SAUCERS.values()):
         draw.ellipse([x - 13, y - 7, x + 13, y + 7], fill=(60, 160, 60), outline=(20, 70, 20))
         draw.ellipse([x - 6, y - 10, x + 6, y], fill=(120, 210, 120), outline=(20, 70, 20))
-    label('RUNWAY', 0, RUNWAY_Y)
+    label('RUNWAY', (RUNWAY_WEST + east) / 2, RUNWAY_Y)
     label('SANTA\'S PAVILION', -6, -80, (255, 230, 120))
     label('THE TREE', 64, -205, (255, 230, 120))
     image.save(path, optimize=True)
